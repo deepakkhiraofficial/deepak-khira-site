@@ -15,6 +15,11 @@ export interface IProduct {
   inStock: boolean;
   images: string[];
   featured: boolean;
+  gstVerified?: boolean;
+  sku?: string;
+  hsnCode?: string;
+  gstRate?: number;
+  unit?: string;
   status: "active" | "draft";
   rating: number;
   popularityScore: number;
@@ -97,17 +102,48 @@ const ProductSchema = new mongoose.Schema<IProduct>(
       default: false,
       index: true,
     },
+    gstVerified: {
+      type: Boolean,
+      default: false,
+    },
 
-    // ========================================================
-    // MEDIA
-    // ========================================================
+  sku: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    sparse: true,
+    unique: true,
+  },
 
-    images: {
-      type: [String],
-      default: [],
-      validate: {
-        validator: (images: string[]) =>
-          images.every(
+  hsnCode: {
+    type: String,
+    trim: true,
+    default: "",
+  },
+
+  gstRate: {
+    type: Number,
+    min: 0,
+    max: 100,
+    default: 0,
+  },
+
+  unit: {
+    type: String,
+    trim: true,
+    default: "PCS",
+  },
+
+  // ========================================================
+  // MEDIA
+  // ========================================================
+
+  images: {
+    type: [String],
+    default: [],
+    validate: {
+      validator: (images: string[]) =>
+        images.every(
             (image) =>
               typeof image === "string" &&
               image.trim().length > 0
