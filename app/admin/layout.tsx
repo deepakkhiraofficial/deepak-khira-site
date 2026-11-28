@@ -57,7 +57,7 @@ export default function AdminLayout({
 
         const data = await response.json();
 
-        console.log("ADMIN AUTH RESPONSE:", data);
+        // console.log("ADMIN AUTH RESPONSE:", data);
 
         const user = data?.user || data?.data?.user || data?.data;
 

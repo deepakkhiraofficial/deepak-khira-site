@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 import slugify from "slugify";
 
@@ -33,22 +34,14 @@ export interface IProduct {
 
 const ProductSchema = new mongoose.Schema<IProduct>(
   {
-    // ========================================================
     // BASIC INFORMATION
-    // ========================================================
 
     name: {
       type: String,
       required: [true, "Product name is required"],
       trim: true,
-      minlength: [
-        2,
-        "Product name must be at least 2 characters",
-      ],
-      maxlength: [
-        200,
-        "Product name cannot exceed 200 characters",
-      ],
+      minlength: [2, "Product name must be at least 2 characters"],
+      maxlength: [200, "Product name cannot exceed 200 characters"],
     },
 
     slug: {
@@ -57,17 +50,13 @@ const ProductSchema = new mongoose.Schema<IProduct>(
       unique: true,
       lowercase: true,
       trim: true,
-      index: true,
     },
 
     description: {
       type: String,
       required: [true, "Product description is required"],
       trim: true,
-      minlength: [
-        10,
-        "Product description must be at least 10 characters",
-      ],
+      minlength: [10, "Product description must be at least 10 characters"],
     },
 
     category: {
@@ -77,9 +66,7 @@ const ProductSchema = new mongoose.Schema<IProduct>(
       index: true,
     },
 
-    // ========================================================
     // PRICING
-    // ========================================================
 
     price: {
       type: Number,
@@ -87,9 +74,7 @@ const ProductSchema = new mongoose.Schema<IProduct>(
       min: [0, "Price cannot be negative"],
     },
 
-    // ========================================================
     // INVENTORY
-    // ========================================================
 
     stock: {
       type: Number,
@@ -102,61 +87,60 @@ const ProductSchema = new mongoose.Schema<IProduct>(
       default: false,
       index: true,
     },
+
+    // GST DETAILS
+
     gstVerified: {
       type: Boolean,
       default: false,
     },
 
-  sku: {
-    type: String,
-    trim: true,
-    uppercase: true,
-    sparse: true,
-    unique: true,
-  },
+    sku: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      sparse: true,
+      unique: true,
+      default: undefined,
+    },
 
-  hsnCode: {
-    type: String,
-    trim: true,
-    default: "",
-  },
+    hsnCode: {
+      type: String,
+      trim: true,
+      default: "",
+    },
 
-  gstRate: {
-    type: Number,
-    min: 0,
-    max: 100,
-    default: 0,
-  },
+    gstRate: {
+      type: Number,
+      min: 0,
+      max: 100,
+      default: 0,
+    },
 
-  unit: {
-    type: String,
-    trim: true,
-    default: "PCS",
-  },
+    unit: {
+      type: String,
+      trim: true,
+      default: "PCS",
+    },
 
-  // ========================================================
-  // MEDIA
-  // ========================================================
+    // MEDIA
 
-  images: {
-    type: [String],
-    default: [],
-    validate: {
-      validator: (images: string[]) =>
-        images.every(
+    images: {
+      type: [String],
+      default: [],
+      validate: {
+        validator: (images: string[]) =>
+          images.every(
             (image) =>
               typeof image === "string" &&
               image.trim().length > 0
           ),
-
-        message:
-          "Product images must contain valid image URLs.",
+        message: "Product images must contain valid image URLs.",
       },
     },
 
-    // ========================================================
     // PRODUCT STATUS
-    // ========================================================
+    // IMPORTANT: These fields are top-level schema fields.
 
     featured: {
       type: Boolean,
@@ -168,16 +152,13 @@ const ProductSchema = new mongoose.Schema<IProduct>(
       type: String,
       enum: {
         values: ["active", "draft"],
-        message:
-          "Product status must be active or draft.",
+        message: "Product status must be active or draft.",
       },
       default: "active",
       index: true,
     },
 
-    // ========================================================
     // ANALYTICS
-    // ========================================================
 
     rating: {
       type: Number,
@@ -189,13 +170,9 @@ const ProductSchema = new mongoose.Schema<IProduct>(
     popularityScore: {
       type: Number,
       default: 0,
-      min: [
-        0,
-        "Popularity score cannot be negative.",
-      ],
+      min: [0, "Popularity score cannot be negative."],
     },
   },
-
   {
     timestamps: true,
     strict: true,
@@ -207,10 +184,7 @@ const ProductSchema = new mongoose.Schema<IProduct>(
 // ============================================================
 
 ProductSchema.pre("validate", function () {
-  if (
-    this.name &&
-    (!this.slug || this.isModified("name"))
-  ) {
+  if (this.name && (!this.slug || this.isModified("name"))) {
     this.slug = slugify(this.name, {
       lower: true,
       strict: true,
@@ -231,18 +205,14 @@ ProductSchema.pre("save", function () {
 // DATABASE INDEXES
 // ============================================================
 
-// ------------------------------------------------------------
 // TEXT SEARCH
-// ------------------------------------------------------------
 
 ProductSchema.index({
   name: "text",
   description: "text",
 });
 
-// ------------------------------------------------------------
 // CATEGORY + STATUS + NEWEST
-// ------------------------------------------------------------
 
 ProductSchema.index({
   category: 1,
@@ -250,9 +220,7 @@ ProductSchema.index({
   createdAt: -1,
 });
 
-// ------------------------------------------------------------
 // FEATURED + STATUS + NEWEST
-// ------------------------------------------------------------
 
 ProductSchema.index({
   featured: 1,
@@ -260,15 +228,7 @@ ProductSchema.index({
   createdAt: -1,
 });
 
-// ------------------------------------------------------------
 // HOMEPAGE FEATURED + POPULARITY
-//
-// Supports:
-//
-// featured=true
-// status=active
-// sort=-popularityScore,-createdAt
-// ------------------------------------------------------------
 
 ProductSchema.index({
   featured: 1,
@@ -277,45 +237,35 @@ ProductSchema.index({
   createdAt: -1,
 });
 
-// ------------------------------------------------------------
 // STATUS + NEWEST
-// ------------------------------------------------------------
 
 ProductSchema.index({
   status: 1,
   createdAt: -1,
 });
 
-// ------------------------------------------------------------
 // STATUS + PRICE
-// ------------------------------------------------------------
 
 ProductSchema.index({
   status: 1,
   price: 1,
 });
 
-// ------------------------------------------------------------
 // STATUS + POPULARITY
-// ------------------------------------------------------------
 
 ProductSchema.index({
   status: 1,
   popularityScore: -1,
 });
 
-// ------------------------------------------------------------
 // STATUS + RATING
-// ------------------------------------------------------------
 
 ProductSchema.index({
   status: 1,
   rating: -1,
 });
 
-// ------------------------------------------------------------
 // STATUS + STOCK
-// ------------------------------------------------------------
 
 ProductSchema.index({
   status: 1,
@@ -328,13 +278,6 @@ ProductSchema.index({
 
 const Product =
   mongoose.models.Product ||
-  mongoose.model<IProduct>(
-    "Product",
-    ProductSchema
-  );
-
-// ============================================================
-// DEFAULT EXPORT
-// ============================================================
+  mongoose.model<IProduct>("Product", ProductSchema);
 
 export default Product;

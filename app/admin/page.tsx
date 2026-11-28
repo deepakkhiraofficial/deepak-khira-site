@@ -719,6 +719,13 @@ export default async function AdminDashboard() {
             description="Manage your administrator profile."
             icon={<ShieldCheck size={20} />}
           />
+
+          <QuickAction
+            href="/admin/billing"
+            title="Billing Dashboard"
+            description="Manage GST invoices, customers, products and payments."
+            icon={<IndianRupee size={20} />}
+          />
         </div>
       </section>
     </div>

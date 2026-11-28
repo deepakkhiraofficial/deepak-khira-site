@@ -22,12 +22,27 @@ const BusinessProfileSchema = new Schema(
       default: "",
     },
 
+    registrationType: {
+      type: String,
+      enum: ["REGULAR", "COMPOSITION", "UNREGISTERED"],
+      default: "REGULAR",
+      required: true,
+    },
+
     gstin: {
       type: String,
-      required: true,
       uppercase: true,
       trim: true,
-      match: /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/,
+      default: "",
+      validate: {
+        validator: function (value: string) {
+          if (this.registrationType === "UNREGISTERED") {
+            return !value;
+          }
+          return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value);
+        },
+        message: "Invalid GSTIN format",
+      },
     },
 
     pan: {
@@ -35,6 +50,11 @@ const BusinessProfileSchema = new Schema(
       uppercase: true,
       trim: true,
       default: "",
+      validate: {
+        validator: (value: string) =>
+          !value || /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(value),
+        message: "Invalid PAN format",
+      },
     },
 
     businessType: {
@@ -52,6 +72,12 @@ const BusinessProfileSchema = new Schema(
     email: {
       type: String,
       lowercase: true,
+      trim: true,
+      default: "",
+    },
+
+    website: {
+      type: String,
       trim: true,
       default: "",
     },
@@ -101,14 +127,26 @@ const BusinessProfileSchema = new Schema(
       bankName: { type: String, default: "" },
       accountHolder: { type: String, default: "" },
       accountNumber: { type: String, default: "" },
-      ifsc: { type: String, default: "" },
+      ifsc: {
+        type: String,
+        default: "",
+        uppercase: true,
+        validate: {
+          validator: (value: string) =>
+            !value || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(value),
+          message: "Invalid IFSC format",
+        },
+      },
       branch: { type: String, default: "" },
     },
 
     invoiceSettings: {
       prefix: { type: String, default: "INV" },
       terms: { type: String, default: "" },
-      footer: { type: String, default: "Thank you for your business!" },
+      footer: {
+        type: String,
+        default: "Thank you for your business!",
+      },
       showBankDetails: { type: Boolean, default: true },
     },
 
@@ -125,9 +163,14 @@ const BusinessProfileSchema = new Schema(
   { timestamps: true }
 );
 
+// One GSTIN can belong to only one profile per owner.
+// Empty GSTIN is excluded for unregistered profiles.
 BusinessProfileSchema.index(
   { ownerId: 1, gstin: 1 },
-  { unique: true }
+  {
+    unique: true,
+    partialFilterExpression: { gstin: { $type: "string", $gt: "" } },
+  }
 );
 
 const BusinessProfile =

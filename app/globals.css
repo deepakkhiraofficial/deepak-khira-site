@@ -182,3 +182,17 @@ img {
     @apply bg-background text-foreground;
   }
 }
+
+.field {
+  width: 100%;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  font-size: 0.875rem;
+  outline: none;
+  background: white;
+}
+
+.field:focus {
+  border-color: #3b82f6;
+}

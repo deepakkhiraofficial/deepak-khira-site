@@ -388,32 +388,24 @@ export async function GET(req: Request) {
       };
     }
 
+   
     // ========================================================
     // SEARCH
     // ========================================================
 
     if (search) {
-      const searchRegexSafe = search
-        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-        .slice(0, 100);
+      const safeSearch = search
+        .slice(0, 100)
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+      const searchRegex = new RegExp(safeSearch, "i");
 
       query.$or = [
-        {
-          $text: {
-            $search: search,
-          },
-        },
-        {
-          slug: search.toLowerCase(),
-        },
-        {
-          category: search,
-        },
+        { name: searchRegex },
+        { slug: searchRegex },
+        { category: searchRegex },
+        { description: searchRegex },
       ];
-
-      // Prevent unused-variable issues if regex fallback
-      // is added later.
-      void searchRegexSafe;
     }
 
     // ========================================================
@@ -550,6 +542,7 @@ export async function GET(req: Request) {
         headers: getCacheHeaders(),
       }
     );
+ 
   } catch (error: unknown) {
     const duration = Date.now() - startedAt;
 
@@ -558,15 +551,19 @@ export async function GET(req: Request) {
       error
     );
 
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Unknown database error";
+
     return NextResponse.json(
       {
         success: false,
-
         message:
-          "Unable to load products. Please try again later.",
-
+          process.env.NODE_ENV === "development"
+            ? message
+            : "Unable to load products. Please try again later.",
         products: [],
-
         pagination: {
           total: 0,
           page: 1,
@@ -582,6 +579,7 @@ export async function GET(req: Request) {
     );
   }
 }
+
 
 // ============================================================
 // CREATE PRODUCT
