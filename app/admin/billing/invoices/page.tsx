@@ -15,6 +15,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CalendarDays,
+  Send,
+  Trash2,
 } from "lucide-react";
 
 type Invoice = {
@@ -82,6 +84,7 @@ export default function InvoicesPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const pageSize = 10;
 
@@ -206,6 +209,74 @@ export default function InvoicesPage() {
     setPaymentFilter(value);
     setPage(1);
   };
+
+  const handleInvoiceAction = async (
+    invoiceId: string,
+    action: "ISSUE" | "DELETE"
+  ) => {
+    const invoice = invoices.find((item) => item._id === invoiceId);
+
+    if (!invoice) return;
+
+    if (action === "ISSUE") {
+      if (invoice.status !== "DRAFT") return;
+
+      const confirmed = window.confirm(
+        `Are you sure you want to issue invoice ${invoice.invoiceNumber}?`
+      );
+
+      if (!confirmed) return;
+    }
+
+    if (action === "DELETE") {
+      if (invoice.status !== "DRAFT") return;
+
+      const confirmed = window.confirm(
+        `Are you sure you want to permanently delete draft invoice ${invoice.invoiceNumber}? This action cannot be undone.`
+      );
+
+      if (!confirmed) return;
+    }
+
+    try {
+      setActionLoading(`${invoiceId}-${action}`);
+      setError("");
+
+      const response = await fetch(`/api/admin/billing/invoices/${invoiceId}`, {
+        method: action === "ISSUE" ? "PATCH" : "DELETE",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        ...(action === "ISSUE"
+          ? {
+              body: JSON.stringify({ action: "ISSUE" }),
+            }
+          : {}),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Invoice action failed.");
+      }
+
+      await fetchInvoices();
+
+      window.alert(
+        action === "ISSUE"
+          ? "Invoice issued successfully."
+          : "Draft invoice deleted successfully."
+      );
+    } catch (err) {
+      window.alert(
+        err instanceof Error ? err.message : "Something went wrong."
+      );
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 sm:p-6 lg:p-8">
@@ -516,14 +587,63 @@ export default function InvoicesPage() {
                             </div>
                           </td>
 
-                          <td className="px-5 py-4 text-center">
-                            <Link
-                              href={`/admin/billing/invoices/${invoice._id}`}
-                              title="View Invoice"
-                              className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-blue-600 transition hover:border-blue-200 hover:bg-blue-50"
-                            >
-                              <Eye size={17} />
-                            </Link>
+                          <td className="px-5 py-4">
+                            <div className="flex items-center justify-center gap-2">
+                              {/* View Invoice */}
+                              <Link
+                                href={`/admin/billing/invoices/${invoice._id}`}
+                                title="View Invoice"
+                                className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-blue-600 transition hover:border-blue-200 hover:bg-blue-50"
+                              >
+                                <Eye size={17} />
+                              </Link>
+
+                              {/* Issue Draft */}
+                              {invoice.status === "DRAFT" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleInvoiceAction(invoice._id, "ISSUE")
+                                    }
+                                    disabled={actionLoading !== null}
+                                    title="Issue Invoice"
+                                    className="inline-flex items-center justify-center rounded-lg border border-green-200 p-2 text-green-600 transition hover:bg-green-50 disabled:opacity-50"
+                                  >
+                                    {actionLoading ===
+                                    `${invoice._id}-ISSUE` ? (
+                                      <RefreshCw
+                                        size={17}
+                                        className="animate-spin"
+                                      />
+                                    ) : (
+                                      <Send size={17} />
+                                    )}
+                                  </button>
+
+                                  {/* Delete Draft */}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleInvoiceAction(invoice._id, "DELETE")
+                                    }
+                                    disabled={actionLoading !== null}
+                                    title="Delete Draft"
+                                    className="inline-flex items-center justify-center rounded-lg border border-red-200 p-2 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                                  >
+                                    {actionLoading ===
+                                    `${invoice._id}-DELETE` ? (
+                                      <RefreshCw
+                                        size={17}
+                                        className="animate-spin"
+                                      />
+                                    ) : (
+                                      <Trash2 size={17} />
+                                    )}
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );

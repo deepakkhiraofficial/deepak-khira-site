@@ -73,6 +73,18 @@ export async function POST(
 
   if (!Array.isArray(body.items) || body.items.length === 0) {
     return NextResponse.json(
+      {
+        success: false,
+        message: "At least one return item is required.",
+      },
+      { status: 400 }
+    );
+  }
+  
+  const requestedItems = body.items;
+
+  if (!Array.isArray(requestedItems) || requestedItems.length === 0) {
+    return NextResponse.json(
       { success: false, message: "At least one return item is required." },
       { status: 400 }
     );
@@ -81,7 +93,7 @@ export async function POST(
   // Validate requested items and prevent duplicate purchase item IDs.
   const seenItemIds = new Set<string>();
 
-  for (const item of body.items) {
+  for (const item of requestedItems) {
     if (
       !item.purchaseItemId ||
       !mongoose.isValidObjectId(item.purchaseItemId) ||
@@ -233,7 +245,7 @@ export async function POST(
       let grandTotal = 0;
 
       // 5. Validate items and calculate return GST from original purchase.
-      for (const requestedItem of body.items) {
+      for (const requestedItem of requestedItems) {
         const originalItem = purchaseItems.find(
           (item) =>
             item._id.toString() ===

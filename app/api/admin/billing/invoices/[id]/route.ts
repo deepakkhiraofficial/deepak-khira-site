@@ -4,11 +4,53 @@ import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
 import { getAuthUser } from "@/lib/auth";
+
+import BillingCustomer from "@/models/BillingCustomer";
+import BillingCustomerLedger from "@/models/BillingCustomerLedger";
 import BillingInvoice from "@/models/BillingInvoice";
+import BillingProduct from "@/models/BillingProduct";
+import BillingStockLedger from "@/models/BillingStockLedger";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
+
+function response(
+  success: boolean,
+  message: string,
+  data: unknown = null,
+  status = 200
+) {
+  return NextResponse.json(
+    { success, message, data },
+    { status }
+  );
+}
+
+async function getAdmin() {
+  const admin = await getAuthUser("admin-token");
+
+  if (
+    !admin?.id ||
+    admin.role !== "admin" ||
+    !mongoose.Types.ObjectId.isValid(admin.id)
+  ) {
+    return null;
+  }
+
+  return admin;
+}
+
+function roundQuantity(value: number) {
+  return Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "";
+}
 
 // GET SINGLE INVOICE
 export async function GET(
@@ -16,22 +58,16 @@ export async function GET(
   { params }: RouteContext
 ) {
   try {
-    const admin = await getAuthUser("admin-token");
+    const admin = await getAdmin();
 
-    if (!admin?.id) {
-      return NextResponse.json(
-        { success: false, message: "Unauthorized access." },
-        { status: 401 }
-      );
+    if (!admin) {
+      return response(false, "Unauthorized access.", null, 401);
     }
 
     const { id } = await params;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json(
-        { success: false, message: "Invalid invoice ID." },
-        { status: 400 }
-      );
+      return response(false, "Invalid invoice ID.", null, 400);
     }
 
     await connectDB();
@@ -42,26 +78,22 @@ export async function GET(
     }).lean();
 
     if (!invoice) {
-      return NextResponse.json(
-        { success: false, message: "Invoice not found." },
-        { status: 404 }
-      );
+      return response(false, "Invoice not found.", null, 404);
     }
 
-    return NextResponse.json({
-      success: true,
-      message: "Invoice fetched successfully.",
-      data: invoice,
-    });
+    return response(
+      true,
+      "Invoice fetched successfully.",
+      invoice
+    );
   } catch (error) {
     console.error("GET SINGLE INVOICE ERROR:", error);
 
-    return NextResponse.json(
-      {
-        success: false,
-        message: "Something went wrong while fetching invoice.",
-      },
-      { status: 500 }
+    return response(
+      false,
+      "Something went wrong while fetching invoice.",
+      null,
+      500
     );
   }
 }
@@ -71,35 +103,30 @@ export async function PATCH(
   request: NextRequest,
   { params }: RouteContext
 ) {
-  try {
-    const admin = await getAuthUser("admin-token");
+  const session = await mongoose.startSession();
 
-    if (!admin?.id) {
-      return NextResponse.json(
-        { success: false, message: "Unauthorized access." },
-        { status: 401 }
-      );
+  try {
+    const admin = await getAdmin();
+
+    if (!admin) {
+      return response(false, "Unauthorized access.", null, 401);
     }
 
     const { id } = await params;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json(
-        { success: false, message: "Invalid invoice ID." },
-        { status: 400 }
-      );
+      return response(false, "Invalid invoice ID.", null, 400);
     }
 
     const body = await request.json();
-    const action = String(body.action || "").toUpperCase();
+    const action = String(body.action || "").trim().toUpperCase();
 
     if (!["ISSUE", "CANCEL"].includes(action)) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Invalid action. Use ISSUE or CANCEL.",
-        },
-        { status: 400 }
+      return response(
+        false,
+        "Invalid action. Use ISSUE or CANCEL.",
+        null,
+        400
       );
     }
 
@@ -107,118 +134,439 @@ export async function PATCH(
       body.cancellationReason || ""
     ).trim();
 
+
+
+
     if (action === "CANCEL" && cancellationReason.length < 5) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Please provide a cancellation reason (minimum 5 characters).",
-        },
-        { status: 400 }
+      return response(
+        false,
+        "Please provide a cancellation reason (minimum 5 characters).",
+        null,
+        400
       );
     }
 
     await connectDB();
 
-    const currentInvoice = await BillingInvoice.findOne({
-      _id: id,
-      ownerId: admin.id,
-    }).select("_id status");
+    let updatedInvoice: any = null;
 
-    if (!currentInvoice) {
-      return NextResponse.json(
-        { success: false, message: "Invoice not found." },
-        { status: 404 }
-      );
-    }
-
-    let updatedInvoice = null;
-
-    if (action === "ISSUE") {
-      if (currentInvoice.status !== "DRAFT") {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "Only draft invoices can be issued.",
-          },
-          { status: 409 }
-        );
-      }
-
-      // Atomic status change: only one request can issue this draft.
-      updatedInvoice = await BillingInvoice.findOneAndUpdate(
-        {
+    await session.withTransaction(
+      async () => {
+        const invoice = await BillingInvoice.findOne({
           _id: id,
           ownerId: admin.id,
-          status: "DRAFT",
-        },
-        {
-          $set: { status: "ISSUED" },
-        },
-        {
-          new: true,
-          runValidators: true,
-        }
-      );
-    }
+        }).session(session);
 
-    if (action === "CANCEL") {
-      if (currentInvoice.status !== "ISSUED") {
-        return NextResponse.json(
+        if (!invoice) {
+          throw new Error("INVOICE_NOT_FOUND");
+        }
+
+        if (action === "ISSUE" && invoice.status !== "DRAFT") {
+          throw new Error("ONLY_DRAFT_CAN_BE_ISSUED");
+        }
+
+        if (action === "CANCEL" && invoice.status !== "ISSUED") {
+          throw new Error("ONLY_ISSUED_CAN_BE_CANCELLED");
+        }
+
+        // Group quantities by product to create one ledger entry
+        // per product, even if the product appears on multiple lines.
+        const stockByProduct = new Map<
+          string,
           {
-            success: false,
-            message: "Only issued invoices can be cancelled.",
-          },
-          { status: 409 }
-        );
-      }
+            productId: mongoose.Types.ObjectId;
+            quantity: number;
+            unit: string;
+            productName: string;
+          }
+        >();
 
-      // Atomic status change and save cancellation reason.
-      updatedInvoice = await BillingInvoice.findOneAndUpdate(
-        {
-          _id: id,
-          ownerId: admin.id,
-          status: "ISSUED",
-        },
-        {
-          $set: {
-            status: "CANCELLED",
-            cancellationReason,
-          },
-        },
-        {
-          new: true,
-          runValidators: true,
+        for (const item of invoice.items) {
+          // Services do not affect inventory.
+          if (item.productType === "SERVICE") {
+            continue;
+          }
+
+          const productId = String(item.productId || "");
+          const quantity = Number(item.quantity);
+
+          if (
+            !mongoose.Types.ObjectId.isValid(productId) ||
+            !Number.isFinite(quantity) ||
+            quantity <= 0
+          ) {
+            throw new Error("INVALID_INVOICE_ITEM");
+          }
+
+          const existing = stockByProduct.get(productId);
+
+          if (existing) {
+            existing.quantity = roundQuantity(
+              existing.quantity + quantity
+            );
+          } else {
+            stockByProduct.set(productId, {
+              productId: new mongoose.Types.ObjectId(productId),
+              quantity,
+              unit: String(item.unit || "PCS"),
+              productName: String(item.name || "Product"),
+            });
+          }
         }
-      );
-    }
 
-    if (!updatedInvoice) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Invoice status changed. Please refresh and try again.",
-        },
-        { status: 409 }
-      );
-    }
+        // ISSUE: Deduct stock and create SALE ledger entries.
+        if (action === "ISSUE") {
+          for (const stockItem of stockByProduct.values()) {
+            const product = await BillingProduct.findOne({
+              _id: stockItem.productId,
+              ownerId: admin.id,
+              businessProfileId: invoice.businessProfileId,
+              productType: "GOODS",
+            }).session(session);
 
-    return NextResponse.json({
-      success: true,
-      message:
-        action === "ISSUE"
-          ? "Invoice issued successfully."
-          : "Invoice cancelled successfully.",
-      data: updatedInvoice,
-    });
+            if (!product) {
+              throw new Error(
+                `PRODUCT_NOT_FOUND:${stockItem.productName}`
+              );
+            }
+
+            const currentStock = Number(
+              product.currentStock ?? product.openingStock ?? 0
+            );
+
+            if (
+              !Number.isFinite(currentStock) ||
+              currentStock + 0.000001 < stockItem.quantity
+            ) {
+              throw new Error(
+                `INSUFFICIENT_STOCK:${stockItem.productName}: Available stock is ${currentStock}.`
+              );
+            }
+
+            product.currentStock = roundQuantity(
+              currentStock - stockItem.quantity
+            );
+
+            await product.save({ session });
+
+            await BillingStockLedger.create(
+              [
+                {
+                  ownerId: admin.id,
+                  businessProfileId: invoice.businessProfileId,
+                  productId: stockItem.productId,
+                  movementType: "SALE",
+                  referenceModel: "BillingInvoice",
+                  referenceId: invoice._id,
+                  referenceNumber: invoice.invoiceNumber,
+                  quantityIn: 0,
+                  quantityOut: stockItem.quantity,
+                  balanceAfter: product.currentStock,
+                  unit: stockItem.unit,
+                  movementDate: invoice.invoiceDate,
+                  notes: `Sale against invoice ${invoice.invoiceNumber}`,
+                },
+              ],
+              { session }
+            );
+          }
+
+
+          // CUSTOMER LEDGER: Record invoice sale as DEBIT.
+const customer = await BillingCustomer.findOne({
+  _id: invoice.customerId,
+  ownerId: admin.id,
+  businessProfileId: invoice.businessProfileId,
+}).session(session);
+
+if (!customer) {
+  throw new Error("CUSTOMER_NOT_FOUND");
+}
+
+const invoiceSaleAmount = Number(invoice.grandTotal || 0);
+
+if (!Number.isFinite(invoiceSaleAmount) || invoiceSaleAmount <= 0) {
+  throw new Error("INVALID_INVOICE_AMOUNT");
+}
+
+// Prevent duplicate SALE ledger entry.
+const existingSaleEntry = await BillingCustomerLedger.findOne({
+  ownerId: admin.id,
+  businessProfileId: invoice.businessProfileId,
+  customerId: customer._id,
+  referenceModel: "BillingInvoice",
+  referenceId: invoice._id,
+  transactionType: "SALE",
+}).session(session);
+
+if (!existingSaleEntry) {
+  // Opening balance is counted only when it has not
+  // already been posted to the customer ledger.
+  const openingLedgerEntry = await BillingCustomerLedger.findOne({
+    ownerId: admin.id,
+    businessProfileId: invoice.businessProfileId,
+    customerId: customer._id,
+    transactionType: "OPENING_BALANCE",
+  }).session(session);
+
+  const openingBalance = openingLedgerEntry
+    ? 0
+    : Number(customer.openingBalance || 0) *
+      (customer.balanceType === "PAYABLE" ? -1 : 1);
+
+  const existingLedgerEntries = await BillingCustomerLedger.find({
+    ownerId: admin.id,
+    businessProfileId: invoice.businessProfileId,
+    customerId: customer._id,
+  }).session(session);
+
+  const currentCustomerBalance =
+    openingBalance +
+    existingLedgerEntries.reduce(
+      (total, entry) =>
+        total +
+        Number(entry.debitAmount || 0) -
+        Number(entry.creditAmount || 0),
+      0
+    );
+
+  const balanceAfter = Math.round(
+    (currentCustomerBalance + invoiceSaleAmount + Number.EPSILON) * 100
+  ) / 100;
+
+  await BillingCustomerLedger.create(
+    [
+      {
+        ownerId: admin.id,
+        businessProfileId: invoice.businessProfileId,
+        customerId: customer._id,
+        transactionType: "SALE",
+        entrySide: "DEBIT",
+        referenceModel: "BillingInvoice",
+        referenceId: invoice._id,
+        referenceNumber: invoice.invoiceNumber,
+        debitAmount: invoiceSaleAmount,
+        creditAmount: 0,
+        balanceAfter,
+        transactionDate: invoice.invoiceDate,
+        notes: `Sale against invoice ${invoice.invoiceNumber}`,
+      },
+    ],
+    { session }
+  );
+}
+
+
+          invoice.status = "ISSUED";
+        }
+
+        // CANCEL: Restore stock and create SALE_RETURN ledger entries.
+        if (action === "CANCEL") {
+          for (const stockItem of stockByProduct.values()) {
+            const product = await BillingProduct.findOne({
+              _id: stockItem.productId,
+              ownerId: admin.id,
+              businessProfileId: invoice.businessProfileId,
+              productType: "GOODS",
+            }).session(session);
+
+            if (!product) {
+              throw new Error(
+                `PRODUCT_NOT_FOUND:${stockItem.productName}`
+              );
+            }
+
+            const currentStock = Number(
+              product.currentStock ?? product.openingStock ?? 0
+            );
+
+            if (!Number.isFinite(currentStock) || currentStock < 0) {
+              throw new Error("INVALID_PRODUCT_STOCK");
+            }
+
+            product.currentStock = roundQuantity(
+              currentStock + stockItem.quantity
+            );
+
+            await product.save({ session });
+
+            await BillingStockLedger.create(
+              [
+                {
+                  ownerId: admin.id,
+                  businessProfileId: invoice.businessProfileId,
+                  productId: stockItem.productId,
+                  movementType: "SALE_RETURN",
+                  referenceModel: "BillingInvoice",
+                  referenceId: invoice._id,
+                  referenceNumber: invoice.invoiceNumber,
+                  quantityIn: stockItem.quantity,
+                  quantityOut: 0,
+                  balanceAfter: product.currentStock,
+                  unit: stockItem.unit,
+                  movementDate: new Date(),
+                  notes: `Stock restored after cancellation of ${invoice.invoiceNumber}`,
+                },
+              ],
+              { session }
+            );
+          }
+
+          invoice.status = "CANCELLED";
+          invoice.cancellationReason = cancellationReason;
+        }
+
+        await invoice.save({ session });
+        updatedInvoice = invoice;
+      },
+      {
+        readPreference: "primary",
+        readConcern: { level: "snapshot" },
+        writeConcern: { w: "majority" },
+      }
+    );
+
+    return response(
+      true,
+      action === "ISSUE"
+        ? "Invoice issued successfully. Stock updated."
+        : "Invoice cancelled successfully. Stock restored.",
+      updatedInvoice
+    );
   } catch (error) {
+    const message = getErrorMessage(error);
+
+    if (message === "INVOICE_NOT_FOUND") {
+      return response(false, "Invoice not found.", null, 404);
+    }
+
+    if (message === "ONLY_DRAFT_CAN_BE_ISSUED") {
+      return response(
+        false,
+        "Only draft invoices can be issued.",
+        null,
+        409
+      );
+    }
+
+    if (message === "ONLY_ISSUED_CAN_BE_CANCELLED") {
+      return response(
+        false,
+        "Only issued invoices can be cancelled.",
+        null,
+        409
+      );
+    }
+
+    if (message.startsWith("INSUFFICIENT_STOCK:")) {
+      return response(
+        false,
+        message.replace("INSUFFICIENT_STOCK:", ""),
+        null,
+        409
+      );
+    }
+
+    if (message.startsWith("PRODUCT_NOT_FOUND:")) {
+      return response(
+        false,
+        `Product not found: ${message.replace("PRODUCT_NOT_FOUND:", "")}`,
+        null,
+        404
+      );
+    }
+
+    if (message === "INVALID_INVOICE_ITEM") {
+      return response(
+        false,
+        "Invoice contains an invalid product or quantity.",
+        null,
+        400
+      );
+    }
+
+    if (message === "INVALID_PRODUCT_STOCK") {
+      return response(
+        false,
+        "Product stock value is invalid.",
+        null,
+        409
+      );
+    }
+
     console.error("UPDATE INVOICE STATUS ERROR:", error);
 
-    return NextResponse.json(
-      {
-        success: false,
-        message: "Something went wrong while updating invoice status.",
-      },
-      { status: 500 }
+    return response(
+      false,
+      "Something went wrong while updating invoice status.",
+      null,
+      500
+    );
+  } finally {
+    await session.endSession();
+  }
+}
+
+// DELETE DRAFT INVOICE ONLY
+export async function DELETE(
+  request: NextRequest,
+  { params }: RouteContext
+) {
+  try {
+    const admin = await getAdmin();
+
+    if (!admin) {
+      return response(false, "Unauthorized access.", null, 401);
+    }
+
+    const { id } = await params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return response(false, "Invalid invoice ID.", null, 400);
+    }
+
+    await connectDB();
+
+    // Atomic deletion: only DRAFT invoices can be deleted.
+    const deletedInvoice = await BillingInvoice.findOneAndDelete({
+      _id: id,
+      ownerId: admin.id,
+      status: "DRAFT",
+    });
+
+    if (!deletedInvoice) {
+      const invoice = await BillingInvoice.findOne({
+        _id: id,
+        ownerId: admin.id,
+      })
+        .select("_id status")
+        .lean();
+
+      if (!invoice) {
+        return response(false, "Invoice not found.", null, 404);
+      }
+
+      return response(
+        false,
+        "Only draft invoices can be deleted.",
+        null,
+        409
+      );
+    }
+
+    return response(
+      true,
+      "Draft invoice deleted successfully.",
+      { _id: deletedInvoice._id }
+    );
+  } catch (error) {
+    console.error("DELETE DRAFT INVOICE ERROR:", error);
+
+    return response(
+      false,
+      "Something went wrong while deleting draft invoice.",
+      null,
+      500
     );
   }
 }

@@ -1,66 +1,93 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
 
-type AuthTokenPayload = {
-  id: string;
-  role: "user" | "admin";
-  iat?: number;
-  exp?: number;
-};
+import { NextRequest, NextResponse } from "next/server";
+
+// ============================================================
+// CONFIGURATION
+// ============================================================
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
-/**
- * ============================================================
- * BASE64URL → ARRAYBUFFER
- * ============================================================
- */
-function base64UrlToArrayBuffer(
-  base64Url: string
-): ArrayBuffer {
-  const base64 = base64Url
-    .replace(/-/g, "+")
-    .replace(/_/g, "/");
+const TOKEN_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+const CLOCK_TOLERANCE_SECONDS = 60;
+const MAX_TOKEN_LENGTH = 8192;
 
-  const padded =
-    base64 +
-    "=".repeat(
-      (4 - (base64.length % 4)) % 4
-    );
+const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
 
-  const binary = atob(padded);
+type AuthRole = "user" | "admin";
 
-  const bytes = new Uint8Array(
-    binary.length
-  );
+type AuthPayload = {
+  id: string;
+  role: AuthRole;
+  iat: number;
+  exp: number;
+};
 
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+// ============================================================
+// BASE64URL DECODER
+// ============================================================
+
+function base64UrlToBytes(value: string): Uint8Array | null {
+  try {
+    if (!value || !/^[A-Za-z0-9_-]+$/.test(value)) {
+      return null;
+    }
+
+    const base64 = value
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+
+    const padded =
+      base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+
+    return bytes;
+  } catch {
+    return null;
   }
-
-  /**
-   * Create a guaranteed standalone ArrayBuffer.
-   *
-   * This avoids TypeScript's ArrayBufferLike /
-   * SharedArrayBuffer compatibility issue.
-   */
-  const buffer = new ArrayBuffer(
-    bytes.byteLength
-  );
-
-  new Uint8Array(buffer).set(bytes);
-
-  return buffer;
 }
 
-/**
- * ============================================================
- * DECODE JWT PAYLOAD
- * ============================================================
- */
-function decodePayload(
-  token: string
-): AuthTokenPayload | null {
+// ============================================================
+// SAFE JSON DECODER
+// ============================================================
+
+function decodeJson<T>(bytes: Uint8Array): T | null {
+  try {
+    const text = new TextDecoder("utf-8", {
+      fatal: true,
+    }).decode(bytes);
+
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}
+
+// ============================================================
+// VERIFY JWT
+// ============================================================
+
+async function verifyToken(
+  token: string,
+  expectedRole: AuthRole
+): Promise<AuthPayload | null> {
+  if (!JWT_SECRET) {
+    console.error("PROXY: JWT_SECRET is not configured.");
+    return null;
+  }
+
+  if (
+    typeof token !== "string" ||
+    token.length > MAX_TOKEN_LENGTH
+  ) {
+    return null;
+  }
+
   try {
     const parts = token.split(".");
 
@@ -68,33 +95,80 @@ function decodePayload(
       return null;
     }
 
-    const payloadBuffer =
-      base64UrlToArrayBuffer(parts[1]);
+    const [encodedHeader, encodedPayload, encodedSignature] =
+      parts;
 
-    const payloadText =
-      new TextDecoder().decode(
-        payloadBuffer
-      );
+    // ========================================================
+    // 1. DECODE JWT HEADER
+    // ========================================================
 
-    const payload =
-      JSON.parse(
-        payloadText
-      ) as AuthTokenPayload;
+    const headerBytes = base64UrlToBytes(encodedHeader);
 
-    /**
-     * Validate ID
-     */
+    if (!headerBytes) {
+      return null;
+    }
+
+    const header = decodeJson<{
+      alg?: string;
+      typ?: string;
+      [key: string]: unknown;
+    }>(headerBytes);
+
+    if (!header || typeof header !== "object") {
+      return null;
+    }
+
+    // Only HS256 is allowed.
+    if (header.alg !== "HS256") {
+      return null;
+    }
+
+    if (header.typ !== undefined && header.typ !== "JWT") {
+      return null;
+    }
+
+    // Reject unsupported JWT header extensions.
     if (
-      !payload ||
-      typeof payload.id !== "string" ||
-      !payload.id
+      Object.keys(header).some(
+        (key) => key !== "alg" && key !== "typ"
+      )
     ) {
       return null;
     }
 
-    /**
-     * Validate role
-     */
+    // ========================================================
+    // 2. DECODE PAYLOAD
+    // ========================================================
+
+    const payloadBytes = base64UrlToBytes(encodedPayload);
+
+    if (!payloadBytes) {
+      return null;
+    }
+
+    const payload = decodeJson<Record<string, unknown>>(
+      payloadBytes
+    );
+
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      Array.isArray(payload)
+    ) {
+      return null;
+    }
+
+    // ========================================================
+    // 3. VALIDATE ID AND ROLE
+    // ========================================================
+
+    if (
+      typeof payload.id !== "string" ||
+      !OBJECT_ID_REGEX.test(payload.id)
+    ) {
+      return null;
+    }
+
     if (
       payload.role !== "user" &&
       payload.role !== "admin"
@@ -102,480 +176,250 @@ function decodePayload(
       return null;
     }
 
-    return payload;
+    if (payload.role !== expectedRole) {
+      return null;
+    }
+
+    // ========================================================
+    // 4. EXPIRATION IS REQUIRED
+    // ========================================================
+
+    if (
+      typeof payload.exp !== "number" ||
+      !Number.isSafeInteger(payload.exp) ||
+      payload.exp <= 0
+    ) {
+      return null;
+    }
+
+    // ========================================================
+    // 5. ISSUED AT IS REQUIRED
+    // ========================================================
+
+    if (
+      typeof payload.iat !== "number" ||
+      !Number.isSafeInteger(payload.iat) ||
+      payload.iat <= 0
+    ) {
+      return null;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+
+    // Reject tokens issued too far in the future.
+    if (payload.iat > now + CLOCK_TOLERANCE_SECONDS) {
+      return null;
+    }
+
+    // Reject expired tokens.
+    if (payload.exp <= now) {
+      return null;
+    }
+
+    // Reject invalid or excessive token lifetime.
+    if (
+      payload.exp <= payload.iat ||
+      payload.exp - payload.iat > TOKEN_MAX_AGE_SECONDS
+    ) {
+      return null;
+    }
+
+    // ========================================================
+    // 6. VERIFY HMAC SIGNATURE
+    // ========================================================
+
+    const secretBytes = new TextEncoder().encode(JWT_SECRET);
+
+    const secretBuffer = new ArrayBuffer(
+      secretBytes.byteLength
+    );
+
+    new Uint8Array(secretBuffer).set(secretBytes);
+
+    const secretKey = await crypto.subtle.importKey(
+      "raw",
+      secretBuffer,
+      {
+        name: "HMAC",
+        hash: "SHA-256",
+      },
+      false,
+      ["verify"]
+    );
+
+    const signatureBytes = base64UrlToBytes(
+      encodedSignature
+    );
+
+    if (!signatureBytes || signatureBytes.byteLength !== 32) {
+      return null;
+    }
+
+    const signatureBuffer = new ArrayBuffer(
+      signatureBytes.byteLength
+    );
+
+    new Uint8Array(signatureBuffer).set(signatureBytes);
+
+    const signedData = new TextEncoder().encode(
+      `${encodedHeader}.${encodedPayload}`
+    );
+
+    const signedDataBuffer = new ArrayBuffer(
+      signedData.byteLength
+    );
+
+    new Uint8Array(signedDataBuffer).set(signedData);
+
+    const signatureValid = await crypto.subtle.verify(
+      "HMAC",
+      secretKey,
+      signatureBuffer,
+      signedDataBuffer
+    );
+
+    if (!signatureValid) {
+      return null;
+    }
+
+    return {
+      id: payload.id,
+      role: payload.role,
+      iat: payload.iat,
+      exp: payload.exp,
+    };
   } catch {
     return null;
   }
 }
 
-/**
- * ============================================================
- * VERIFY JWT
- *
- * HS256 verification using Web Crypto API.
- *
- * This is compatible with Next.js Proxy / Edge runtime
- * and avoids jsonwebtoken dependency inside proxy.ts.
- * ============================================================
- */
-async function verifyToken(
-  token: string
-): Promise<AuthTokenPayload | null> {
-  /**
-   * JWT secret must exist.
-   */
-  if (!JWT_SECRET) {
-    console.error(
-      "JWT_SECRET is not configured."
-    );
+// ============================================================
+// CLEAR AUTH COOKIE
+// ============================================================
 
-    return null;
-  }
-
-  try {
-    const parts = token.split(".");
-
-    /**
-     * JWT must have:
-     *
-     * header.payload.signature
-     */
-    if (parts.length !== 3) {
-      return null;
-    }
-
-    const [
-      encodedHeader,
-      encodedPayload,
-      encodedSignature,
-    ] = parts;
-
-    /**
-     * ========================================================
-     * DECODE HEADER
-     * ========================================================
-     */
-    const headerBuffer =
-      base64UrlToArrayBuffer(
-        encodedHeader
-      );
-
-    const headerText =
-      new TextDecoder().decode(
-        headerBuffer
-      );
-
-    const header =
-      JSON.parse(headerText) as {
-        alg?: string;
-        typ?: string;
-      };
-
-    /**
-     * Only allow HS256.
-     */
-    if (header.alg !== "HS256") {
-      console.error(
-        "Unsupported JWT algorithm:",
-        header.alg
-      );
-
-      return null;
-    }
-
-    /**
-     * ========================================================
-     * IMPORT SECRET
-     * ========================================================
-     */
-    const secretBytes =
-      new TextEncoder().encode(
-        JWT_SECRET
-      );
-
-    /**
-     * Convert Uint8Array into a guaranteed
-     * standalone ArrayBuffer.
-     */
-    const secretBuffer =
-      new ArrayBuffer(
-        secretBytes.byteLength
-      );
-
-    new Uint8Array(secretBuffer).set(
-      secretBytes
-    );
-
-    const secretKey =
-      await crypto.subtle.importKey(
-        "raw",
-        secretBuffer,
-        {
-          name: "HMAC",
-          hash: "SHA-256",
-        },
-        false,
-        ["verify"]
-      );
-
-    /**
-     * ========================================================
-     * SIGNATURE
-     * ========================================================
-     */
-    const signatureBuffer =
-      base64UrlToArrayBuffer(
-        encodedSignature
-      );
-
-    /**
-     * ========================================================
-     * SIGNED DATA
-     * ========================================================
-     */
-    const signedDataBytes =
-      new TextEncoder().encode(
-        `${encodedHeader}.${encodedPayload}`
-      );
-
-    /**
-     * Again create a guaranteed ArrayBuffer.
-     */
-    const signedDataBuffer =
-      new ArrayBuffer(
-        signedDataBytes.byteLength
-      );
-
-    new Uint8Array(
-      signedDataBuffer
-    ).set(signedDataBytes);
-
-    /**
-     * ========================================================
-     * VERIFY SIGNATURE
-     * ========================================================
-     */
-    const valid =
-      await crypto.subtle.verify(
-        "HMAC",
-        secretKey,
-        signatureBuffer,
-        signedDataBuffer
-      );
-
-    if (!valid) {
-      return null;
-    }
-
-    /**
-     * ========================================================
-     * DECODE PAYLOAD
-     * ========================================================
-     */
-    const payload =
-      decodePayload(token);
-
-    if (!payload) {
-      return null;
-    }
-
-    /**
-     * ========================================================
-     * CHECK EXPIRATION
-     * ========================================================
-     */
-    if (
-      typeof payload.exp === "number" &&
-      payload.exp * 1000 <= Date.now()
-    ) {
-      return null;
-    }
-
-    return payload;
-  } catch (error) {
-    console.error(
-      "JWT verification failed:",
-      error instanceof Error
-        ? error.message
-        : error
-    );
-
-    return null;
-  }
-}
-
-/**
- * ============================================================
- * REDIRECT TO LOGIN
- * ============================================================
- */
-function redirectToLogin(
-  req: NextRequest,
-  loginPath: string
-) {
-  const loginUrl = new URL(
-    loginPath,
-    req.url
-  );
-
-  /**
-   * Preserve the original page.
-   *
-   * Example:
-   *
-   * /dashboard/orders
-   *
-   * becomes:
-   *
-   * /login?redirect=/dashboard/orders
-   */
-  loginUrl.searchParams.set(
-    "redirect",
-    req.nextUrl.pathname
-  );
-
-  return NextResponse.redirect(
-    loginUrl
-  );
-}
-
-/**
- * ============================================================
- * CLEAR AUTH COOKIE
- * ============================================================
- */
-function clearCookie(
+function clearAuthCookie(
   response: NextResponse,
   cookieName: string
 ) {
   response.cookies.set({
     name: cookieName,
     value: "",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
     expires: new Date(0),
     maxAge: 0,
-    httpOnly: true,
-    sameSite: "strict",
-    secure:
-      process.env.NODE_ENV ===
-      "production",
     path: "/",
   });
 }
 
-/**
- * ============================================================
- * PROXY
- * ============================================================
- */
-export async function proxy(
-  req: NextRequest
-) {
-  const { pathname } =
-    req.nextUrl;
+// ============================================================
+// REDIRECT HELPERS
+// ============================================================
 
-  /**
-   * ==========================================================
-   * ADMIN ROUTES
-   * ==========================================================
-   */
+function redirectToLogin(
+  req: NextRequest,
+  loginPath: string
+) {
+  const loginUrl = new URL(loginPath, req.url);
+
+  loginUrl.searchParams.set(
+    "redirect",
+    req.nextUrl.pathname
+  );
+
+  return NextResponse.redirect(loginUrl);
+}
+
+// ============================================================
+// PROXY HANDLER
+// ============================================================
+
+export async function proxy(req: NextRequest) {
+  const pathname = req.nextUrl.pathname;
+
+  // ==========================================================
+  // ADMIN ROUTES
+  // ==========================================================
+
   if (
     pathname === "/admin" ||
     pathname.startsWith("/admin/")
   ) {
-    /**
-     * --------------------------------------------------------
-     * ADMIN LOGIN IS PUBLIC
-     * --------------------------------------------------------
-     */
-    if (
-      pathname === "/admin/login" ||
-      pathname === "/admin/login/"
-    ) {
+    // Admin login is public.
+    if (pathname === "/admin/login") {
       return NextResponse.next();
     }
 
-    /**
-     * --------------------------------------------------------
-     * GET ADMIN TOKEN
-     * --------------------------------------------------------
-     */
-    const adminToken =
-      req.cookies.get(
-        "admin-token"
-      )?.value;
+    const adminToken = req.cookies.get("admin-token")?.value;
 
-    /**
-     * --------------------------------------------------------
-     * NO ADMIN TOKEN
-     * --------------------------------------------------------
-     */
     if (!adminToken) {
-      return redirectToLogin(
+      return redirectToLogin(req, "/admin/login");
+    }
+
+    const payload = await verifyToken(
+      adminToken,
+      "admin"
+    );
+
+    if (!payload) {
+      const response = redirectToLogin(
         req,
         "/admin/login"
       );
-    }
 
-    /**
-     * --------------------------------------------------------
-     * VERIFY ADMIN TOKEN
-     * --------------------------------------------------------
-     */
-    const payload =
-      await verifyToken(
-        adminToken
-      );
-
-    /**
-     * --------------------------------------------------------
-     * INVALID TOKEN
-     * --------------------------------------------------------
-     */
-    if (!payload) {
-      const response =
-        redirectToLogin(
-          req,
-          "/admin/login"
-        );
-
-      clearCookie(
-        response,
-        "admin-token"
-      );
+      clearAuthCookie(response, "admin-token");
 
       return response;
     }
 
-    /**
-     * --------------------------------------------------------
-     * ONLY ADMIN
-     * --------------------------------------------------------
-     */
-    if (
-      payload.role !== "admin"
-    ) {
-      const response =
-        NextResponse.redirect(
-          new URL(
-            "/",
-            req.url
-          )
-        );
-
-      clearCookie(
-        response,
-        "admin-token"
-      );
-
-      return response;
-    }
-
-    /**
-     * --------------------------------------------------------
-     * ADMIN AUTHORIZED
-     * --------------------------------------------------------
-     */
     return NextResponse.next();
   }
 
-  /**
-   * ==========================================================
-   * USER DASHBOARD
-   * ==========================================================
-   */
+  // ==========================================================
+  // USER DASHBOARD ROUTES
+  // ==========================================================
+
   if (
     pathname === "/dashboard" ||
     pathname.startsWith("/dashboard/")
   ) {
-    /**
-     * --------------------------------------------------------
-     * GET USER TOKEN
-     * --------------------------------------------------------
-     */
-    const userToken =
-      req.cookies.get(
-        "auth-token"
-      )?.value;
+    const userToken = req.cookies.get("auth-token")?.value;
 
-    /**
-     * --------------------------------------------------------
-     * NO USER TOKEN
-     * --------------------------------------------------------
-     */
     if (!userToken) {
-      return redirectToLogin(
+      return redirectToLogin(req, "/login");
+    }
+
+    const payload = await verifyToken(
+      userToken,
+      "user"
+    );
+
+    if (!payload) {
+      const response = redirectToLogin(
         req,
         "/login"
       );
-    }
 
-    /**
-     * --------------------------------------------------------
-     * VERIFY USER TOKEN
-     * --------------------------------------------------------
-     */
-    const payload =
-      await verifyToken(
-        userToken
-      );
-
-    /**
-     * --------------------------------------------------------
-     * INVALID USER TOKEN
-     * --------------------------------------------------------
-     */
-    if (!payload) {
-      const response =
-        redirectToLogin(
-          req,
-          "/login"
-        );
-
-      clearCookie(
-        response,
-        "auth-token"
-      );
+      clearAuthCookie(response, "auth-token");
 
       return response;
     }
 
-    /**
-     * --------------------------------------------------------
-     * ADMIN CANNOT USE USER DASHBOARD
-     * --------------------------------------------------------
-     */
-    if (
-      payload.role !== "user"
-    ) {
-      return NextResponse.redirect(
-        new URL(
-          "/admin",
-          req.url
-        )
-      );
-    }
-
-    /**
-     * --------------------------------------------------------
-     * USER AUTHORIZED
-     * --------------------------------------------------------
-     */
     return NextResponse.next();
   }
 
-  /**
-   * ==========================================================
-   * PUBLIC ROUTES
-   * ==========================================================
-   */
+  // ==========================================================
+  // PUBLIC ROUTES
+  // ==========================================================
+
   return NextResponse.next();
 }
 
-/**
- * ============================================================
- * MATCHER
- * ============================================================
- */
+// ============================================================
+// ROUTE MATCHER
+// ============================================================
+
 export const config = {
   matcher: [
     "/admin/:path*",

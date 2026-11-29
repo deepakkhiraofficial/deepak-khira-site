@@ -1,243 +1,364 @@
+
 import { NextResponse } from "next/server";
-import User from "@/models/User";
 import connectDB from "@/lib/mongodb";
+import User from "@/models/User";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
+import { requireAdmin } from "@/lib/auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+// ============================================================
+// ADMIN SIGNUP API
+// Only an authenticated existing admin can create another admin.
+// ============================================================
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_REQUEST_SIZE = 16 * 1024;
+const BCRYPT_COST = 12;
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status: number
+) {
+  return NextResponse.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+      Pragma: "no-cache",
+    },
+  });
+}
 
 export async function POST(req: Request) {
   try {
     // ========================================================
-    // DATABASE
+    // 1. CHECK AUTHENTICATION
+    // ========================================================
+
+    const authenticatedAdmin = await requireAdmin();
+
+    if (!authenticatedAdmin) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Unauthorized. Admin access required.",
+        },
+        401
+      );
+    }
+
+    // ========================================================
+    // 2. CHECK REQUEST SIZE
+    // ========================================================
+
+    const contentLength = Number(
+      req.headers.get("content-length") || 0
+    );
+
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > MAX_REQUEST_SIZE
+    ) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Request body is too large.",
+        },
+        413
+      );
+    }
+
+    // ========================================================
+    // 3. CHECK CONTENT TYPE
+    // ========================================================
+
+    const contentType =
+      req.headers.get("content-type") || "";
+
+    if (!contentType.toLowerCase().includes("application/json")) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Content-Type must be application/json.",
+        },
+        415
+      );
+    }
+
+    // ========================================================
+    // 4. PARSE REQUEST BODY
+    // ========================================================
+
+    let body: unknown;
+
+    try {
+      body = await req.json();
+    } catch {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Invalid JSON request body.",
+        },
+        400
+      );
+    }
+
+    if (
+      typeof body !== "object" ||
+      body === null ||
+      Array.isArray(body)
+    ) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Invalid request data.",
+        },
+        400
+      );
+    }
+
+    const requestBody = body as Record<string, unknown>;
+
+    // ========================================================
+    // 5. EXTRACT ALLOWED FIELDS
+    // role IS INTENTIONALLY NOT ACCEPTED FROM CLIENT
+    // ========================================================
+
+    const name =
+      typeof requestBody.name === "string"
+        ? requestBody.name.trim()
+        : "";
+
+    const email =
+      typeof requestBody.email === "string"
+        ? requestBody.email.trim().toLowerCase()
+        : "";
+
+    const password =
+      typeof requestBody.password === "string"
+        ? requestBody.password
+        : "";
+
+    // ========================================================
+    // 6. VALIDATE NAME
+    // ========================================================
+
+    if (!name) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Admin name is required.",
+        },
+        400
+      );
+    }
+
+    if (name.length < 2 || name.length > 100) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Name must be between 2 and 100 characters.",
+        },
+        400
+      );
+    }
+
+    // ========================================================
+    // 7. VALIDATE EMAIL
+    // ========================================================
+
+    if (!email) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Email is required.",
+        },
+        400
+      );
+    }
+
+    if (email.length > 254 || !EMAIL_REGEX.test(email)) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Please enter a valid email address.",
+        },
+        400
+      );
+    }
+
+    // ========================================================
+    // 8. VALIDATE PASSWORD
+    // bcrypt supports a maximum of 72 UTF-8 bytes.
+    // ========================================================
+
+    if (!password) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Password is required.",
+        },
+        400
+      );
+    }
+
+    const passwordBytes = new TextEncoder().encode(password).length;
+
+    if (password.length < 12) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Admin password must contain at least 12 characters.",
+        },
+        400
+      );
+    }
+
+    if (passwordBytes > 72) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Password must not exceed 72 UTF-8 bytes.",
+        },
+        400
+      );
+    }
+
+    if (
+      !/[a-z]/.test(password) ||
+      !/[A-Z]/.test(password) ||
+      !/[0-9]/.test(password) ||
+      !/[^A-Za-z0-9]/.test(password)
+    ) {
+      return jsonResponse(
+        {
+          success: false,
+          message:
+            "Password must include uppercase, lowercase, number and special character.",
+        },
+        400
+      );
+    }
+
+    // ========================================================
+    // 9. DATABASE CONNECTION
     // ========================================================
 
     await connectDB();
 
     // ========================================================
-    // REQUEST
+    // 10. VERIFY CREATOR STILL EXISTS AS AN ADMIN
     // ========================================================
 
-    const body = await req.json();
+    const creator = await User.findOne({
+      _id: authenticatedAdmin.id,
+      role: "admin",
+    }).select("_id");
 
-    const name =
-      typeof body.name === "string"
-        ? body.name.trim()
-        : "";
-
-    const email =
-      typeof body.email === "string"
-        ? body.email.trim().toLowerCase()
-        : "";
-
-    const password =
-      typeof body.password === "string"
-        ? body.password
-        : "";
-
-    // ========================================================
-    // VALIDATION
-    // ========================================================
-
-    if (!name || !email || !password) {
-      return NextResponse.json(
+    if (!creator) {
+      return jsonResponse(
         {
           success: false,
-          message:
-            "Name, email, and password are required.",
+          message: "Admin account is no longer authorized.",
         },
-        { status: 400 }
-      );
-    }
-
-    // Name validation
-    if (name.length < 2 || name.length > 100) {
-      return NextResponse.json(
-        {
-          success: false,
-          message:
-            "Name must be between 2 and 100 characters.",
-        },
-        { status: 400 }
-      );
-    }
-
-    // Email validation
-    const emailRegex =
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!emailRegex.test(email)) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Please enter a valid email address.",
-        },
-        { status: 400 }
-      );
-    }
-
-    // Password validation
-    if (password.length < 8) {
-      return NextResponse.json(
-        {
-          success: false,
-          message:
-            "Password must be at least 8 characters long.",
-        },
-        { status: 400 }
-      );
-    }
-
-    if (password.length > 128) {
-      return NextResponse.json(
-        {
-          success: false,
-          message:
-            "Password cannot exceed 128 characters.",
-        },
-        { status: 400 }
+        403
       );
     }
 
     // ========================================================
-    // CHECK EXISTING USER
+    // 11. CHECK DUPLICATE EMAIL
     // ========================================================
 
-    const existingUser = await User.findOne({
-      email,
-    })
-      .select("_id")
-      .lean();
+    const existingUser = await User.findOne({ email })
+      .select("_id");
 
     if (existingUser) {
-      return NextResponse.json(
+      return jsonResponse(
         {
           success: false,
-          message: "Email is already registered.",
+          message: "This email is already registered.",
         },
-        { status: 409 }
+        409
       );
     }
 
     // ========================================================
-    // HASH PASSWORD
+    // 12. HASH PASSWORD
     // ========================================================
 
     const hashedPassword = await bcrypt.hash(
       password,
-      12
+      BCRYPT_COST
     );
 
     // ========================================================
-    // CREATE USER
-    //
-    // IMPORTANT:
-    // Role is ALWAYS "user".
-    // Client cannot create an admin account.
+    // 13. CREATE ADMIN
+    // ROLE IS ALWAYS ASSIGNED BY SERVER
     // ========================================================
 
-    const newUser = await User.create({
+    const newAdmin = await User.create({
       name,
       email,
       password: hashedPassword,
-      role: "user",
+      role: "admin",
     });
 
     // ========================================================
-    // JWT
+    // 14. SUCCESS RESPONSE
+    // Do not issue a new token or replace creator's cookie.
     // ========================================================
 
-    const JWT_SECRET = process.env.JWT_SECRET;
-
-    if (!JWT_SECRET) {
-      console.error(
-        "JWT_SECRET is not configured."
-      );
-
-      return NextResponse.json(
-        {
-          success: false,
-          message:
-            "Authentication service is not configured.",
-        },
-        { status: 500 }
-      );
-    }
-
-    const token = jwt.sign(
-      {
-        id: newUser._id.toString(),
-        role: newUser.role,
-      },
-      JWT_SECRET,
-      {
-        expiresIn: "7d",
-      }
-    );
-
-    // ========================================================
-    // RESPONSE
-    // ========================================================
-
-    const response = NextResponse.json(
+    return jsonResponse(
       {
         success: true,
-        message:
-          "Account created successfully.",
-        user: {
-          id: newUser._id.toString(),
-          name: newUser.name,
-          email: newUser.email,
-          role: newUser.role,
+        message: "Admin account created successfully.",
+        admin: {
+          id: newAdmin._id.toString(),
+          name: newAdmin.name,
+          email: newAdmin.email,
+          role: newAdmin.role,
+          createdAt: newAdmin.createdAt,
         },
       },
-      { status: 201 }
+      201
     );
-
-    // ========================================================
-    // HTTP-ONLY AUTH COOKIE
-    // ========================================================
-
-    response.cookies.set({
-      name: "auth-token",
-      value: token,
-      httpOnly: true,
-      secure:
-        process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60,
-      path: "/",
-    });
-
-    return response;
   } catch (error: unknown) {
-    console.error(
-      "SIGNUP API ERROR:",
-      error
-    );
+    // ========================================================
+    // 15. HANDLE DUPLICATE EMAIL RACE CONDITION
+    // ========================================================
 
-    // MongoDB duplicate key
     if (
       typeof error === "object" &&
       error !== null &&
       "code" in error &&
-      (error as { code?: number }).code === 11000
+      error.code === 11000
     ) {
-      return NextResponse.json(
+      return jsonResponse(
         {
           success: false,
-          message:
-            "Email is already registered.",
+          message: "This email is already registered.",
         },
-        { status: 409 }
+        409
       );
     }
 
-    return NextResponse.json(
+    // ========================================================
+    // 16. INTERNAL ERROR
+    // Never expose database or internal error details.
+    // ========================================================
+
+    console.error(
+      "ADMIN SIGNUP API ERROR:",
+      error instanceof Error ? error.message : "Unknown error"
+    );
+
+    return jsonResponse(
       {
         success: false,
-        message:
-          "Unable to create account. Please try again later.",
+        message: "Unable to create admin account. Please try again later.",
       },
-      { status: 500 }
+      500
     );
   }
 }

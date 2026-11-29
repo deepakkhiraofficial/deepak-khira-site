@@ -1,19 +1,29 @@
+
 import mongoose from "mongoose";
+
+// ============================================================
+// USER INTERFACE
+// ============================================================
 
 export interface IUser {
   name: string;
   email: string;
   password: string;
   role: "user" | "admin";
+  isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
 
+// ============================================================
+// USER SCHEMA
+// ============================================================
+
 const UserSchema = new mongoose.Schema<IUser>(
   {
-    // ======================================================
+    // ========================================================
     // NAME
-    // ======================================================
+    // ========================================================
 
     name: {
       type: String,
@@ -23,9 +33,9 @@ const UserSchema = new mongoose.Schema<IUser>(
       maxlength: 100,
     },
 
-    // ======================================================
+    // ========================================================
     // EMAIL
-    // ======================================================
+    // ========================================================
 
     email: {
       type: String,
@@ -33,20 +43,17 @@ const UserSchema = new mongoose.Schema<IUser>(
       unique: true,
       lowercase: true,
       trim: true,
-      index: true,
-
+      maxlength: 254,
       validate: {
         validator: (value: string) =>
           /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
-
-        message:
-          "Please enter a valid email address.",
+        message: "Please enter a valid email address.",
       },
     },
 
-    // ======================================================
+    // ========================================================
     // PASSWORD
-    // ======================================================
+    // ========================================================
 
     password: {
       type: String,
@@ -54,9 +61,9 @@ const UserSchema = new mongoose.Schema<IUser>(
       select: false,
     },
 
-    // ======================================================
+    // ========================================================
     // ROLE
-    // ======================================================
+    // ========================================================
 
     role: {
       type: String,
@@ -65,23 +72,25 @@ const UserSchema = new mongoose.Schema<IUser>(
         message: "Invalid user role.",
       },
       default: "user",
+      required: true,
       index: true,
     },
-  },
 
+    // ========================================================
+    // ACCOUNT STATUS
+    // ========================================================
+
+    isActive: {
+      type: Boolean,
+      default: true,
+      required: true,
+    },
+  },
   {
     timestamps: true,
+    versionKey: false,
   }
 );
-
-// ============================================================
-// INDEX
-// ============================================================
-
-UserSchema.index({
-  email: 1,
-  role: 1,
-});
 
 // ============================================================
 // MODEL

@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 type DashboardSummary = {
+  // Sales
   totalSales: number;
   gstCollected: number;
   totalInvoices: number;
@@ -38,6 +39,24 @@ type DashboardSummary = {
   paidInvoices: number;
   partialInvoices: number;
   unpaidInvoices: number;
+
+  // Purchases
+  totalPurchases: number;
+  totalPurchaseTaxable: number;
+  purchaseCgst: number;
+  purchaseSgst: number;
+  purchaseIgst: number;
+  purchaseGst: number;
+  totalPurchaseBills: number;
+
+  // Purchase Returns
+  totalPurchaseReturns: number;
+  totalPurchaseReturnTax: number;
+  totalPurchaseReturnCount: number;
+
+  // Suppliers
+  supplierOutstanding: number;
+  totalSuppliers: number;
 };
 
 type MonthlySale = {
@@ -117,6 +136,7 @@ const modules = [
 ];
 
 const emptySummary: DashboardSummary = {
+  // Sales
   totalSales: 0,
   gstCollected: 0,
   totalInvoices: 0,
@@ -130,6 +150,24 @@ const emptySummary: DashboardSummary = {
   paidInvoices: 0,
   partialInvoices: 0,
   unpaidInvoices: 0,
+
+  // Purchases
+  totalPurchases: 0,
+  totalPurchaseTaxable: 0,
+  purchaseCgst: 0,
+  purchaseSgst: 0,
+  purchaseIgst: 0,
+  purchaseGst: 0,
+  totalPurchaseBills: 0,
+
+  // Purchase Returns
+  totalPurchaseReturns: 0,
+  totalPurchaseReturnTax: 0,
+  totalPurchaseReturnCount: 0,
+
+  // Suppliers
+  supplierOutstanding: 0,
+  totalSuppliers: 0,
 };
 
 const money = (value: number) =>
@@ -265,6 +303,14 @@ export default function AdminBillingPage() {
   }, [fetchDashboard]);
 
   const summary = dashboard?.summary || emptySummary;
+
+  const netPurchaseValue = Math.max(
+    0,
+    summary.totalPurchases - summary.totalPurchaseReturns
+  );
+
+  const netPurchaseGst = summary.purchaseGst - summary.totalPurchaseReturnTax;
+
   const monthlySales = dashboard?.monthlySales || [];
   const recentInvoices = dashboard?.recentInvoices || [];
 
@@ -419,6 +465,60 @@ export default function AdminBillingPage() {
               note={`${summary.unpaidInvoices} unpaid · ${summary.partialInvoices} partial`}
               icon={FileText}
               iconClass="bg-amber-50 text-amber-600"
+            />
+
+            {/* PURCHASE SUMMARY CARDS */}
+
+            <StatCard
+              title="Total Purchases"
+              value={money(summary.totalPurchases)}
+              note={`${summary.totalPurchaseBills} received purchase bills`}
+              icon={ShoppingCart}
+              iconClass="bg-indigo-50 text-indigo-600"
+            />
+
+            <StatCard
+              title="Purchase GST"
+              value={money(summary.purchaseGst)}
+              note={`CGST ${money(summary.purchaseCgst)} · SGST ${money(summary.purchaseSgst)}`}
+              icon={TrendingUp}
+              iconClass="bg-purple-50 text-purple-600"
+            />
+
+            <StatCard
+              title="Purchase Returns"
+              value={money(summary.totalPurchaseReturns)}
+              note={`${summary.totalPurchaseReturnCount} completed return entries`}
+              icon={RotateCcw}
+              iconClass="bg-amber-50 text-amber-600"
+            />
+
+            <StatCard
+              title="Net Purchase Value"
+              value={money(netPurchaseValue)}
+              note="Purchases minus completed returns"
+              icon={IndianRupee}
+              iconClass="bg-cyan-50 text-cyan-600"
+            />
+
+            <StatCard
+              title="Supplier Outstanding"
+              value={money(summary.supplierOutstanding)}
+              note={
+                summary.supplierOutstanding < 0
+                  ? "Net supplier advance balance"
+                  : "Net payable supplier balance"
+              }
+              icon={Building2}
+              iconClass="bg-red-50 text-red-600"
+            />
+
+            <StatCard
+              title="Total Suppliers"
+              value={String(summary.totalSuppliers)}
+              note="Registered supplier accounts"
+              icon={Users}
+              iconClass="bg-orange-50 text-orange-600"
             />
           </section>
 

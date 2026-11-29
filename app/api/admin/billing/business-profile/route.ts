@@ -194,14 +194,24 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
-    const existing = await BusinessProfile.findOne({
-      ownerId: admin.id,
-      gstin: payload.gstin,
-      gstin: { $ne: "" },
-    }).lean();
+    
+    // Check duplicate GSTIN only for GST-registered businesses.
+    if (payload.gstin) {
+      const existing = await BusinessProfile.findOne({
+        ownerId: admin.id,
+        gstin: payload.gstin,
+      })
+        .select("_id")
+        .lean();
 
-    if (existing) {
-      return response(false, "This GSTIN is already registered in your profiles.", null, 409);
+      if (existing) {
+        return response(
+          false,
+          "This GSTIN is already registered in your profiles.",
+          null,
+          409
+        );
+      }
     }
 
     const profileCount = await BusinessProfile.countDocuments({

@@ -40,7 +40,13 @@ const BillingStockLedgerSchema = new Schema(
 
     referenceModel: {
       type: String,
-      enum: ["BillingPurchase", "BillingInvoice", "BillingPurchaseReturn", "MANUAL"],
+      enum: [
+        "BillingPurchase",
+        "BillingInvoice",
+        "BillingPurchaseReturn",
+        "BillingCreditNote",
+        "MANUAL",
+      ],
       required: true,
     },
 
@@ -93,8 +99,6 @@ const BillingStockLedgerSchema = new Schema(
   { timestamps: true }
 );
 
-// Prevent duplicate stock posting for the same
-// product and purchase document.
 BillingStockLedgerSchema.index(
   {
     productId: 1,

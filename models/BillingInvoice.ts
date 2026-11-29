@@ -100,8 +100,30 @@ const BillingInvoiceSchema = new Schema(
     roundOff: { type: Number, default: 0 },
     grandTotal: { type: Number, required: true, min: 0 },
 
-    amountPaid: { type: Number, default: 0, min: 0 },
-    balanceDue: { type: Number, default: 0, min: 0 },
+   
+    amountPaid: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    
+    creditedAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    debitedAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    
+    balanceDue: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    
     paymentStatus: {
       type: String,
       enum: ["UNPAID", "PARTIAL", "PAID"],

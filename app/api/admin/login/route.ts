@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
@@ -8,59 +9,100 @@ import jwt from "jsonwebtoken";
 // ADMIN LOGIN API
 // ============================================================
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const JWT_EXPIRES_IN = "7d";
+const COOKIE_MAX_AGE = 7 * 24 * 60 * 60;
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status: number
+) {
+  return NextResponse.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+      Pragma: "no-cache",
+    },
+  });
+}
+
 export async function POST(req: Request) {
   try {
-    // ==========================================================
+    // ========================================================
     // 1. CHECK JWT CONFIGURATION
-    // ==========================================================
+    // ========================================================
 
     const JWT_SECRET = process.env.JWT_SECRET;
 
     if (!JWT_SECRET) {
-      console.error("ADMIN LOGIN: JWT_SECRET is missing.");
+      console.error("ADMIN LOGIN: JWT_SECRET is not configured.");
 
-      return NextResponse.json(
+      return jsonResponse(
         {
           success: false,
           message: "Authentication service is not configured.",
         },
-        { status: 500 }
+        500
       );
     }
 
-    // ==========================================================
-    // 2. CONNECT DATABASE
-    // ==========================================================
+    // ========================================================
+    // 2. CHECK CONTENT TYPE
+    // ========================================================
 
-    await connectDB();
+    const contentType = req.headers.get("content-type") || "";
 
-    // ==========================================================
-    // 3. READ REQUEST BODY
-    // ==========================================================
+    if (!contentType.toLowerCase().includes("application/json")) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Content-Type must be application/json.",
+        },
+        415
+      );
+    }
+
+    // ========================================================
+    // 3. PARSE REQUEST BODY
+    // ========================================================
 
     let body: unknown;
 
     try {
       body = await req.json();
     } catch {
-      return NextResponse.json(
+      return jsonResponse(
         {
           success: false,
           message: "Invalid request body.",
         },
-        { status: 400 }
+        400
       );
     }
 
-    // ==========================================================
-    // 4. SAFE BODY EXTRACTION
-    // ==========================================================
+    if (
+      typeof body !== "object" ||
+      body === null ||
+      Array.isArray(body)
+    ) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Invalid request data.",
+        },
+        400
+      );
+    }
 
-    const requestBody =
-      typeof body === "object" &&
-      body !== null
-        ? body as Record<string, unknown>
-        : {};
+    const requestBody = body as Record<string, unknown>;
+
+    // ========================================================
+    // 4. EXTRACT INPUTS
+    // ========================================================
 
     const email =
       typeof requestBody.email === "string"
@@ -72,130 +114,114 @@ export async function POST(req: Request) {
         ? requestBody.password
         : "";
 
-    // ==========================================================
+    // ========================================================
     // 5. VALIDATE EMAIL
-    // ==========================================================
+    // ========================================================
 
-    if (!email) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Email is required.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const emailRegex =
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!emailRegex.test(email)) {
-      return NextResponse.json(
+    if (!email || email.length > 254 || !EMAIL_REGEX.test(email)) {
+      return jsonResponse(
         {
           success: false,
           message: "Please enter a valid email address.",
         },
-        { status: 400 }
+        400
       );
     }
 
-    // ==========================================================
-    // 6. VALIDATE PASSWORD
-    // ==========================================================
+    // ========================================================
+    // 6. VALIDATE PASSWORD INPUT
+    // ========================================================
 
     if (!password) {
-      return NextResponse.json(
+      return jsonResponse(
         {
           success: false,
-          message: "Password is required.",
+          message: "Email and password are required.",
         },
-        { status: 400 }
+        400
       );
     }
 
-    if (password.length < 6) {
-      return NextResponse.json(
+    if (new TextEncoder().encode(password).length > 72) {
+      return jsonResponse(
         {
           success: false,
           message: "Invalid email or password.",
         },
-        { status: 401 }
+        401
       );
     }
 
-    // ==========================================================
-    // 7. FIND ADMIN USER
-    //
-    // password is assumed to be select:false in User model.
-    // Therefore explicitly select it for authentication.
-    // ==========================================================
+    // ========================================================
+    // 7. CONNECT DATABASE
+    // ========================================================
+
+    await connectDB();
+
+    // ========================================================
+    // 8. FIND ADMIN ONLY
+    // ========================================================
 
     const admin = await User.findOne({
       email,
       role: "admin",
     }).select("+password");
 
-    // ==========================================================
-    // 8. GENERIC AUTHENTICATION ERROR
-    // ==========================================================
-
-    if (!admin) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Invalid email or password.",
-        },
-        { status: 401 }
-      );
-    }
-
-    // ==========================================================
-    // 9. CHECK STORED PASSWORD
-    // ==========================================================
+    // ========================================================
+    // 9. GENERIC AUTHENTICATION ERROR
+    // ========================================================
 
     if (
+      !admin ||
       typeof admin.password !== "string" ||
       !admin.password
     ) {
-      console.error(
-        "ADMIN LOGIN: Admin account has no valid password hash."
-      );
-
-      return NextResponse.json(
+      return jsonResponse(
         {
           success: false,
           message: "Invalid email or password.",
         },
-        { status: 401 }
+        401
       );
     }
 
-    const passwordValid =
-      await bcrypt.compare(
-        password,
-        admin.password
-      );
+    // ========================================================
+    // 10. VERIFY PASSWORD
+    // ========================================================
+
+    const passwordValid = await bcrypt.compare(
+      password,
+      admin.password
+    );
 
     if (!passwordValid) {
-      return NextResponse.json(
+      return jsonResponse(
         {
           success: false,
           message: "Invalid email or password.",
         },
-        { status: 401 }
+        401
       );
     }
 
-    // ==========================================================
-    // 10. JWT EXPIRATION
-    // ==========================================================
+    // ========================================================
+// CHECK ADMIN ACCOUNT STATUS
+// ========================================================
 
-    const expiresIn =
-      process.env.JWT_EXPIRES_IN || "7d";
+if (admin.isActive === false) {
+  return jsonResponse(
+    {
+      success: false,
+      message: "This admin account has been disabled.",
+    },
+    403
+  );
+}
 
-    // ==========================================================
+
+    // ========================================================
     // 11. CREATE ADMIN JWT
-    // ==========================================================
+    // ========================================================
 
     const token = jwt.sign(
       {
@@ -204,16 +230,16 @@ export async function POST(req: Request) {
       },
       JWT_SECRET,
       {
-        expiresIn:
-          expiresIn as jwt.SignOptions["expiresIn"],
+        algorithm: "HS256",
+        expiresIn: JWT_EXPIRES_IN,
       }
     );
 
-    // ==========================================================
+    // ========================================================
     // 12. CREATE RESPONSE
-    // ==========================================================
+    // ========================================================
 
-    const response = NextResponse.json(
+    const response = jsonResponse(
       {
         success: true,
         message: "Admin login successful.",
@@ -221,52 +247,39 @@ export async function POST(req: Request) {
           id: admin._id.toString(),
           name: admin.name,
           email: admin.email,
-          role: admin.role,
+          role: "admin",
         },
       },
-      { status: 200 }
+      200
     );
 
-    // ==========================================================
-    // 13. SET HTTP-ONLY ADMIN COOKIE
-    // ==========================================================
+    // ========================================================
+    // 13. SET SECURE ADMIN COOKIE
+    // ========================================================
 
     response.cookies.set({
       name: "admin-token",
       value: token,
-
       httpOnly: true,
-
-      secure:
-        process.env.NODE_ENV === "production",
-
+      secure: process.env.NODE_ENV === "production",
       sameSite: "strict",
-
-      maxAge: 7 * 24 * 60 * 60,
-
+      maxAge: COOKIE_MAX_AGE,
       path: "/",
     });
-
-    // ==========================================================
-    // 14. RETURN SUCCESS
-    // ==========================================================
 
     return response;
   } catch (error: unknown) {
     console.error(
       "ADMIN LOGIN API ERROR:",
-      error instanceof Error
-        ? error.message
-        : error
+      error instanceof Error ? error.message : "Unknown error"
     );
 
-    return NextResponse.json(
+    return jsonResponse(
       {
         success: false,
-        message:
-          "Unable to process admin login. Please try again later.",
+        message: "Unable to process admin login. Please try again later.",
       },
-      { status: 500 }
+      500
     );
   }
 }

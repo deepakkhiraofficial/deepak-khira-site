@@ -9,14 +9,23 @@ import BillingInvoice from "@/models/BillingInvoice";
 import BillingCustomer from "@/models/BillingCustomer";
 import BillingProduct from "@/models/BillingProduct";
 
+import BillingPurchase from "@/models/BillingPurchase";
+import BillingPurchaseReturn from "@/models/BillingPurchaseReturn";
+import BillingSupplier from "@/models/BillingSupplier";
+import BillingSupplierLedger from "@/models/BillingSupplierLedger";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MONTHS_TO_SHOW = 6;
 
+function roundMoney(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
 export async function GET() {
   try {
-    // Authentication
+    // 1. ADMIN AUTHENTICATION
     const admin = await getAuthUser("admin-token");
 
     if (!admin?.id || !mongoose.Types.ObjectId.isValid(admin.id)) {
@@ -32,33 +41,42 @@ export async function GET() {
     await connectDB();
 
     const ownerId = new mongoose.Types.ObjectId(admin.id);
-
     const ownerFilter = { ownerId };
 
-    // Last six months: start of month, including current month.
     const now = new Date();
+
     const startDate = new Date(
       now.getFullYear(),
       now.getMonth() - (MONTHS_TO_SHOW - 1),
       1
     );
 
-    // Run independent database queries in parallel.
+    // 2. RUN ALL DASHBOARD QUERIES
     const [
       invoiceSummary,
       monthlySales,
       recentInvoices,
       totalCustomers,
       totalProducts,
+      purchaseSummary,
+      purchaseReturnSummary,
+      suppliers,
+      supplierLedgerSummary,
     ] = await Promise.all([
-      // Invoice totals
+      // ------------------------------------------
+      // 1. SALES INVOICE SUMMARY
+      // ------------------------------------------
       BillingInvoice.aggregate([
-        { $match: ownerFilter },
+        {
+          $match: ownerFilter,
+        },
         {
           $group: {
             _id: null,
 
-            totalInvoices: { $sum: 1 },
+            totalInvoices: {
+              $sum: 1,
+            },
 
             draftInvoices: {
               $sum: {
@@ -172,29 +190,50 @@ export async function GET() {
         },
       ]),
 
-      // Monthly sales for last six months
+      // ------------------------------------------
+      // 2. MONTHLY SALES
+      // ------------------------------------------
       BillingInvoice.aggregate([
         {
           $match: {
             ...ownerFilter,
             status: "ISSUED",
-            invoiceDate: { $gte: startDate },
+            invoiceDate: {
+              $gte: startDate,
+            },
           },
         },
         {
           $group: {
             _id: {
-              year: { $year: "$invoiceDate" },
-              month: { $month: "$invoiceDate" },
+              year: {
+                $year: "$invoiceDate",
+              },
+              month: {
+                $month: "$invoiceDate",
+              },
             },
-            sales: { $sum: { $ifNull: ["$grandTotal", 0] } },
-            invoices: { $sum: 1 },
+            sales: {
+              $sum: {
+                $ifNull: ["$grandTotal", 0],
+              },
+            },
+            invoices: {
+              $sum: 1,
+            },
           },
         },
-        { $sort: { "_id.year": 1, "_id.month": 1 } },
+        {
+          $sort: {
+            "_id.year": 1,
+            "_id.month": 1,
+          },
+        },
       ]),
 
-      // Latest five invoices
+      // ------------------------------------------
+      // 3. RECENT INVOICES
+      // ------------------------------------------
       BillingInvoice.find(ownerFilter)
         .sort({ createdAt: -1 })
         .limit(5)
@@ -203,29 +242,205 @@ export async function GET() {
         )
         .lean(),
 
-      // Active customers
+      // ------------------------------------------
+      // 4. ACTIVE CUSTOMERS
+      // ------------------------------------------
       BillingCustomer.countDocuments({
         ...ownerFilter,
         isActive: true,
       }),
 
-      // Active billing products
+      // ------------------------------------------
+      // 5. ACTIVE BILLING PRODUCTS
+      // ------------------------------------------
       BillingProduct.countDocuments({
         ...ownerFilter,
         isActive: true,
       }),
+
+      // ------------------------------------------
+      // 6. RECEIVED PURCHASE SUMMARY
+      // IMPORTANT: Model field is purchaseStatus
+      // ------------------------------------------
+      BillingPurchase.aggregate([
+        {
+          $match: {
+            ...ownerFilter,
+            purchaseStatus: "RECEIVED",
+          },
+        },
+        {
+          $group: {
+            _id: null,
+
+            totalPurchases: {
+              $sum: { $ifNull: ["$grandTotal", 0] },
+            },
+
+            totalPurchaseTaxable: {
+              $sum: { $ifNull: ["$taxableValue", 0] },
+            },
+
+            purchaseCgst: {
+              $sum: { $ifNull: ["$totalCgst", 0] },
+            },
+
+            purchaseSgst: {
+              $sum: { $ifNull: ["$totalSgst", 0] },
+            },
+
+            purchaseIgst: {
+              $sum: { $ifNull: ["$totalIgst", 0] },
+            },
+
+            purchaseGst: {
+              $sum: { $ifNull: ["$totalTax", 0] },
+            },
+
+            totalPurchaseBills: {
+              $sum: 1,
+            },
+          },
+        },
+      ]),
+
+      // ------------------------------------------
+      // 7. COMPLETED PURCHASE RETURNS
+      // ------------------------------------------
+      BillingPurchaseReturn.aggregate([
+        {
+          $match: {
+            ...ownerFilter,
+            returnStatus: "COMPLETED",
+          },
+        },
+        {
+          $group: {
+            _id: null,
+
+            totalPurchaseReturns: {
+              $sum: { $ifNull: ["$grandTotal", 0] },
+            },
+
+            totalPurchaseReturnTax: {
+              $sum: { $ifNull: ["$totalTax", 0] },
+            },
+
+            totalPurchaseReturnCount: {
+              $sum: 1,
+            },
+          },
+        },
+      ]),
+
+      // ------------------------------------------
+      // 8. SUPPLIERS
+      // ------------------------------------------
+      BillingSupplier.find(ownerFilter)
+        .select("_id openingBalance balanceType")
+        .lean(),
+
+      // ------------------------------------------
+      // 9. SUPPLIER LEDGER SUMMARY
+      // ------------------------------------------
+      BillingSupplierLedger.aggregate([
+        {
+          $match: ownerFilter,
+        },
+        {
+          $group: {
+            _id: "$supplierId",
+
+            totalDebit: {
+              $sum: { $ifNull: ["$debitAmount", 0] },
+            },
+
+            totalCredit: {
+              $sum: { $ifNull: ["$creditAmount", 0] },
+            },
+
+            openingEntryCount: {
+              $sum: {
+                $cond: [
+                  {
+                    $eq: ["$transactionType", "OPENING_BALANCE"],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ]),
     ]);
 
-    const summary = invoiceSummary[0] || {};
+    // ------------------------------------------
+    // 3. SALES SUMMARY
+    // ------------------------------------------
+    const sales = invoiceSummary[0] || {};
 
-    // Fill missing months with zero sales.
+    // ------------------------------------------
+    // 4. PURCHASE SUMMARY
+    // ------------------------------------------
+    const purchase = purchaseSummary[0] || {};
+    const purchaseReturns = purchaseReturnSummary[0] || {};
+
+    const purchaseGst = roundMoney(
+      Number(purchase.purchaseGst || 0)
+    );
+
+    // ------------------------------------------
+    // 5. SUPPLIER OUTSTANDING
+    // ------------------------------------------
+    const ledgerMap = new Map<string, any>();
+
+    for (const entry of supplierLedgerSummary) {
+      ledgerMap.set(String(entry._id), entry);
+    }
+
+    let supplierOutstanding = 0;
+
+    for (const supplier of suppliers) {
+      const supplierId = String(supplier._id);
+      const ledger = ledgerMap.get(supplierId);
+
+      const totalDebit = Number(ledger?.totalDebit || 0);
+      const totalCredit = Number(ledger?.totalCredit || 0);
+
+      let openingContribution = 0;
+
+      // Avoid counting opening balance twice.
+      if (!ledger?.openingEntryCount) {
+        const openingBalance = Number(supplier.openingBalance || 0);
+
+        openingContribution =
+          supplier.balanceType === "ADVANCE"
+            ? -openingBalance
+            : openingBalance;
+      }
+
+      // PAYABLE positive, ADVANCE negative.
+      const supplierBalance =
+        openingContribution + totalCredit - totalDebit;
+
+      supplierOutstanding += supplierBalance;
+    }
+
+    supplierOutstanding = roundMoney(supplierOutstanding);
+
+    // ------------------------------------------
+    // 6. MONTHLY SALES CHART
+    // ------------------------------------------
     const monthlyMap = new Map<
       string,
       { sales: number; invoices: number }
     >();
 
     for (const item of monthlySales) {
-      const key = `${item._id.year}-${String(item._id.month).padStart(2, "0")}`;
+      const key = `${item._id.year}-${String(
+        item._id.month
+      ).padStart(2, "0")}`;
 
       monthlyMap.set(key, {
         sales: Number(item.sales || 0),
@@ -259,6 +474,9 @@ export async function GET() {
       }
     );
 
+    // ------------------------------------------
+    // 7. RECENT INVOICES
+    // ------------------------------------------
     const recentInvoiceData = recentInvoices.map((invoice: any) => {
       const customer = invoice.customerSnapshot || {};
 
@@ -271,6 +489,7 @@ export async function GET() {
         grandTotal: Number(invoice.grandTotal || 0),
         amountPaid: Number(invoice.amountPaid || 0),
         balanceDue: Number(invoice.balanceDue || 0),
+
         customerName:
           customer.customerName ||
           customer.businessName ||
@@ -279,6 +498,9 @@ export async function GET() {
       };
     });
 
+    // ------------------------------------------
+    // 8. FINAL RESPONSE
+    // ------------------------------------------
     return NextResponse.json(
       {
         success: true,
@@ -286,22 +508,61 @@ export async function GET() {
 
         data: {
           summary: {
-            totalSales: Number(summary.totalSales || 0),
-            gstCollected: Number(summary.gstCollected || 0),
-            totalInvoices: Number(summary.totalInvoices || 0),
-            issuedInvoices: Number(summary.issuedInvoices || 0),
-            draftInvoices: Number(summary.draftInvoices || 0),
-            cancelledInvoices: Number(summary.cancelledInvoices || 0),
+            // SALES
+            totalSales: Number(sales.totalSales || 0),
+            gstCollected: Number(sales.gstCollected || 0),
+            totalInvoices: Number(sales.totalInvoices || 0),
+            issuedInvoices: Number(sales.issuedInvoices || 0),
+            draftInvoices: Number(sales.draftInvoices || 0),
+            cancelledInvoices: Number(sales.cancelledInvoices || 0),
+
             totalCustomers,
             totalProducts,
-            totalPaid: Number(summary.totalPaid || 0),
-            outstanding: Number(summary.outstanding || 0),
-            paidInvoices: Number(summary.paidInvoices || 0),
-            partialInvoices: Number(summary.partialInvoices || 0),
-            unpaidInvoices: Number(summary.unpaidInvoices || 0),
+
+            totalPaid: Number(sales.totalPaid || 0),
+            outstanding: Number(sales.outstanding || 0),
+
+            paidInvoices: Number(sales.paidInvoices || 0),
+            partialInvoices: Number(sales.partialInvoices || 0),
+            unpaidInvoices: Number(sales.unpaidInvoices || 0),
+
+            // PURCHASES
+            totalPurchases: Number(purchase.totalPurchases || 0),
+
+            totalPurchaseTaxable: Number(
+              purchase.totalPurchaseTaxable || 0
+            ),
+
+            purchaseCgst: Number(purchase.purchaseCgst || 0),
+            purchaseSgst: Number(purchase.purchaseSgst || 0),
+            purchaseIgst: Number(purchase.purchaseIgst || 0),
+
+            purchaseGst,
+
+            totalPurchaseBills: Number(
+              purchase.totalPurchaseBills || 0
+            ),
+
+            // PURCHASE RETURNS
+            totalPurchaseReturns: Number(
+              purchaseReturns.totalPurchaseReturns || 0
+            ),
+
+            totalPurchaseReturnTax: Number(
+              purchaseReturns.totalPurchaseReturnTax || 0
+            ),
+
+            totalPurchaseReturnCount: Number(
+              purchaseReturns.totalPurchaseReturnCount || 0
+            ),
+
+            // SUPPLIERS
+            supplierOutstanding,
+            totalSuppliers: suppliers.length,
           },
 
           monthlySales: chartData,
+
           recentInvoices: recentInvoiceData,
 
           generatedAt: new Date().toISOString(),
