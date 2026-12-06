@@ -107,11 +107,26 @@ export default function AdminLoginPage() {
        * store the authentication cookie.
        */
 
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      // Allow browser to process the Set-Cookie response.
+      await new Promise((resolve) => setTimeout(resolve, 300));
 
-      router.replace("/admin");
+      // Read the requested destination from the login URL.
+      const requestedPath = new URLSearchParams(window.location.search).get(
+        "redirect"
+      );
 
-      router.refresh();
+      // Allow only safe internal admin routes.
+      const redirectPath =
+        requestedPath &&
+        requestedPath.startsWith("/admin/") &&
+        !requestedPath.startsWith("//") &&
+        requestedPath !== "/admin/login"
+          ? requestedPath
+          : "/admin";
+
+      // Full navigation sends the new request with the saved cookie.
+      window.location.replace(redirectPath);
+      
     } catch (error: unknown) {
       console.error("ADMIN LOGIN ERROR:", error);
 

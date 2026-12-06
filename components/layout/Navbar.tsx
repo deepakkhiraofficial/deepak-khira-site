@@ -99,26 +99,27 @@ export default function Navbar() {
     const now = Date.now();
     const force = options?.force === true;
 
-    // Avoid repeated /api/auth/me calls during rapid focus/visibility events.
+    // Prevent repeated authentication checks.
     if (
       !force &&
       lastAuthCheckRef.current > 0 &&
-      now - lastAuthCheckRef.current < 30_000
+      now - lastAuthCheckRef.current < 60_000
     ) {
       return;
     }
 
-    // Reuse an existing request instead of creating concurrent requests.
+    // Reuse an existing request.
     if (authRequestRef.current) {
       return authRequestRef.current;
     }
 
     const request = (async () => {
       const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 8_000);
+
+      const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
 
       try {
-        setAuthLoading(true);
+        setAuthLoading((previous) => previous);
 
         const response = await fetch("/api/auth/me", {
           method: "GET",
@@ -131,15 +132,19 @@ export default function Navbar() {
         });
 
         if (!response.ok) {
-          setAuthUser(null);
-          return;
+          if (response.status === 401 || response.status === 403) {
+            setAuthUser(null);
+            lastAuthCheckRef.current = Date.now();
+            return;
+          }
+
+          throw new Error(`Authentication request failed: ${response.status}`);
         }
 
         const contentType = response.headers.get("content-type") || "";
 
         if (!contentType.includes("application/json")) {
-          setAuthUser(null);
-          return;
+          throw new Error("Invalid authentication response.");
         }
 
         const data: AuthResponse = await response.json();
@@ -149,17 +154,20 @@ export default function Navbar() {
         } else {
           setAuthUser(null);
         }
+
+        lastAuthCheckRef.current = Date.now();
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") {
-          console.warn("AUTH CHECK TIMEOUT");
-          return;
+          console.warn("Authentication request timed out.");
+        } else {
+          console.error("AUTH CHECK ERROR:", error);
         }
 
-        console.error("AUTH CHECK ERROR:", error);
-        setAuthUser(null);
+        // Important:
+        // Do not clear an existing authenticated user
+        // because of temporary network failures.
       } finally {
         window.clearTimeout(timeoutId);
-        lastAuthCheckRef.current = Date.now();
         setAuthLoading(false);
       }
     })();
@@ -180,23 +188,19 @@ export default function Navbar() {
     void checkAuth({ force: true });
   }, [checkAuth]);
 
-  // Re-check only when enough time has passed.
-  // This prevents focus + visibilitychange from hammering the auth API.
+  // Recheck only when the browser tab becomes visible.
+  // Focus event is intentionally removed to avoid duplicate requests.
   useEffect(() => {
-    const handleActivity = () => {
-      if (document.visibilityState !== "visible") {
-        return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void checkAuth();
       }
-
-      void checkAuth();
     };
 
-    window.addEventListener("focus", handleActivity);
-    document.addEventListener("visibilitychange", handleActivity);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      window.removeEventListener("focus", handleActivity);
-      document.removeEventListener("visibilitychange", handleActivity);
+      document.removeEventListener("visiilitychange", handleVisibilityChange);
     };
   }, [checkAuth]);
 

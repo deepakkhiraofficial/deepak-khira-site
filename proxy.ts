@@ -347,13 +347,47 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/admin/")
   ) {
     // Admin login is public.
-    if (pathname === "/admin/login") {
-      return NextResponse.next();
-    }
+    // Redirect an already authenticated admin away from login.
+if (pathname === "/admin/login") {
+  const adminToken = req.cookies.get("admin-token")?.value;
+
+  if (!adminToken) {
+    return NextResponse.next();
+  }
+
+  const payload = await verifyToken(adminToken, "admin");
+
+  if (!payload) {
+    const response = NextResponse.next();
+    clearAuthCookie(response, "admin-token");
+    return response;
+  }
+
+  const requestedPath = req.nextUrl.searchParams.get("redirect");
+
+  const safeRedirect =
+    requestedPath &&
+    requestedPath.startsWith("/admin/") &&
+    !requestedPath.startsWith("//") &&
+    requestedPath !== "/admin/login"
+      ? requestedPath
+      : "/admin";
+
+  return NextResponse.redirect(
+    new URL(safeRedirect, req.url)
+  );
+}
 
     const adminToken = req.cookies.get("admin-token")?.value;
+     
+    console.log("ADMIN AUTH DEBUG:", {
+      pathname,
+      cookiePresent: Boolean(adminToken),
+      jwtSecretConfigured: Boolean(JWT_SECRET),
+    });
 
     if (!adminToken) {
+      console.log("ADMIN AUTH FAILED: Cookie missing");
       return redirectToLogin(req, "/admin/login");
     }
 
@@ -362,7 +396,10 @@ export async function proxy(req: NextRequest) {
       "admin"
     );
 
+    console.log("ADMIN TOKEN VALID:", Boolean(payload));
+
     if (!payload) {
+      console.log("ADMIN AUTH FAILED: Invalid token");
       const response = redirectToLogin(
         req,
         "/admin/login"

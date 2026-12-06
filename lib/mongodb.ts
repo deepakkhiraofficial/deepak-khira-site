@@ -66,7 +66,6 @@ async function connectDB(): Promise<typeof mongoose> {
         socketTimeoutMS: 45000,
 
         // Prefer IPv4 for local/deployment network compatibility.
-        family: 4,
 
         // Do not allow queries to silently buffer
         // while MongoDB is unavailable.

@@ -10,20 +10,28 @@ export default function Navbar() {
     const [profileOpen, setProfileOpen] = useState(false);
 
     const logout = async () => {
+        if (loggingOut) return;
+
         try {
-            await fetch("/api/auth/logout", {
+            setLoggingOut(true);
+
+            const response = await fetch("/api/auth/logout", {
                 method: "POST",
                 credentials: "include",
+                cache: "no-store",
             });
 
-            router.push("/admin/login");
+            if (!response.ok) {
+                throw new Error("Logout failed.");
+            }
+
+            router.replace("/admin/login");
             router.refresh();
         } catch (error) {
             console.error("Logout error:", error);
-        } finally {
             setLoggingOut(false);
         }
-    };
+      };
 
     return (
         <header className="sticky top-0 z-30 h-20 border-b border-slate-200 bg-white/95 backdrop-blur">

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Types } from "mongoose";
 
 import connectDB from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import Customer from "@/models/Customer";
 import BusinessProfile from "@/models/BusinessProfile";
 
@@ -182,9 +182,9 @@ function errorResponse(error: unknown) {
 }
 
 async function getAuthenticatedUser() {
-  const user = await requireUser();
+  const user = await requireAdmin();
 
-  if (!user?.id || !objectId(user.id)) {
+  if (!user?.id || !objectId(user.id) || user.role !== "admin") {
     throw new ApiError("Unauthorized", 401);
   }
 

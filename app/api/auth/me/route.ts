@@ -1,8 +1,13 @@
+
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
+
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 type JwtPayload = {
   id: string;
@@ -12,8 +17,24 @@ type JwtPayload = {
 };
 
 export async function GET() {
+  const requestStartedAt = performance.now();
+
+  const logTime = (step: string) => {
+    const elapsed = performance.now() - requestStartedAt;
+
+    console.log(
+      `[AUTH TIMING] ${step}: ${elapsed.toFixed(2)}ms`
+    );
+  };
+
   try {
+    // ========================================================
+    // READ COOKIES
+    // ========================================================
+
     const cookieStore = await cookies();
+
+    logTime("Cookies read");
 
     // ========================================================
     // CHECK USER TOKEN
@@ -34,6 +55,8 @@ export async function GET() {
     }
 
     if (!token || !tokenType) {
+      logTime("No authentication token");
+
       return NextResponse.json(
         {
           success: true,
@@ -44,10 +67,18 @@ export async function GET() {
       );
     }
 
+    // ========================================================
+    // JWT SECRET
+    // ========================================================
+
     const JWT_SECRET = process.env.JWT_SECRET;
 
     if (!JWT_SECRET) {
-      console.error("JWT_SECRET is not configured.");
+      console.error(
+        "[AUTH] JWT_SECRET is not configured."
+      );
+
+      logTime("JWT configuration failed");
 
       return NextResponse.json(
         {
@@ -60,15 +91,34 @@ export async function GET() {
     }
 
     // ========================================================
-    // VERIFY TOKEN
+    // VERIFY JWT TOKEN
     // ========================================================
+
+    const jwtStartedAt = performance.now();
 
     const decoded = jwt.verify(
       token,
       JWT_SECRET
     ) as JwtPayload;
 
-    if (!decoded.id || !decoded.role) {
+    console.log(
+      `[AUTH TIMING] JWT verification: ${(
+        performance.now() - jwtStartedAt
+      ).toFixed(2)}ms`
+    );
+
+    logTime("JWT verified");
+
+    // ========================================================
+    // VALIDATE JWT PAYLOAD
+    // ========================================================
+
+    if (
+      !decoded.id ||
+      !["user", "admin"].includes(decoded.role)
+    ) {
+      logTime("Invalid JWT payload");
+
       return NextResponse.json(
         {
           success: true,
@@ -80,16 +130,46 @@ export async function GET() {
     }
 
     // ========================================================
-    // DATABASE
+    // DATABASE CONNECTION
     // ========================================================
 
+    const dbConnectStartedAt = performance.now();
+
     await connectDB();
+
+    console.log(
+      `[AUTH TIMING] MongoDB connection: ${(
+        performance.now() - dbConnectStartedAt
+      ).toFixed(2)}ms`
+    );
+
+    logTime("MongoDB connected");
+
+    // ========================================================
+    // FETCH USER
+    // ========================================================
+
+    const userQueryStartedAt = performance.now();
 
     const user = await User.findById(decoded.id)
       .select("_id name email role")
       .lean();
 
+    console.log(
+      `[AUTH TIMING] User query: ${(
+        performance.now() - userQueryStartedAt
+      ).toFixed(2)}ms`
+    );
+
+    logTime("User query completed");
+
+    // ========================================================
+    // USER NOT FOUND
+    // ========================================================
+
     if (!user) {
+      logTime("User not found");
+
       return NextResponse.json(
         {
           success: true,
@@ -105,6 +185,8 @@ export async function GET() {
     // ========================================================
 
     if (user.role !== decoded.role) {
+      logTime("Role mismatch");
+
       return NextResponse.json(
         {
           success: true,
@@ -115,7 +197,11 @@ export async function GET() {
       );
     }
 
-    return NextResponse.json(
+    // ========================================================
+    // AUTHENTICATED RESPONSE
+    // ========================================================
+
+    const response = NextResponse.json(
       {
         success: true,
         authenticated: true,
@@ -128,8 +214,24 @@ export async function GET() {
       },
       { status: 200 }
     );
-  } catch (error) {
-    console.error("AUTH ME ERROR:", error);
+
+    logTime("Request completed successfully");
+
+    return response;
+
+  } catch (error: unknown) {
+    // ========================================================
+    // ERROR HANDLING
+    // ========================================================
+
+    console.error(
+      "[AUTH ME ERROR]:",
+      error instanceof Error
+        ? error.message
+        : error
+    );
+
+    logTime("Request failed");
 
     return NextResponse.json(
       {

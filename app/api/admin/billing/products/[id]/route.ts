@@ -1,10 +1,10 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
 import { getAuthUser } from "@/lib/auth";
 import BillingProduct from "@/models/BillingProduct";
+import BillingStockLedger from "@/models/BillingStockLedger";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,10 +21,7 @@ function respond(
   data: unknown = null,
   status = 200
 ) {
-  return NextResponse.json(
-    { success, message, data },
-    { status }
-  );
+  return NextResponse.json({ success, message, data }, { status });
 }
 
 async function authorizeAdmin() {
@@ -41,7 +38,11 @@ async function authorizeAdmin() {
   return admin;
 }
 
-// GET: Fetch Single Billing Product
+function roundQuantity(value: number) {
+  return Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
+}
+
+// GET: Fetch single billing product
 export async function GET(
   request: NextRequest,
   { params }: RouteContext
@@ -70,28 +71,20 @@ export async function GET(
       return respond(false, "Product not found.", null, 404);
     }
 
-    return respond(
-      true,
-      "Product fetched successfully.",
-      product
-    );
+    return respond(true, "Product fetched successfully.", product);
   } catch (error) {
     console.error("[BILLING PRODUCT GET]", error);
-
-    return respond(
-      false,
-      "Unable to fetch product.",
-      null,
-      500
-    );
+    return respond(false, "Unable to fetch product.", null, 500);
   }
 }
 
-// PATCH: Update Billing Product
+// PATCH: Update product details without overwriting stock movements.
 export async function PATCH(
   request: NextRequest,
   { params }: RouteContext
 ) {
+  const session = await mongoose.startSession();
+
   try {
     const admin = await authorizeAdmin();
 
@@ -143,10 +136,8 @@ export async function PATCH(
       return respond(false, "No valid fields provided.", null, 400);
     }
 
-    // Normalize text fields
     if (updates.name !== undefined) {
       updates.name = String(updates.name).trim();
-
       if (!updates.name) {
         return respond(false, "Product name is required.", null, 400);
       }
@@ -158,7 +149,6 @@ export async function PATCH(
 
     if (updates.productType !== undefined) {
       updates.productType = String(updates.productType).toUpperCase();
-
       if (!["GOODS", "SERVICE"].includes(updates.productType)) {
         return respond(false, "Invalid product type.", null, 400);
       }
@@ -166,7 +156,6 @@ export async function PATCH(
 
     if (updates.hsnSacCode !== undefined) {
       updates.hsnSacCode = String(updates.hsnSacCode).trim();
-
       if (!/^\d{4,8}$/.test(updates.hsnSacCode)) {
         return respond(false, "Invalid HSN/SAC code.", null, 400);
       }
@@ -187,7 +176,6 @@ export async function PATCH(
 
     if (updates.unit !== undefined) {
       updates.unit = String(updates.unit).trim().toUpperCase();
-
       if (!updates.unit) {
         return respond(false, "Unit is required.", null, 400);
       }
@@ -206,24 +194,17 @@ export async function PATCH(
 
     if (updates.taxType !== undefined) {
       updates.taxType = String(updates.taxType).toUpperCase();
-
       if (!["INCLUSIVE", "EXCLUSIVE"].includes(updates.taxType)) {
         return respond(false, "Invalid tax type.", null, 400);
       }
     }
 
-    for (const field of [
-      "purchasePrice",
-      "sellingPrice",
-      "openingStock",
-    ]) {
+    for (const field of ["purchasePrice", "sellingPrice", "openingStock"]) {
       if (updates[field] !== undefined) {
         const value = Number(updates[field]);
-
         if (!Number.isFinite(value) || value < 0) {
           return respond(false, `Invalid ${field}.`, null, 400);
         }
-
         updates[field] = value;
       }
     }
@@ -235,70 +216,130 @@ export async function PATCH(
       return respond(false, "Invalid active status.", null, 400);
     }
 
-    // Find existing product owned by this admin
-    const existingProduct = await BillingProduct.findOne({
-      _id: id,
-      ownerId: admin.id,
-    });
+    let updatedProduct: any = null;
 
-    if (!existingProduct) {
-      return respond(false, "Product not found.", null, 404);
-    }
-
-    // Only active products must have unique SKUs
-    if (updates.sku) {
-      const duplicate = await BillingProduct.findOne({
-        _id: { $ne: id },
-        ownerId: admin.id,
-        businessProfileId: existingProduct.businessProfileId,
-        sku: updates.sku,
-        isActive: true,
-      }).lean();
-
-      if (duplicate) {
-        return respond(
-          false,
-          "This SKU already exists in this business.",
-          null,
-          409
-        );
-      }
-    }
-
-    const product = await BillingProduct.findOneAndUpdate(
-      {
+    await session.withTransaction(async () => {
+      const existingProduct = await BillingProduct.findOne({
         _id: id,
         ownerId: admin.id,
-      },
-      {
-        $set: updates,
-      },
-      {
-        returnDocument: "after",
-        runValidators: true,
+      }).session(session);
+
+      if (!existingProduct) {
+        throw new Error("PRODUCT_NOT_FOUND");
       }
-    );
+
+      if (updates.sku) {
+        const duplicate = await BillingProduct.findOne({
+          _id: { $ne: id },
+          ownerId: admin.id,
+          businessProfileId: existingProduct.businessProfileId,
+          sku: updates.sku,
+          isActive: true,
+        })
+          .session(session)
+          .lean();
+
+        if (duplicate) {
+          throw new Error("DUPLICATE_SKU");
+        }
+      }
+
+      const nextProductType =
+        updates.productType ?? existingProduct.productType ?? "GOODS";
+
+      // Legacy products may have openingStock populated while currentStock
+      // remains at its schema default (0), with no stock ledger yet.
+      // Seed that legacy balance once. Never reset products with movement history.
+      if (nextProductType === "GOODS") {
+        const openingMovementExists = await BillingStockLedger.exists({
+          ownerId: admin.id,
+          businessProfileId: existingProduct.businessProfileId,
+          productId: existingProduct._id,
+        }).session(session);
+
+        if (!openingMovementExists) {
+          const openingStock = Number(
+            updates.openingStock ?? existingProduct.openingStock ?? 0
+          );
+
+          const existingCurrentStock = Number(
+            existingProduct.currentStock ?? 0
+          );
+
+          const initialCurrentStock =
+            existingCurrentStock > 0 ? existingCurrentStock : openingStock;
+
+          updates.currentStock = roundQuantity(initialCurrentStock);
+
+          await BillingStockLedger.create(
+            [
+              {
+                ownerId: admin.id,
+                businessProfileId: existingProduct.businessProfileId,
+                productId: existingProduct._id,
+                movementType: "OPENING",
+                referenceModel: "MANUAL",
+                referenceId: null,
+                referenceNumber: "",
+                quantityIn: initialCurrentStock,
+                quantityOut: 0,
+                balanceAfter: initialCurrentStock,
+                unit: updates.unit ?? existingProduct.unit ?? "PCS",
+                movementDate: new Date(),
+                notes: "Opening stock initialized for legacy product",
+              },
+            ],
+            { session }
+          );
+        }
+      } else if (nextProductType === "SERVICE") {
+        updates.currentStock = 0;
+      }
+
+      updatedProduct = await BillingProduct.findOneAndUpdate(
+        {
+          _id: id,
+          ownerId: admin.id,
+        },
+        { $set: updates },
+        {
+          new: true,
+          runValidators: true,
+          session,
+        }
+      );
+    });
 
     return respond(
       true,
       "Product updated successfully.",
-      product
+      updatedProduct
     );
   } catch (error: any) {
+    if (error?.message === "PRODUCT_NOT_FOUND") {
+      return respond(false, "Product not found.", null, 404);
+    }
+
+    if (error?.message === "DUPLICATE_SKU" || error?.code === 11000) {
+      return respond(false, "This SKU already exists in this business.", null, 409);
+    }
+
     console.error("[BILLING PRODUCT PATCH]", error);
 
     return respond(
       false,
-      error?.code === 11000
-        ? "This SKU already exists."
-        : error?.message || "Unable to update product.",
+      error?.name === "ValidationError"
+        ? error.message
+        : "Unable to update product.",
       null,
-      error?.code === 11000 ? 409 : 500
+      error?.name === "ValidationError" ? 400 : 500
     );
+  } finally {
+    await session.endSession();
   }
 }
 
-// DELETE: Soft Delete Billing Product
+// DELETE: Soft delete billing product
 export async function DELETE(
   request: NextRequest,
   { params }: RouteContext
@@ -323,13 +364,9 @@ export async function DELETE(
         _id: id,
         ownerId: admin.id,
       },
+      { $set: { isActive: false } },
       {
-        $set: {
-          isActive: false,
-        },
-      },
-      {
-        returnDocument: "after",
+        new: true,
         runValidators: true,
       }
     );
@@ -346,13 +383,10 @@ export async function DELETE(
     return respond(
       true,
       "Product deactivated successfully.",
-      {
-        productId: product._id,
-      }
+      { productId: product._id }
     );
   } catch (error: any) {
     console.error("[BILLING PRODUCT DELETE]", error);
-
     return respond(
       false,
       error?.message || "Unable to delete product.",

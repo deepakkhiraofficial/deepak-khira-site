@@ -2,66 +2,37 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 
-import Navbar from "@/components/layout/Navbar";
-import Footer from "@/components/layout/Footer";
+import SiteChrome from "@/components/layout/SiteChrome";
 import { CartProvider } from "@/components/cart/CartContext";
 import { Toaster } from "react-hot-toast";
 
 import "react-toastify/dist/ReactToastify.css";
 
-// ============================================================
 // FONT
-// ============================================================
-
 const inter = Inter({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-inter",
 });
 
-// ============================================================
 // SITE CONFIG
-// ============================================================
-
-// CURRENT LIVE WEBSITE
 const SITE_URL = "https://deepakkhiraenterprises.netlify.app";
-
 const SITE_NAME = "Deepak Khira Enterprises";
 
 const SITE_DESCRIPTION =
   "Deepak Khira Enterprises provides quality products, digital services, web development, branding, and business solutions for customers and businesses across India.";
 
-// ============================================================
 // METADATA
-// ============================================================
-
 export const metadata: Metadata = {
-  // ----------------------------------------------------------
-  // BASE URL
-  // ----------------------------------------------------------
-
   metadataBase: new URL(SITE_URL),
-
-  // ----------------------------------------------------------
-  // TITLE
-  // ----------------------------------------------------------
 
   title: {
     default: SITE_NAME,
     template: `%s | ${SITE_NAME}`,
   },
 
-  // ----------------------------------------------------------
-  // DESCRIPTION
-  // ----------------------------------------------------------
-
   description: SITE_DESCRIPTION,
-
   applicationName: SITE_NAME,
-
-  // ----------------------------------------------------------
-  // KEYWORDS
-  // ----------------------------------------------------------
 
   keywords: [
     "Deepak Khira Enterprises",
@@ -79,10 +50,6 @@ export const metadata: Metadata = {
     "quality products India",
   ],
 
-  // ----------------------------------------------------------
-  // AUTHOR
-  // ----------------------------------------------------------
-
   authors: [
     {
       name: SITE_NAME,
@@ -93,25 +60,13 @@ export const metadata: Metadata = {
   creator: SITE_NAME,
   publisher: SITE_NAME,
 
-  // ----------------------------------------------------------
-  // GOOGLE SEARCH CONSOLE VERIFICATION
-  // ----------------------------------------------------------
-
   verification: {
     google: "w82R7WzR0qzxSW09B13a2lToFEPFSOjkp7-U9SEIPMc",
   },
 
-  // ----------------------------------------------------------
-  // CANONICAL
-  // ----------------------------------------------------------
-
   alternates: {
     canonical: "/",
   },
-
-  // ----------------------------------------------------------
-  // ROBOTS / SEARCH ENGINE INDEXING
-  // ----------------------------------------------------------
 
   robots: {
     index: true,
@@ -120,16 +75,11 @@ export const metadata: Metadata = {
     googleBot: {
       index: true,
       follow: true,
-
       "max-image-preview": "large",
       "max-snippet": -1,
       "max-video-preview": -1,
     },
   },
-
-  // ----------------------------------------------------------
-  // ICONS
-  // ----------------------------------------------------------
 
   icons: {
     icon: [
@@ -151,27 +101,14 @@ export const metadata: Metadata = {
     ],
   },
 
-  // ----------------------------------------------------------
-  // WEB APP MANIFEST
-  // ----------------------------------------------------------
-
   manifest: "/manifest.webmanifest",
-
-  // ----------------------------------------------------------
-  // OPEN GRAPH
-  // ----------------------------------------------------------
 
   openGraph: {
     type: "website",
-
     locale: "en_IN",
-
     url: SITE_URL,
-
     siteName: SITE_NAME,
-
     title: SITE_NAME,
-
     description: SITE_DESCRIPTION,
 
     images: [
@@ -184,34 +121,19 @@ export const metadata: Metadata = {
     ],
   },
 
-  // ----------------------------------------------------------
-  // TWITTER / X
-  // ----------------------------------------------------------
-
   twitter: {
     card: "summary_large_image",
-
     title: SITE_NAME,
-
     description: SITE_DESCRIPTION,
-
     images: [`${SITE_URL}/business_logo.png`],
   },
-
-  // ----------------------------------------------------------
-  // CATEGORY
-  // ----------------------------------------------------------
 
   category: "business",
 };
 
-// ============================================================
 // VIEWPORT
-// ============================================================
-
 export const viewport: Viewport = {
   width: "device-width",
-
   initialScale: 1,
 
   themeColor: [
@@ -226,10 +148,7 @@ export const viewport: Viewport = {
   ],
 };
 
-// ============================================================
 // ROOT LAYOUT
-// ============================================================
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -241,27 +160,7 @@ export default function RootLayout({
         className={`${inter.className} bg-white text-gray-900 antialiased dark:bg-slate-950 dark:text-white`}
       >
         <CartProvider>
-          {/* ==================================================
-              GLOBAL NAVBAR
-          ================================================== */}
-
-          <Navbar />
-
-          {/* ==================================================
-              PAGE CONTENT
-          ================================================== */}
-
-          <main className="min-h-screen pt-20">{children}</main>
-
-          {/* ==================================================
-              GLOBAL FOOTER
-          ================================================== */}
-
-          <Footer />
-
-          {/* ==================================================
-              GLOBAL TOAST
-          ================================================== */}
+          <SiteChrome>{children}</SiteChrome>
 
           <Toaster
             position="top-right"

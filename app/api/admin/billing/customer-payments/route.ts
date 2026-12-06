@@ -14,8 +14,8 @@ import BillingCustomerLedger from "@/models/BillingCustomerLedger";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type PaymentAllocationInput = {
-  invoiceId: string;
+type FIFOAllocation = {
+  invoice: any;
   amount: number;
 };
 
@@ -31,8 +31,17 @@ function respond(
   );
 }
 
+// Use integer paise internally to avoid floating-point money errors.
+function toPaise(value: number) {
+  return Math.round((value + Number.EPSILON) * 100);
+}
+
+function fromPaise(value: number) {
+  return value / 100;
+}
+
 function roundMoney(value: number) {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  return fromPaise(toPaise(value));
 }
 
 function getFinancialYear(date: Date) {
@@ -125,7 +134,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST: Receive customer payment
+// POST: Receive customer payment with automatic FIFO allocation
 export async function POST(request: NextRequest) {
   let session: mongoose.ClientSession | null = null;
 
@@ -144,7 +153,6 @@ export async function POST(request: NextRequest) {
       paymentDate?: string;
       paymentMode?: string;
       transactionReference?: string;
-      allocations?: PaymentAllocationInput[];
       notes?: string;
     };
 
@@ -154,18 +162,31 @@ export async function POST(request: NextRequest) {
       return respond(false, "Invalid JSON request body.", null, 400);
     }
 
+    // Validate customer
     const customerId = String(body.customerId || "").trim();
 
     if (!mongoose.Types.ObjectId.isValid(customerId)) {
       return respond(false, "Invalid customer ID.", null, 400);
     }
 
+    // Validate payment amount
     const amount = Number(body.amount);
 
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      !Number.isSafeInteger(toPaise(amount))
+    ) {
       return respond(false, "Enter a valid payment amount.", null, 400);
     }
 
+    const paymentPaise = toPaise(amount);
+
+    if (paymentPaise <= 0) {
+      return respond(false, "Payment amount must be greater than zero.", null, 400);
+    }
+
+    // Validate payment mode
     const allowedModes = [
       "CASH",
       "BANK_TRANSFER",
@@ -183,6 +204,7 @@ export async function POST(request: NextRequest) {
       return respond(false, "Invalid payment mode.", null, 400);
     }
 
+    // Validate payment date
     const paymentDate = body.paymentDate
       ? new Date(body.paymentDate)
       : new Date();
@@ -191,62 +213,12 @@ export async function POST(request: NextRequest) {
       return respond(false, "Invalid payment date.", null, 400);
     }
 
-    const rawAllocations = body.allocations ?? [];
-
-    if (!Array.isArray(rawAllocations)) {
-      return respond(false, "Invalid payment allocations.", null, 400);
-    }
-
-    if (rawAllocations.length > 100) {
-      return respond(false, "Maximum 100 invoice allocations allowed.", null, 400);
-    }
-
-    const seenInvoiceIds = new Set<string>();
-
-    const allocations = rawAllocations.map((item) => {
-      const invoiceId = String(item?.invoiceId || "").trim();
-      const allocationAmount = Number(item?.amount);
-
-      if (
-        !mongoose.Types.ObjectId.isValid(invoiceId) ||
-        !Number.isFinite(allocationAmount) ||
-        allocationAmount <= 0
-      ) {
-        throw new Error("INVALID_ALLOCATION");
-      }
-
-      if (seenInvoiceIds.has(invoiceId)) {
-        throw new Error("DUPLICATE_INVOICE_ALLOCATION");
-      }
-
-      seenInvoiceIds.add(invoiceId);
-
-      return {
-        invoiceId,
-        amount: roundMoney(allocationAmount),
-      };
-    });
-
-    const allocatedAmount = roundMoney(
-      allocations.reduce((total, item) => total + item.amount, 0)
-    );
-
-    if (allocatedAmount > roundMoney(amount)) {
-      return respond(
-        false,
-        "Allocated amount cannot exceed the payment amount.",
-        null,
-        400
-      );
-    }
-
-    const advanceAmount = roundMoney(amount - allocatedAmount);
-
     session = await mongoose.startSession();
 
     let result: any = null;
 
     await session.withTransaction(async () => {
+      // Verify customer ownership and business
       const customer = await BillingCustomer.findOne({
         _id: customerId,
         ownerId: admin.id,
@@ -256,46 +228,66 @@ export async function POST(request: NextRequest) {
         throw new Error("CUSTOMER_NOT_FOUND");
       }
 
-      const invoices: any[] = [];
+      // Fetch ALL issued invoices with outstanding balances.
+      // FIFO order:
+      // 1. Oldest invoice date
+      // 2. Oldest creation date
+      // 3. Lowest ObjectId as deterministic tie-breaker
+      const outstandingInvoices = await BillingInvoice.find({
+        ownerId: admin.id,
+        businessProfileId: customer.businessProfileId,
+        customerId: customer._id,
+        status: "ISSUED",
+        balanceDue: { $gt: 0 },
+      })
+        .sort({
+          invoiceDate: 1,
+          createdAt: 1,
+          _id: 1,
+        })
+        .session(session);
 
-      // Validate all invoices before changing any invoice.
-      for (const allocation of allocations) {
-        const invoice = await BillingInvoice.findOne({
-          _id: allocation.invoiceId,
-          ownerId: admin.id,
-          businessProfileId: customer.businessProfileId,
-          customerId: customer._id,
-        }).session(session);
+      // Automatically allocate payment in FIFO order.
+      let remainingPaise = paymentPaise;
 
-        if (!invoice) {
-          throw new Error("INVOICE_NOT_FOUND");
+      const allocations: FIFOAllocation[] = [];
+
+      for (const invoice of outstandingInvoices) {
+        if (remainingPaise <= 0) {
+          break;
         }
 
-        if (invoice.status !== "ISSUED") {
-          throw new Error("INVOICE_NOT_ISSUED");
-        }
-
-        const currentBalanceDue = roundMoney(
+        const balancePaise = toPaise(
           Number(invoice.balanceDue || 0)
         );
 
-        if (currentBalanceDue <= 0) {
-          throw new Error("NO_BALANCE_DUE");
+        if (balancePaise <= 0) {
+          continue;
         }
 
-        if (allocation.amount > currentBalanceDue) {
-          throw new Error(
-            `PAYMENT_EXCEEDS_INVOICE_BALANCE:${invoice.invoiceNumber}`
-          );
+        const allocationPaise = Math.min(
+          remainingPaise,
+          balancePaise
+        );
+
+        if (allocationPaise <= 0) {
+          continue;
         }
 
-        invoices.push({
+        allocations.push({
           invoice,
-          amount: allocation.amount,
+          amount: fromPaise(allocationPaise),
         });
+
+        remainingPaise -= allocationPaise;
       }
 
-      // Generate payment receipt number.
+      const allocatedPaise = paymentPaise - remainingPaise;
+
+      const allocatedAmount = fromPaise(allocatedPaise);
+      const advanceAmount = fromPaise(remainingPaise);
+
+      // Generate receipt number.
       const financialYear = getFinancialYear(paymentDate);
 
       const counter =
@@ -329,57 +321,62 @@ export async function POST(request: NextRequest) {
         financialYear
       );
 
-      // Calculate the customer's current ledger balance.
-      // RECEIVABLE is positive; PAYABLE is negative.
-      const openingLedgerEntry = await BillingCustomerLedger.findOne({
-        ownerId: admin.id,
-        businessProfileId: customer.businessProfileId,
-        customerId: customer._id,
-        transactionType: "OPENING_BALANCE",
-      }).session(session);
-
-      const openingBalance = openingLedgerEntry
-        ? 0
-        : Number(customer.openingBalance || 0) *
-          (customer.balanceType === "PAYABLE" ? -1 : 1);
-
-      const existingLedgerEntries = await BillingCustomerLedger.find({
-        ownerId: admin.id,
-        businessProfileId: customer.businessProfileId,
-        customerId: customer._id,
-      }).session(session);
-
-      let customerBalance = roundMoney(
-        openingBalance +
-          existingLedgerEntries.reduce(
-            (total, entry) =>
-              total +
-              Number(entry.debitAmount || 0) -
-              Number(entry.creditAmount || 0),
-            0
-          )
-      );
-
-      // Ensure every allocated invoice has its original SALE ledger entry.
-      // This also handles invoices issued before SALE ledger posting was added.
-      for (const { invoice } of invoices) {
-        const existingSaleEntry = await BillingCustomerLedger.findOne({
+      // Calculate current customer ledger balance.
+      // RECEIVABLE = positive
+      // PAYABLE = negative
+      const openingLedgerEntry =
+        await BillingCustomerLedger.findOne({
           ownerId: admin.id,
           businessProfileId: customer.businessProfileId,
           customerId: customer._id,
-          referenceModel: "BillingInvoice",
-          referenceId: invoice._id,
-          transactionType: "SALE",
+          transactionType: "OPENING_BALANCE",
         }).session(session);
 
-        if (!existingSaleEntry) {
-          const saleAmount = roundMoney(Number(invoice.grandTotal || 0));
+      const openingBalancePaise = openingLedgerEntry
+        ? 0
+        : toPaise(Number(customer.openingBalance || 0)) *
+          (customer.balanceType === "PAYABLE" ? -1 : 1);
 
-          if (saleAmount <= 0) {
+      const existingLedgerEntries =
+        await BillingCustomerLedger.find({
+          ownerId: admin.id,
+          businessProfileId: customer.businessProfileId,
+          customerId: customer._id,
+        }).session(session);
+
+      let customerBalancePaise =
+        openingBalancePaise +
+        existingLedgerEntries.reduce(
+          (total: number, entry: any) =>
+            total +
+            toPaise(Number(entry.debitAmount || 0)) -
+            toPaise(Number(entry.creditAmount || 0)),
+          0
+        );
+
+      // Ensure SALE ledger entries exist for allocated invoices.
+      // This is a compatibility fallback for older invoices.
+      for (const { invoice } of allocations) {
+        const existingSaleEntry =
+          await BillingCustomerLedger.findOne({
+            ownerId: admin.id,
+            businessProfileId: customer.businessProfileId,
+            customerId: customer._id,
+            referenceModel: "BillingInvoice",
+            referenceId: invoice._id,
+            transactionType: "SALE",
+          }).session(session);
+
+        if (!existingSaleEntry) {
+          const salePaise = toPaise(
+            Number(invoice.grandTotal || 0)
+          );
+
+          if (salePaise <= 0) {
             throw new Error("INVALID_INVOICE_AMOUNT");
           }
 
-          customerBalance = roundMoney(customerBalance + saleAmount);
+          customerBalancePaise += salePaise;
 
           await BillingCustomerLedger.create(
             [
@@ -392,9 +389,9 @@ export async function POST(request: NextRequest) {
                 referenceModel: "BillingInvoice",
                 referenceId: invoice._id,
                 referenceNumber: invoice.invoiceNumber,
-                debitAmount: saleAmount,
+                debitAmount: fromPaise(salePaise),
                 creditAmount: 0,
-                balanceAfter: customerBalance,
+                balanceAfter: fromPaise(customerBalancePaise),
                 transactionDate: invoice.invoiceDate,
                 notes: `Sale against invoice ${invoice.invoiceNumber}`,
               },
@@ -404,7 +401,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // Create payment receipt.
+      // Create payment receipt with server-calculated allocations.
       const [payment] = await BillingCustomerPayment.create(
         [
           {
@@ -417,10 +414,10 @@ export async function POST(request: NextRequest) {
             transactionReference: String(
               body.transactionReference || ""
             ).trim(),
-            amount: roundMoney(amount),
+            amount: fromPaise(paymentPaise),
             allocatedAmount,
             advanceAmount,
-            allocations: invoices.map(({ invoice, amount }) => ({
+            allocations: allocations.map(({ invoice, amount }) => ({
               invoiceId: invoice._id,
               invoiceNumber: invoice.invoiceNumber,
               amount,
@@ -432,9 +429,10 @@ export async function POST(request: NextRequest) {
         { session }
       );
 
-      // A received payment reduces customer receivable.
-      customerBalance = roundMoney(customerBalance - amount);
+      // Payment reduces the customer's receivable balance.
+      customerBalancePaise -= paymentPaise;
 
+      // Create one ledger entry for the entire received amount.
       await BillingCustomerLedger.create(
         [
           {
@@ -447,8 +445,8 @@ export async function POST(request: NextRequest) {
             referenceId: payment._id,
             referenceNumber: paymentNumber,
             debitAmount: 0,
-            creditAmount: roundMoney(amount),
-            balanceAfter: customerBalance,
+            creditAmount: fromPaise(paymentPaise),
+            balanceAfter: fromPaise(customerBalancePaise),
             transactionDate: paymentDate,
             paymentMode,
             notes: `Customer payment received ${paymentNumber}`,
@@ -457,24 +455,38 @@ export async function POST(request: NextRequest) {
         { session }
       );
 
-      // Update only the amounts allocated to invoices.
-      for (const { invoice, amount: allocationAmount } of invoices) {
-        invoice.amountPaid = roundMoney(
-          Number(invoice.amountPaid || 0) + allocationAmount
+      // Update allocated invoice balances.
+      for (const { invoice, amount: allocationAmount } of allocations) {
+        const allocationPaise = toPaise(allocationAmount);
+
+        const currentBalancePaise = toPaise(
+          Number(invoice.balanceDue || 0)
         );
 
-        invoice.balanceDue = roundMoney(
-          Number(invoice.balanceDue || 0) - allocationAmount
+        const currentPaidPaise = toPaise(
+          Number(invoice.amountPaid || 0)
         );
 
-        if (invoice.balanceDue < 0 && invoice.balanceDue > -0.01) {
-          invoice.balanceDue = 0;
+        if (
+          allocationPaise <= 0 ||
+          allocationPaise > currentBalancePaise
+        ) {
+          throw new Error("INVOICE_BALANCE_CHANGED");
         }
 
+        const newBalancePaise =
+          currentBalancePaise - allocationPaise;
+
+        const newPaidPaise =
+          currentPaidPaise + allocationPaise;
+
+        invoice.amountPaid = fromPaise(newPaidPaise);
+        invoice.balanceDue = fromPaise(newBalancePaise);
+
         invoice.paymentStatus =
-          invoice.balanceDue <= 0
+          newBalancePaise <= 0
             ? "PAID"
-            : invoice.amountPaid > 0
+            : newPaidPaise > 0
               ? "PARTIAL"
               : "UNPAID";
 
@@ -483,8 +495,10 @@ export async function POST(request: NextRequest) {
 
       result = {
         payment,
-        customerBalance,
-        invoices: invoices.map(({ invoice }) => ({
+        customerBalance: fromPaise(customerBalancePaise),
+        allocatedAmount,
+        advanceAmount,
+        invoices: allocations.map(({ invoice }) => ({
           _id: invoice._id,
           invoiceNumber: invoice.invoiceNumber,
           amountPaid: invoice.amountPaid,
@@ -496,10 +510,12 @@ export async function POST(request: NextRequest) {
 
     return respond(
       true,
-      "Customer payment recorded successfully.",
+      "Customer payment recorded and allocated in FIFO order successfully.",
       {
         payment: result.payment,
         customerBalance: result.customerBalance,
+        allocatedAmount: result.allocatedAmount,
+        advanceAmount: result.advanceAmount,
         invoices: result.invoices,
       },
       201
@@ -509,54 +525,34 @@ export async function POST(request: NextRequest) {
 
     const message = String(error?.message || "");
 
-    if (message === "INVALID_ALLOCATION") {
-      return respond(false, "Every allocation needs a valid invoice ID and positive amount.", null, 400);
-    }
-
-    if (message === "DUPLICATE_INVOICE_ALLOCATION") {
-      return respond(false, "Duplicate invoice allocations are not allowed.", null, 400);
-    }
-
-    const errors: Record<string, { message: string; status: number }> = {
+    const errors: Record<
+      string,
+      { message: string; status: number }
+    > = {
       CUSTOMER_NOT_FOUND: {
         message: "Active customer not found.",
         status: 404,
       },
-      INVOICE_NOT_FOUND: {
-        message: "One or more invoices do not belong to this customer.",
-        status: 404,
-      },
-      INVOICE_NOT_ISSUED: {
-        message: "Only issued invoices can receive payments.",
-        status: 400,
-      },
-      NO_BALANCE_DUE: {
-        message: "One or more invoices have no outstanding balance.",
-        status: 400,
-      },
       INVALID_INVOICE_AMOUNT: {
-        message: "Invalid invoice amount found.",
-        status: 400,
+        message: "An allocated invoice has an invalid total amount.",
+        status: 409,
       },
       PAYMENT_COUNTER_FAILED: {
         message: "Could not generate payment receipt number.",
         status: 500,
       },
+      INVOICE_BALANCE_CHANGED: {
+        message: "Invoice balance changed during payment. Please retry.",
+        status: 409,
+      },
     };
 
     if (errors[message]) {
-      const errorInfo = errors[message];
-      return respond(false, errorInfo.message, null, errorInfo.status);
-    }
-
-    if (message.startsWith("PAYMENT_EXCEEDS_INVOICE_BALANCE:")) {
-      const invoiceNumber = message.split(":")[1] || "";
-
       return respond(
         false,
-        `Payment allocation exceeds outstanding balance for invoice ${invoiceNumber}.`,
+        errors[message].message,
         null,
-        400
+        errors[message].status
       );
     }
 

@@ -1,10 +1,10 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
 import { getAuthUser } from "@/lib/auth";
 import BillingProduct from "@/models/BillingProduct";
+import BillingStockLedger from "@/models/BillingStockLedger";
 import BusinessProfile from "@/models/BusinessProfile";
 
 export const runtime = "nodejs";
@@ -18,10 +18,7 @@ function respond(
   data: unknown = null,
   status = 200
 ) {
-  return NextResponse.json(
-    { success, message, data },
-    { status }
-  );
+  return NextResponse.json({ success, message, data }, { status });
 }
 
 async function authorizeAdmin() {
@@ -47,7 +44,7 @@ function validateProduct(body: any) {
   const gstRate = Number(body.gstRate);
   const purchasePrice = Number(body.purchasePrice);
   const sellingPrice = Number(body.sellingPrice);
-  const openingStock = Number(body.openingStock || 0);
+  const openingStock = Number(body.openingStock ?? 0);
   const taxType = String(body.taxType || "EXCLUSIVE").toUpperCase();
 
   if (!name) return "Product name is required.";
@@ -124,7 +121,7 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, Number(params.get("page")) || 1);
     const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
 
-    const filter: any = {
+    const filter: Record<string, any> = {
       ownerId: admin.id,
       isActive: true,
     };
@@ -167,8 +164,10 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST: Create billing product
+// POST: Create billing product and its opening stock ledger entry.
 export async function POST(request: NextRequest) {
+  const session = await mongoose.startSession();
+
   try {
     const admin = await authorizeAdmin();
 
@@ -196,27 +195,70 @@ export async function POST(request: NextRequest) {
     }
 
     if (payload.sku) {
-        const duplicate = await BillingProduct.findOne({
-            ownerId: admin.id,
-            businessProfileId: payload.businessProfileId,
-            sku: payload.sku,
-            isActive: true,
-          }).lean();
+      const duplicate = await BillingProduct.findOne({
+        ownerId: admin.id,
+        businessProfileId: payload.businessProfileId,
+        sku: payload.sku,
+        isActive: true,
+      }).lean();
 
       if (duplicate) {
-        return respond(false, "This SKU already exists in this business.", null, 409);
+        return respond(
+          false,
+          "This SKU already exists in this business.",
+          null,
+          409
+        );
       }
     }
 
-    const product = await BillingProduct.create({
-      ...payload,
-      ownerId: admin.id,
+    let createdProduct: any = null;
+
+    await session.withTransaction(async () => {
+      const [product] = await BillingProduct.create(
+        [
+          {
+            ...payload,
+            ownerId: admin.id,
+            // Opening stock is the initial available stock.
+            currentStock:
+              payload.productType === "GOODS" ? payload.openingStock : 0,
+          },
+        ],
+        { session }
+      );
+
+      createdProduct = product;
+
+      // Keep the stock ledger as the source of stock movement history.
+      if (payload.productType === "GOODS") {
+        await BillingStockLedger.create(
+          [
+            {
+              ownerId: admin.id,
+              businessProfileId: payload.businessProfileId,
+              productId: product._id,
+              movementType: "OPENING",
+              referenceModel: "MANUAL",
+              referenceId: null,
+              referenceNumber: "",
+              quantityIn: payload.openingStock,
+              quantityOut: 0,
+              balanceAfter: payload.openingStock,
+              unit: payload.unit,
+              movementDate: new Date(),
+              notes: "Initial opening stock",
+            },
+          ],
+          { session }
+        );
+      }
     });
 
     return respond(
       true,
       "Billing product created successfully.",
-      product,
+      createdProduct,
       201
     );
   } catch (error: any) {
@@ -230,5 +272,7 @@ export async function POST(request: NextRequest) {
 
     console.error("[BILLING PRODUCTS POST]", error);
     return respond(false, "Unable to create billing product.", null, 500);
+  } finally {
+    await session.endSession();
   }
 }

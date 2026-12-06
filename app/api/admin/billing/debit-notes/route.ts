@@ -130,7 +130,12 @@ export async function GET(request: NextRequest) {
       filter.$or = [
         { debitNoteNumber: { $regex: search, $options: "i" } },
         { invoiceNumber: { $regex: search, $options: "i" } },
-        { "customerSnapshot.customerName": { $regex: search, $options: "i" } },
+        {
+          "customerSnapshot.customerName": {
+            $regex: search,
+            $options: "i",
+          },
+        },
       ];
     }
 
@@ -348,9 +353,9 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const subtotal = roundMoney(quantity * rate);
+      const itemSubtotal = roundMoney(quantity * rate);
 
-      if (discount > subtotal) {
+      if (discount > itemSubtotal) {
         return respond(
           false,
           `Discount cannot exceed item subtotal for ${name}.`,
@@ -361,9 +366,11 @@ export async function POST(request: NextRequest) {
 
       let productId: mongoose.Types.ObjectId | null = null;
       let finalName = name;
+
       let hsnSacCode = String(
         requestedItem.hsnSacCode || ""
       ).trim();
+
       let unit = String(requestedItem.unit || "PCS").trim();
       let finalProductType = productType;
 
@@ -406,44 +413,45 @@ export async function POST(request: NextRequest) {
 
       // Discount is treated as a currency amount.
       const amountAfterDiscount = roundMoney(
-        subtotal - discount
+        itemSubtotal - discount
       );
 
-      let taxableValue = 0;
-      let totalTax = 0;
-
-      if (taxType === "INCLUSIVE") {
-        taxableValue =
-          gstRate === 0
+      // Calculate taxable value only once.
+      const taxableValue =
+        taxType === "INCLUSIVE"
+          ? gstRate === 0
             ? amountAfterDiscount
             : roundMoney(
                 amountAfterDiscount / (1 + gstRate / 100)
-              );
-
-        totalTax = roundMoney(
-          amountAfterDiscount - taxableValue
-        );
-      } else {
-        taxableValue = amountAfterDiscount;
-
-        totalTax = roundMoney(
-          taxableValue * gstRate / 100
-        );
-      }
+              )
+          : amountAfterDiscount;
 
       let cgstAmount = 0;
       let sgstAmount = 0;
       let igstAmount = 0;
 
       if (invoice.supplyType === "INTRA_STATE") {
-        cgstAmount = roundMoney(totalTax / 2);
-        sgstAmount = roundMoney(totalTax - cgstAmount);
+        const halfGstRate = gstRate / 2;
+
+        cgstAmount = roundMoney(
+          (taxableValue * halfGstRate) / 100
+        );
+
+        sgstAmount = roundMoney(
+          (taxableValue * halfGstRate) / 100
+        );
       } else {
-        igstAmount = totalTax;
+        igstAmount = roundMoney(
+          (taxableValue * gstRate) / 100
+        );
       }
 
+      const totalTax = roundMoney(
+        cgstAmount + sgstAmount + igstAmount
+      );
+
       const totalAmount = roundMoney(
-        taxableValue + cgstAmount + sgstAmount + igstAmount
+        taxableValue + totalTax
       );
 
       const invoiceItemIndex =
