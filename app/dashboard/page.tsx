@@ -6,6 +6,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock3,
+  Home,
   Loader2,
   LogOut,
   Package,
@@ -541,7 +542,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-500 dark:text-slate-400">
-                  Total Spent
+                  Total Order Value
                 </p>
 
                 <p className="mt-2 text-3xl font-bold">
@@ -557,69 +558,104 @@ export default function DashboardPage() {
         </section>
 
         {/* ====================================================
-            QUICK ACTIONS
+            QUICK LINKS
         ==================================================== */}
 
-        <section className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Link
-            href="/products"
-            className="group rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-bold">Continue Shopping</h2>
+        <section className="mt-6">
+          <div className="mb-3">
+            <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+              Quick Links
+            </h2>
+            <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
+              Open the most-used sections of your account.
+            </p>
+          </div>
 
-                <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
-                  Explore our latest products.
-                </p>
-              </div>
-
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Link
+              href="/"
+              className="group flex min-h-24 items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <Home size={20} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-gray-900 dark:text-white">
+                  Home
+                </span>
+                <span className="mt-0.5 block text-xs text-gray-500 dark:text-slate-400">
+                  Main page
+                </span>
+              </span>
               <ArrowRight
-                size={20}
-                className="transition-transform group-hover:translate-x-1"
+                size={16}
+                className="ml-auto shrink-0 text-gray-400 transition group-hover:translate-x-1 group-hover:text-blue-600"
               />
-            </div>
-          </Link>
+            </Link>
 
-          <Link
-            href="/orders"
-            className="group rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-bold">My Orders</h2>
-
-                <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
-                  View your complete order history.
-                </p>
-              </div>
-
+            <Link
+              href="/products"
+              className="group flex min-h-24 items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400">
+                <Package size={20} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-gray-900 dark:text-white">
+                  Shop Products
+                </span>
+                <span className="mt-0.5 block text-xs text-gray-500 dark:text-slate-400">
+                  Browse products
+                </span>
+              </span>
               <ArrowRight
-                size={20}
-                className="transition-transform group-hover:translate-x-1"
+                size={16}
+                className="ml-auto shrink-0 text-gray-400 transition group-hover:translate-x-1 group-hover:text-blue-600"
               />
-            </div>
-          </Link>
+            </Link>
 
-          <Link
-            href="/account"
-            className="group rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-bold">My Account</h2>
-
-                <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
-                  Manage your profile and settings.
-                </p>
-              </div>
-
+            <Link
+              href="/orders"
+              className="group flex min-h-24 items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400">
+                <ShoppingBag size={20} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-gray-900 dark:text-white">
+                  My Orders
+                </span>
+                <span className="mt-0.5 block text-xs text-gray-500 dark:text-slate-400">
+                  Track purchases
+                </span>
+              </span>
               <ArrowRight
-                size={20}
-                className="transition-transform group-hover:translate-x-1"
+                size={16}
+                className="ml-auto shrink-0 text-gray-400 transition group-hover:translate-x-1 group-hover:text-blue-600"
               />
-            </div>
-          </Link>
+            </Link>
+
+            <Link
+              href="/account"
+              className="group flex min-h-24 items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400">
+                <User size={20} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-gray-900 dark:text-white">
+                  My Account
+                </span>
+                <span className="mt-0.5 block text-xs text-gray-500 dark:text-slate-400">
+                  Profile settings
+                </span>
+              </span>
+              <ArrowRight
+                size={16}
+                className="ml-auto shrink-0 text-gray-400 transition group-hover:translate-x-1 group-hover:text-blue-600"
+              />
+            </Link>
+          </div>
         </section>
 
         {/* ====================================================

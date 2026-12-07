@@ -165,7 +165,7 @@ export default function RootLayout({
           <Toaster
             position="top-right"
             toastOptions={{
-              duration: 400,
+              duration: 4000,
 
               success: {
                 style: {

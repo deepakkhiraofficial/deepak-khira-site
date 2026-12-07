@@ -20,7 +20,7 @@ const SITE_URL =
 const SITE_NAME = "Deepak Khira Enterprises";
 
 const SITE_DESCRIPTION =
-  "Deepak Khira Enterprises is an India-based e-commerce and business enterprise offering quality products, wholesale supply, distribution, trading and digital business solutions.";
+  "Deepak Khira Enterprises offers online shopping, quality products, wholesale supply, distribution and trading services in India.";
 
 const SITE_PHONE = "+91-9109001109";
 
@@ -305,6 +305,178 @@ export default function Home() {
                 <p className="mt-1 text-xs text-slate-500">{item.text}</p>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* ====================================================
+            LOGIN PORTALS
+        ===================================================== */}
+
+        <section
+          aria-labelledby="login-portals-heading"
+          className="border-b border-slate-200 bg-white"
+        >
+          <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+            <div className="mb-6 text-center">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-600">
+                Welcome Back
+              </p>
+              <h2
+                id="login-portals-heading"
+                className="mt-2 text-2xl font-bold tracking-tight text-slate-950"
+              >
+                Choose Your Login Portal
+              </h2>
+              <p className="mt-2 text-sm text-slate-500">
+                Select your account type to continue to the right dashboard.
+              </p>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <Link
+                href="/login"
+                className="group rounded-2xl border border-slate-200 bg-slate-50 p-6 transition hover:-translate-y-1 hover:border-blue-300 hover:bg-white hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+              >
+                <div className="mb-4 inline-flex rounded-xl bg-blue-100 px-3 py-2 text-sm font-bold text-blue-700">
+                  USER
+                </div>
+                <h3 className="text-lg font-bold text-slate-950 group-hover:text-blue-700">
+                  Customer / User Login
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  Login to shop products, view your orders and manage your
+                  account.
+                </p>
+                <span className="mt-5 inline-flex text-sm font-semibold text-blue-700">
+                  User Login{" "}
+                  <span aria-hidden="true" className="ml-2">
+                    →
+                  </span>
+                </span>
+              </Link>
+
+              <Link
+                href="/login"
+                className="group rounded-2xl border border-slate-200 bg-slate-50 p-6 transition hover:-translate-y-1 hover:border-violet-300 hover:bg-white hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2"
+              >
+                <div className="mb-4 inline-flex rounded-xl bg-violet-100 px-3 py-2 text-sm font-bold text-violet-700">
+                  ADMIN
+                </div>
+                <h3 className="text-lg font-bold text-slate-950 group-hover:text-violet-700">
+                  Admin Login
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  Login with your admin account to manage the business
+                  dashboard.
+                </p>
+                <span className="mt-5 inline-flex text-sm font-semibold text-violet-700">
+                  Admin Login{" "}
+                  <span aria-hidden="true" className="ml-2">
+                    →
+                  </span>
+                </span>
+              </Link>
+
+              <Link
+                href="/salesman/login"
+                className="group rounded-2xl border border-slate-200 bg-slate-50 p-6 transition hover:-translate-y-1 hover:border-emerald-300 hover:bg-white hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+              >
+                <div className="mb-4 inline-flex rounded-xl bg-emerald-100 px-3 py-2 text-sm font-bold text-emerald-700">
+                  SALESMAN
+                </div>
+                <h3 className="text-lg font-bold text-slate-950 group-hover:text-emerald-700">
+                  Salesman Login
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  Login to open your assigned stock and salesman dashboard.
+                </p>
+                <span className="mt-5 inline-flex text-sm font-semibold text-emerald-700">
+                  Salesman Login{" "}
+                  <span aria-hidden="true" className="ml-2">
+                    →
+                  </span>
+                </span>
+              </Link>
+            </div>
+
+            <p className="mt-5 text-center text-xs leading-5 text-slate-500">
+              User and Admin use the main login page. After authentication, your
+              account role determines which dashboard opens.
+            </p>
+          </div>
+        </section>
+
+        {/* ====================================================
+            QUICK LINKS
+        ===================================================== */}
+
+        <section
+          aria-labelledby="home-quick-links-heading"
+          className="border-b border-slate-200 bg-slate-50"
+        >
+          <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-600">
+                  Explore
+                </p>
+                <h2
+                  id="home-quick-links-heading"
+                  className="mt-1 text-lg font-bold text-slate-950"
+                >
+                  Quick Links
+                </h2>
+              </div>
+              <p className="text-xs text-slate-500">
+                Find what you are looking for
+              </p>
+            </div>
+
+            <nav
+              aria-label="Homepage quick links"
+              className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+            >
+              {[
+                {
+                  label: "Shop Products",
+                  href: "/products",
+                  description: "Browse our catalogue",
+                },
+                {
+                  label: "Our Business",
+                  href: "#business",
+                  description: "Explore what we do",
+                },
+                {
+                  label: "About Us",
+                  href: "#about",
+                  description: "Know our business",
+                },
+                {
+                  label: "Why Choose Us",
+                  href: "#why-us",
+                  description: "Our key strengths",
+                },
+                {
+                  label: "Contact Us",
+                  href: "/contact",
+                  description: "Get in touch",
+                },
+              ].map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="group rounded-xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                >
+                  <span className="block text-sm font-bold text-slate-900 transition group-hover:text-blue-700">
+                    {item.label}
+                  </span>
+                  <span className="mt-1 block text-xs leading-5 text-slate-500">
+                    {item.description}
+                  </span>
+                </Link>
+              ))}
+            </nav>
           </div>
         </section>
 

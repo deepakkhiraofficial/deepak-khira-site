@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Eye,
@@ -20,7 +20,58 @@ export default function SalesmanLoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [error, setError] = useState("");
+
+  // Check existing Salesman session when login page opens
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    async function checkExistingSession() {
+      try {
+        const response = await fetch("/api/salesman/me", {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller.signal,
+          headers: {
+            "Cache-Control": "no-cache",
+          },
+        });
+
+        const data = await response.json();
+
+        if (
+          active &&
+          response.ok &&
+          data.success &&
+          data.user?.role === "salesman"
+        ) {
+          router.replace("/salesman/dashboard");
+          router.refresh();
+          return;
+        }
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") {
+          return;
+        }
+
+        console.error("Salesman session check failed:", error);
+      } finally {
+        if (active) {
+          setCheckingSession(false);
+        }
+      }
+    }
+
+    checkExistingSession();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [router]);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,6 +88,7 @@ export default function SalesmanLoginPage() {
           "Content-Type": "application/json",
         },
         credentials: "same-origin",
+        cache: "no-store",
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           password,
@@ -59,10 +111,24 @@ export default function SalesmanLoginPage() {
     }
   }
 
+  // Show session checking screen
+  if (checkingSession) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+        <div className="text-center">
+          <Loader2 size={36} className="mx-auto animate-spin text-blue-600" />
+          <p className="mt-4 text-sm font-medium text-slate-600">
+            Checking your login session...
+          </p>
+        </div>
+      </main>
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-10">
+    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
+        <div className="mb-8 text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-200">
             <Package size={32} />
           </div>
