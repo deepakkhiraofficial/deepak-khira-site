@@ -15,6 +15,7 @@ type BusinessProfile = {
 const initialForm = {
   businessProfileId: "",
   name: "",
+  brand: "",
   sku: "",
   description: "",
   productType: "GOODS",
@@ -48,7 +49,6 @@ export default function NewBillingProductPage() {
           throw new Error(result.message || "Profiles load nahi hue");
         }
 
-        // API response array ya data.profiles dono formats handle karta hai.
         const list = Array.isArray(result.data)
           ? result.data
           : result.data?.profiles || [];
@@ -95,6 +95,11 @@ export default function NewBillingProductPage() {
       return;
     }
 
+    if (form.brand.trim().length > 100) {
+      setError("Brand name maximum 100 characters ka hona chahiye.");
+      return;
+    }
+
     if (!/^\d{4,8}$/.test(form.hsnSacCode)) {
       setError("HSN/SAC Code 4 se 8 digits ka hona chahiye.");
       return;
@@ -113,6 +118,7 @@ export default function NewBillingProductPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          brand: form.brand.trim(),
           gstRate: Number(form.gstRate),
           purchasePrice: Number(form.purchasePrice || 0),
           sellingPrice: Number(form.sellingPrice || 0),
@@ -228,6 +234,22 @@ export default function NewBillingProductPage() {
                   placeholder="e.g. Herbal Shampoo 200ml"
                   required
                 />
+              </div>
+
+              <div>
+                <label className={labelClass}>Brand Name</label>
+                <input
+                  className={fieldClass}
+                  value={form.brand}
+                  onChange={(e) =>
+                    updateField("brand", e.target.value.slice(0, 100))
+                  }
+                  placeholder="e.g. Nature's Essence"
+                  maxLength={100}
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  Salesman ko assigned brands ke products hi dikhaye jayenge.
+                </p>
               </div>
 
               <div>

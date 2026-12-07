@@ -1,0 +1,749 @@
+
+========== lib/auth.ts ==========
+
+import { cookies } from "next/headers";
+import jwt, { type JwtPayload } from "jsonwebtoken";
+
+// ============================================================
+// AUTH TYPES
+// ============================================================
+
+export type AuthUser = {
+  id: string;
+  role: "user" | "admin";
+};
+
+type AuthCookieName = "auth-token" | "admin-token";
+
+type VerifiedAuthPayload = JwtPayload & {
+  id: string;
+  role: "user" | "admin";
+  iat: number;
+  exp: number;
+};
+
+// ============================================================
+// CONSTANTS
+// ============================================================
+
+const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
+
+const COOKIE_ROLE_MAP: Record<AuthCookieName, AuthUser["role"]> = {
+  "auth-token": "user",
+  "admin-token": "admin",
+};
+
+// ============================================================
+// VERIFY JWT TOKEN
+// ============================================================
+
+function verifyAuthToken(
+  token: string,
+  expectedRole: AuthUser["role"]
+): AuthUser | null {
+  const JWT_SECRET = process.env.JWT_SECRET;
+
+  if (!JWT_SECRET) {
+    console.error("AUTH: JWT_SECRET is not configured.");
+    return null;
+  }
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+
+    // JWT payload must be an object.
+    if (
+      typeof decoded !== "object" ||
+      decoded === null ||
+      Array.isArray(decoded)
+    ) {
+      return null;
+    }
+
+    const payload = decoded as VerifiedAuthPayload;
+
+    // Validate MongoDB ObjectId.
+    if (
+      typeof payload.id !== "string" ||
+      !OBJECT_ID_REGEX.test(payload.id)
+    ) {
+      return null;
+    }
+
+    // Validate role.
+    if (
+      payload.role !== "user" &&
+      payload.role !== "admin"
+    ) {
+      return null;
+    }
+
+    // Cookie role and JWT role must match.
+    if (payload.role !== expectedRole) {
+      return null;
+    }
+
+    // Expiration is mandatory.
+    if (
+      typeof payload.exp !== "number" ||
+      !Number.isFinite(payload.exp)
+    ) {
+      return null;
+    }
+
+    // Issued-at timestamp is mandatory.
+    if (
+      typeof payload.iat !== "number" ||
+      !Number.isFinite(payload.iat)
+    ) {
+      return null;
+    }
+
+    // Reject tokens with invalid timestamps.
+    if (payload.iat > Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+
+    if (payload.exp <= payload.iat) {
+      return null;
+    }
+
+    return {
+      id: payload.id,
+      role: payload.role,
+    };
+  } catch {
+    // Invalid signature, expired token or malformed JWT.
+    return null;
+  }
+}
+
+// ============================================================
+// GET AUTHENTICATED USER
+// ============================================================
+
+export async function getAuthUser(
+  cookieName: AuthCookieName = "auth-token"
+): Promise<AuthUser | null> {
+  try {
+    const cookieStore = await cookies();
+
+    const token = cookieStore.get(cookieName)?.value;
+
+    if (!token) {
+      return null;
+    }
+
+    const expectedRole = COOKIE_ROLE_MAP[cookieName];
+
+    return verifyAuthToken(token, expectedRole);
+  } catch (error) {
+    console.error(
+      "AUTH: Unable to read authentication cookie.",
+      error instanceof Error ? error.message : "Unknown error"
+    );
+
+    return null;
+  }
+}
+
+// ============================================================
+// REQUIRE USER
+// ============================================================
+
+export async function requireUser(): Promise<AuthUser | null> {
+  return getAuthUser("auth-token");
+}
+
+// ============================================================
+// REQUIRE ADMIN
+// ============================================================
+
+export async function requireAdmin(): Promise<AuthUser | null> {
+  return getAuthUser("admin-token");
+}
+
+
+========== app/api/admin/me/route.ts ==========
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import jwt from "jsonwebtoken";
+
+import connectDB from "@/lib/mongodb";
+import User from "@/models/User";
+
+export const dynamic = "force-dynamic";
+
+// ============================================================
+// TYPES
+// ============================================================
+
+interface AdminTokenPayload {
+    id: string;
+    role: "user" | "admin";
+    iat?: number;
+    exp?: number;
+}
+
+// ============================================================
+// GET ADMIN PROFILE
+// ============================================================
+
+export async function GET() {
+    try {
+        // ========================================================
+        // JWT SECRET
+        // ========================================================
+
+        const JWT_SECRET =
+            process.env.JWT_SECRET;
+
+        if (!JWT_SECRET) {
+            console.error(
+                "ADMIN ME ERROR: JWT_SECRET is missing."
+            );
+
+            return NextResponse.json(
+                {
+                    success: false,
+                    message:
+                        "Server authentication configuration error.",
+                },
+                {
+                    status: 500,
+                }
+            );
+        }
+
+        // ========================================================
+        // GET ADMIN COOKIE
+        // ========================================================
+
+        const cookieStore =
+            await cookies();
+
+        const adminToken =
+            cookieStore.get(
+                "admin-token"
+            )?.value;
+
+        // ========================================================
+        // TOKEN NOT FOUND
+        // ========================================================
+
+        if (!adminToken) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message:
+                        "Admin session expired. Please login again.",
+                },
+                {
+                    status: 401,
+                }
+            );
+        }
+
+        // ========================================================
+        // VERIFY JWT
+        // ========================================================
+
+        let decoded:
+            AdminTokenPayload;
+
+        try {
+            decoded =
+                jwt.verify(
+                    adminToken,
+                    JWT_SECRET
+                ) as AdminTokenPayload;
+        } catch (error) {
+            console.error(
+                "ADMIN JWT VERIFICATION FAILED:",
+                error instanceof Error
+                    ? error.message
+                    : error
+            );
+
+            // ----------------------------------------------------
+            // CLEAR INVALID COOKIE
+            // ----------------------------------------------------
+
+            const response =
+                NextResponse.json(
+                    {
+                        success: false,
+                        message:
+                            "Admin session expired. Please login again.",
+                    },
+                    {
+                        status: 401,
+                    }
+                );
+
+            response.cookies.set({
+                name: "admin-token",
+                value: "",
+                expires: new Date(0),
+                maxAge: 0,
+                httpOnly: true,
+                secure:
+                    process.env.NODE_ENV ===
+                    "production",
+                sameSite: "lax",
+                path: "/",
+            });
+
+            return response;
+        }
+
+        // ========================================================
+        // VALIDATE JWT PAYLOAD
+        // ========================================================
+
+        if (!decoded?.id) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message:
+                        "Invalid admin session.",
+                },
+                {
+                    status: 401,
+                }
+            );
+        }
+
+        // ========================================================
+        // ADMIN ROLE CHECK
+        // ========================================================
+
+        if (
+            decoded.role !== "admin"
+        ) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message:
+                        "Admin authorization required.",
+                },
+                {
+                    status: 403,
+                }
+            );
+        }
+
+        // ========================================================
+        // DATABASE CONNECTION
+        // ========================================================
+
+        await connectDB();
+
+        // ========================================================
+        // FIND ADMIN
+        // ========================================================
+
+        const admin =
+            await User.findById(
+                decoded.id
+            )
+                .select(
+                    "_id name email role createdAt updatedAt"
+                )
+                .lean();
+
+        // ========================================================
+        // ADMIN NOT FOUND
+        // ========================================================
+
+        if (!admin) {
+            const response =
+                NextResponse.json(
+                    {
+                        success: false,
+                        message:
+                            "Admin account not found.",
+                    },
+                    {
+                        status: 404,
+                    }
+                );
+
+            // ----------------------------------------------------
+            // REMOVE INVALID SESSION
+            // ----------------------------------------------------
+
+            response.cookies.set({
+                name: "admin-token",
+                value: "",
+                expires: new Date(0),
+                maxAge: 0,
+                httpOnly: true,
+                secure:
+                    process.env.NODE_ENV ===
+                    "production",
+                sameSite: "lax",
+                path: "/",
+            });
+
+            return response;
+        }
+
+        // ========================================================
+        // DATABASE ROLE CHECK
+        // ========================================================
+
+        if (admin.role !== "admin") {
+            const response =
+                NextResponse.json(
+                    {
+                        success: false,
+                        message:
+                            "Admin authorization required.",
+                    },
+                    {
+                        status: 403,
+                    }
+                );
+
+            // ----------------------------------------------------
+            // REMOVE INVALID SESSION
+            // ----------------------------------------------------
+
+            response.cookies.set({
+                name: "admin-token",
+                value: "",
+                expires: new Date(0),
+                maxAge: 0,
+                httpOnly: true,
+                secure:
+                    process.env.NODE_ENV ===
+                    "production",
+                sameSite: "lax",
+                path: "/",
+            });
+
+            return response;
+        }
+
+        // ========================================================
+        // SUCCESS
+        // ========================================================
+
+        return NextResponse.json(
+            {
+                success: true,
+
+                user: {
+                    _id: admin._id,
+                    name: admin.name,
+                    email: admin.email,
+                    role: admin.role,
+                    createdAt:
+                        admin.createdAt,
+                    updatedAt:
+                        admin.updatedAt,
+                },
+            },
+            {
+                status: 200,
+
+                headers: {
+                    "Cache-Control":
+                        "no-store, max-age=0",
+                },
+            }
+        );
+    } catch (error) {
+        // ========================================================
+        // GLOBAL ERROR
+        // ========================================================
+
+        console.error(
+            "ADMIN PROFILE API ERROR:",
+            error instanceof Error
+                ? error.stack
+                : error
+        );
+
+        return NextResponse.json(
+            {
+                success: false,
+                message:
+                    "Unable to load admin profile.",
+            },
+            {
+                status: 500,
+            }
+        );
+    }
+}
+
+========== app/api/admin/users/route.js ==========
+import connectDB from "@/lib/mongodb";
+import User from "@/models/User";
+import { NextResponse } from "next/server";
+
+export async function GET() {
+  try {
+    await connectDB();
+    const users = await User.find().select("name email role");
+    return NextResponse.json({ success: true, users });
+  } catch (err) {
+    return NextResponse.json(
+      { success: false, message: err.message },
+      { status: 500 }
+    );
+  }
+}
+
+
+========== app/api/auth/me/route.ts ==========
+
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import jwt from "jsonwebtoken";
+
+import connectDB from "@/lib/mongodb";
+import User from "@/models/User";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type JwtPayload = {
+  id: string;
+  role: "user" | "admin";
+  iat?: number;
+  exp?: number;
+};
+
+export async function GET() {
+  const requestStartedAt = performance.now();
+
+  const logTime = (step: string) => {
+    const elapsed = performance.now() - requestStartedAt;
+
+    console.log(
+      `[AUTH TIMING] ${step}: ${elapsed.toFixed(2)}ms`
+    );
+  };
+
+  try {
+    // ========================================================
+    // READ COOKIES
+    // ========================================================
+
+    const cookieStore = await cookies();
+
+    logTime("Cookies read");
+
+    // ========================================================
+    // CHECK USER TOKEN
+    // ========================================================
+
+    let token = cookieStore.get("auth-token")?.value;
+    let tokenType: "user" | "admin" | null = null;
+
+    // ========================================================
+    // CHECK ADMIN TOKEN
+    // ========================================================
+
+    if (!token) {
+      token = cookieStore.get("admin-token")?.value;
+      tokenType = token ? "admin" : null;
+    } else {
+      tokenType = "user";
+    }
+
+    if (!token || !tokenType) {
+      logTime("No authentication token");
+
+      return NextResponse.json(
+        {
+          success: true,
+          authenticated: false,
+          user: null,
+        },
+        { status: 200 }
+      );
+    }
+
+    // ========================================================
+    // JWT SECRET
+    // ========================================================
+
+    const JWT_SECRET = process.env.JWT_SECRET;
+
+    if (!JWT_SECRET) {
+      console.error(
+        "[AUTH] JWT_SECRET is not configured."
+      );
+
+      logTime("JWT configuration failed");
+
+      return NextResponse.json(
+        {
+          success: false,
+          authenticated: false,
+          message: "Authentication service is not configured.",
+        },
+        { status: 500 }
+      );
+    }
+
+    // ========================================================
+    // VERIFY JWT TOKEN
+    // ========================================================
+
+    const jwtStartedAt = performance.now();
+
+    const decoded = jwt.verify(
+      token,
+      JWT_SECRET
+    ) as JwtPayload;
+
+    console.log(
+      `[AUTH TIMING] JWT verification: ${(
+        performance.now() - jwtStartedAt
+      ).toFixed(2)}ms`
+    );
+
+    logTime("JWT verified");
+
+    // ========================================================
+    // VALIDATE JWT PAYLOAD
+    // ========================================================
+
+    if (
+      !decoded.id ||
+      !["user", "admin"].includes(decoded.role)
+    ) {
+      logTime("Invalid JWT payload");
+
+      return NextResponse.json(
+        {
+          success: true,
+          authenticated: false,
+          user: null,
+        },
+        { status: 200 }
+      );
+    }
+
+    // ========================================================
+    // DATABASE CONNECTION
+    // ========================================================
+
+    const dbConnectStartedAt = performance.now();
+
+    await connectDB();
+
+    console.log(
+      `[AUTH TIMING] MongoDB connection: ${(
+        performance.now() - dbConnectStartedAt
+      ).toFixed(2)}ms`
+    );
+
+    logTime("MongoDB connected");
+
+    // ========================================================
+    // FETCH USER
+    // ========================================================
+
+    const userQueryStartedAt = performance.now();
+
+    const user = await User.findById(decoded.id)
+      .select("_id name email role")
+      .lean();
+
+    console.log(
+      `[AUTH TIMING] User query: ${(
+        performance.now() - userQueryStartedAt
+      ).toFixed(2)}ms`
+    );
+
+    logTime("User query completed");
+
+    // ========================================================
+    // USER NOT FOUND
+    // ========================================================
+
+    if (!user) {
+      logTime("User not found");
+
+      return NextResponse.json(
+        {
+          success: true,
+          authenticated: false,
+          user: null,
+        },
+        { status: 200 }
+      );
+    }
+
+    // ========================================================
+    // ROLE CONSISTENCY CHECK
+    // ========================================================
+
+    if (user.role !== decoded.role) {
+      logTime("Role mismatch");
+
+      return NextResponse.json(
+        {
+          success: true,
+          authenticated: false,
+          user: null,
+        },
+        { status: 200 }
+      );
+    }
+
+    // ========================================================
+    // AUTHENTICATED RESPONSE
+    // ========================================================
+
+    const response = NextResponse.json(
+      {
+        success: true,
+        authenticated: true,
+        user: {
+          id: user._id.toString(),
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        },
+      },
+      { status: 200 }
+    );
+
+    logTime("Request completed successfully");
+
+    return response;
+
+  } catch (error: unknown) {
+    // ========================================================
+    // ERROR HANDLING
+    // ========================================================
+
+    console.error(
+      "[AUTH ME ERROR]:",
+      error instanceof Error
+        ? error.message
+        : error
+    );
+
+    logTime("Request failed");
+
+    return NextResponse.json(
+      {
+        success: true,
+        authenticated: false,
+        user: null,
+      },
+      { status: 200 }
+    );
+  }
+}
+

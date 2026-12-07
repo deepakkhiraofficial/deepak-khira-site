@@ -1,6 +1,7 @@
 
-import mongoose, { Schema, models, model } from "mongoose";
+import mongoose from "mongoose";
 
+const { Schema, models, model } = mongoose;
 const BillingProductSchema = new Schema(
   {
     ownerId: {
@@ -21,6 +22,13 @@ const BillingProductSchema = new Schema(
       type: String,
       required: true,
       trim: true,
+    },
+
+    brand: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 100,
     },
 
     sku: {
@@ -93,11 +101,13 @@ const BillingProductSchema = new Schema(
       min: 0,
       default: 0,
     },
+
     currentStock: {
       type: Number,
       min: 0,
       default: 0,
     },
+
     isActive: {
       type: Boolean,
       default: true,
@@ -106,16 +116,24 @@ const BillingProductSchema = new Schema(
   { timestamps: true }
 );
 
+// Existing unique SKU rule preserved.
 BillingProductSchema.index(
   { ownerId: 1, businessProfileId: 1, sku: 1 },
   {
     unique: true,
-    partialFilterExpression: { sku: { $type: "string", $gt: "" } },
+    partialFilterExpression: {
+      sku: { $type: "string", $gt: "" },
+    },
   }
 );
 
-// Only active products must have unique SKUs.
-// Inactive (soft-deleted) products can reuse their SKU.
+// Brand-wise stock lookup.
+BillingProductSchema.index({
+  ownerId: 1,
+  businessProfileId: 1,
+  brand: 1,
+  isActive: 1,
+});
 
 const BillingProduct =
   models.BillingProduct ||

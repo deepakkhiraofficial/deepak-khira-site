@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
@@ -37,6 +38,7 @@ async function authorizeAdmin() {
 
 function validateProduct(body: any) {
   const name = String(body.name || "").trim();
+  const brand = String(body.brand || "").trim();
   const businessProfileId = String(body.businessProfileId || "");
   const hsnSacCode = String(body.hsnSacCode || "").trim();
   const productType = String(body.productType || "GOODS").toUpperCase();
@@ -48,6 +50,10 @@ function validateProduct(body: any) {
   const taxType = String(body.taxType || "EXCLUSIVE").toUpperCase();
 
   if (!name) return "Product name is required.";
+
+  if (brand.length > 100) {
+    return "Brand name cannot exceed 100 characters.";
+  }
 
   if (!mongoose.Types.ObjectId.isValid(businessProfileId)) {
     return "Select a valid business profile.";
@@ -89,6 +95,7 @@ function validateProduct(body: any) {
   return {
     businessProfileId,
     name,
+    brand,
     sku: String(body.sku || "").trim().toUpperCase(),
     description: String(body.description || "").trim(),
     productType,
@@ -119,7 +126,10 @@ export async function GET(request: NextRequest) {
     const search = (params.get("search") || "").trim();
     const businessProfileId = params.get("businessProfileId") || "";
     const page = Math.max(1, Number(params.get("page")) || 1);
-    const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
+    const limit = Math.min(
+      100,
+      Math.max(1, Number(params.get("limit")) || 20)
+    );
 
     const filter: Record<string, any> = {
       ownerId: admin.id,
@@ -130,13 +140,16 @@ export async function GET(request: NextRequest) {
       if (!mongoose.Types.ObjectId.isValid(businessProfileId)) {
         return respond(false, "Invalid business profile ID.", null, 400);
       }
+
       filter.businessProfileId = businessProfileId;
     }
 
     if (search) {
       const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
       filter.$or = [
         { name: { $regex: escaped, $options: "i" } },
+        { brand: { $regex: escaped, $options: "i" } },
         { sku: { $regex: escaped, $options: "i" } },
         { hsnSacCode: { $regex: escaped, $options: "i" } },
       ];
@@ -148,6 +161,7 @@ export async function GET(request: NextRequest) {
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
+
       BillingProduct.countDocuments(filter),
     ]);
 
@@ -160,7 +174,13 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("[BILLING PRODUCTS GET]", error);
-    return respond(false, "Unable to fetch billing products.", null, 500);
+
+    return respond(
+      false,
+      "Unable to fetch billing products.",
+      null,
+      500
+    );
   }
 }
 
@@ -191,7 +211,12 @@ export async function POST(request: NextRequest) {
     }).lean();
 
     if (!business) {
-      return respond(false, "Active business profile not found.", null, 404);
+      return respond(
+        false,
+        "Active business profile not found.",
+        null,
+        404
+      );
     }
 
     if (payload.sku) {
@@ -220,9 +245,12 @@ export async function POST(request: NextRequest) {
           {
             ...payload,
             ownerId: admin.id,
+
             // Opening stock is the initial available stock.
             currentStock:
-              payload.productType === "GOODS" ? payload.openingStock : 0,
+              payload.productType === "GOODS"
+                ? payload.openingStock
+                : 0,
           },
         ],
         { session }
@@ -230,7 +258,7 @@ export async function POST(request: NextRequest) {
 
       createdProduct = product;
 
-      // Keep the stock ledger as the source of stock movement history.
+      // Keep stock ledger as the source of stock movement history.
       if (payload.productType === "GOODS") {
         await BillingStockLedger.create(
           [
@@ -271,7 +299,13 @@ export async function POST(request: NextRequest) {
     }
 
     console.error("[BILLING PRODUCTS POST]", error);
-    return respond(false, "Unable to create billing product.", null, 500);
+
+    return respond(
+      false,
+      "Unable to create billing product.",
+      null,
+      500
+    );
   } finally {
     await session.endSession();
   }

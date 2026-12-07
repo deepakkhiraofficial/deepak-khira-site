@@ -1,0 +1,581 @@
+
+  app\api\admin\billing\credit-notes\[id]\route.ts:6:import { getAuthUser } from "@/lib/auth";
+  app\api\admin\billing\credit-notes\[id]\route.ts:7:
+  app\api\admin\billing\credit-notes\[id]\route.ts:8:import BillingCreditNote from "@/models/BillingCreditNote";
+  app\api\admin\billing\credit-notes\[id]\route.ts:9:import BillingInvoice from "@/models/BillingInvoice";
+  app\api\admin\billing\credit-notes\[id]\route.ts:10:import BillingProduct from "@/models/BillingProduct";
+> app\api\admin\billing\credit-notes\[id]\route.ts:11:import BillingStockLedger from "@/models/BillingStockLedger";
+  app\api\admin\billing\credit-notes\[id]\route.ts:12:import BillingCustomer from "@/models/BillingCustomer";
+  app\api\admin\billing\credit-notes\[id]\route.ts:13:import BillingCustomerLedger from "@/models/BillingCustomerLedger";
+  app\api\admin\billing\credit-notes\[id]\route.ts:14:
+  app\api\admin\billing\credit-notes\[id]\route.ts:15:export const runtime = "nodejs";
+  app\api\admin\billing\credit-notes\[id]\route.ts:16:export const dynamic = "force-dynamic";
+  app\api\admin\billing\credit-notes\[id]\route.ts:17:
+  app\api\admin\billing\credit-notes\[id]\route.ts:18:function respond(
+  app\api\admin\billing\credit-notes\[id]\route.ts:19:  success: boolean,
+  app\api\admin\billing\credit-notes\[id]\route.ts:436:            });
+  app\api\admin\billing\credit-notes\[id]\route.ts:437:          }
+  app\api\admin\billing\credit-notes\[id]\route.ts:438:        }
+  app\api\admin\billing\credit-notes\[id]\route.ts:439:
+  app\api\admin\billing\credit-notes\[id]\route.ts:440:        // Verify original sale ledger and prevent excess stock returns.
+> app\api\admin\billing\credit-notes\[id]\route.ts:441:        const saleLedgers = await BillingStockLedger.find({
+  app\api\admin\billing\credit-notes\[id]\route.ts:442:          ownerId: admin.id,
+  app\api\admin\billing\credit-notes\[id]\route.ts:443:          businessProfileId: creditNote.businessProfileId,
+  app\api\admin\billing\credit-notes\[id]\route.ts:444:          referenceModel: "BillingInvoice",
+  app\api\admin\billing\credit-notes\[id]\route.ts:445:          referenceId: invoice._id,
+  app\api\admin\billing\credit-notes\[id]\route.ts:446:          movementType: "SALE",
+  app\api\admin\billing\credit-notes\[id]\route.ts:447:        })
+  app\api\admin\billing\credit-notes\[id]\route.ts:448:          .session(session)
+  app\api\admin\billing\credit-notes\[id]\route.ts:449:          .lean();
+  app\api\admin\billing\credit-notes\[id]\route.ts:455:
+  app\api\admin\billing\credit-notes\[id]\route.ts:456:          soldQuantityByProduct.set(
+  app\api\admin\billing\credit-notes\[id]\route.ts:457:            productId,
+  app\api\admin\billing\credit-notes\[id]\route.ts:458:            roundMoney(
+  app\api\admin\billing\credit-notes\[id]\route.ts:459:              (soldQuantityByProduct.get(productId) || 0) +
+> app\api\admin\billing\credit-notes\[id]\route.ts:460:                Number(entry.quantityOut || 0)
+  app\api\admin\billing\credit-notes\[id]\route.ts:461:            )
+  app\api\admin\billing\credit-notes\[id]\route.ts:462:          );
+  app\api\admin\billing\credit-notes\[id]\route.ts:463:        }
+  app\api\admin\billing\credit-notes\[id]\route.ts:464:
+  app\api\admin\billing\credit-notes\[id]\route.ts:465:        // Calculate previously restocked quantities from issued credit notes.
+  app\api\admin\billing\credit-notes\[id]\route.ts:466:        const allIssuedNotes = await BillingCreditNote.find({
+  app\api\admin\billing\credit-notes\[id]\route.ts:467:          ownerId: admin.id,
+  app\api\admin\billing\credit-notes\[id]\route.ts:468:          businessProfileId: creditNote.businessProfileId,
+  app\api\admin\billing\credit-notes\[id]\route.ts:521:
+  app\api\admin\billing\credit-notes\[id]\route.ts:522:          if (!product) {
+  app\api\admin\billing\credit-notes\[id]\route.ts:523:            throw new Error("RESTOCK_PRODUCT_NOT_FOUND");
+  app\api\admin\billing\credit-notes\[id]\route.ts:524:          }
+  app\api\admin\billing\credit-notes\[id]\route.ts:525:
+> app\api\admin\billing\credit-notes\[id]\route.ts:526:          const currentStock = Number(product.currentStock);
+  app\api\admin\billing\credit-notes\[id]\route.ts:527:
+> app\api\admin\billing\credit-notes\[id]\route.ts:528:          if (!Number.isFinite(currentStock) || currentStock < 0) {
+  app\api\admin\billing\credit-notes\[id]\route.ts:529:            throw new Error("INVALID_CURRENT_STOCK");
+  app\api\admin\billing\credit-notes\[id]\route.ts:530:          }
+  app\api\admin\billing\credit-notes\[id]\route.ts:531:
+  app\api\admin\billing\credit-notes\[id]\route.ts:532:          const newStock = roundMoney(
+> app\api\admin\billing\credit-notes\[id]\route.ts:533:            currentStock + returnData.quantity
+  app\api\admin\billing\credit-notes\[id]\route.ts:534:          );
+  app\api\admin\billing\credit-notes\[id]\route.ts:535:
+> app\api\admin\billing\credit-notes\[id]\route.ts:536:          product.currentStock = newStock;
+  app\api\admin\billing\credit-notes\[id]\route.ts:537:          await product.save({ session });
+  app\api\admin\billing\credit-notes\[id]\route.ts:538:
+> app\api\admin\billing\credit-notes\[id]\route.ts:539:          await BillingStockLedger.create(
+  app\api\admin\billing\credit-notes\[id]\route.ts:540:            [
+  app\api\admin\billing\credit-notes\[id]\route.ts:541:              {
+  app\api\admin\billing\credit-notes\[id]\route.ts:542:                ownerId: admin.id,
+  app\api\admin\billing\credit-notes\[id]\route.ts:543:                businessProfileId: creditNote.businessProfileId,
+  app\api\admin\billing\credit-notes\[id]\route.ts:544:                productId: product._id,
+  app\api\admin\billing\credit-notes\[id]\route.ts:545:                movementType: "SALE_RETURN",
+  app\api\admin\billing\credit-notes\[id]\route.ts:546:                referenceModel: "BillingCreditNote",
+  app\api\admin\billing\credit-notes\[id]\route.ts:547:                referenceId: creditNote._id,
+> app\api\admin\billing\credit-notes\[id]\route.ts:548:                quantityIn: returnData.quantity,
+> app\api\admin\billing\credit-notes\[id]\route.ts:549:                quantityOut: 0,
+  app\api\admin\billing\credit-notes\[id]\route.ts:550:                balanceAfter: newStock,
+  app\api\admin\billing\credit-notes\[id]\route.ts:551:                unit: returnData.unit,
+  app\api\admin\billing\credit-notes\[id]\route.ts:552:                movementDate: creditNote.creditNoteDate,
+  app\api\admin\billing\credit-notes\[id]\route.ts:553:              },
+  app\api\admin\billing\credit-notes\[id]\route.ts:554:            ],
+  app\api\admin\billing\credit-notes\[id]\route.ts:555:            { session }
+  app\api\admin\billing\credit-notes\[id]\route.ts:556:          );
+  app\api\admin\billing\credit-notes\[id]\route.ts:557:        }
+  app\api\admin\billing\invoices\[id]\route.ts:7:
+  app\api\admin\billing\invoices\[id]\route.ts:8:import BillingCustomer from "@/models/BillingCustomer";
+  app\api\admin\billing\invoices\[id]\route.ts:9:import BillingCustomerLedger from "@/models/BillingCustomerLedger";
+  app\api\admin\billing\invoices\[id]\route.ts:10:import BillingInvoice from "@/models/BillingInvoice";
+  app\api\admin\billing\invoices\[id]\route.ts:11:import BillingProduct from "@/models/BillingProduct";
+> app\api\admin\billing\invoices\[id]\route.ts:12:import BillingStockLedger from "@/models/BillingStockLedger";
+  app\api\admin\billing\invoices\[id]\route.ts:13:
+  app\api\admin\billing\invoices\[id]\route.ts:14:export const runtime = "nodejs";
+  app\api\admin\billing\invoices\[id]\route.ts:15:export const dynamic = "force-dynamic";
+  app\api\admin\billing\invoices\[id]\route.ts:16:
+  app\api\admin\billing\invoices\[id]\route.ts:17:type RouteContext = {
+  app\api\admin\billing\invoices\[id]\route.ts:18:  params: Promise<{ id: string }>;
+  app\api\admin\billing\invoices\[id]\route.ts:19:};
+  app\api\admin\billing\invoices\[id]\route.ts:20:
+  app\api\admin\billing\invoices\[id]\route.ts:228:              throw new Error(
+  app\api\admin\billing\invoices\[id]\route.ts:229:                `PRODUCT_NOT_FOUND:${stockItem.productName}`
+  app\api\admin\billing\invoices\[id]\route.ts:230:              );
+  app\api\admin\billing\invoices\[id]\route.ts:231:            }
+  app\api\admin\billing\invoices\[id]\route.ts:232:
+> app\api\admin\billing\invoices\[id]\route.ts:233:            const currentStock = Number(
+> app\api\admin\billing\invoices\[id]\route.ts:234:              product.currentStock ?? product.openingStock ?? 0
+  app\api\admin\billing\invoices\[id]\route.ts:235:            );
+  app\api\admin\billing\invoices\[id]\route.ts:236:
+  app\api\admin\billing\invoices\[id]\route.ts:237:            if (
+> app\api\admin\billing\invoices\[id]\route.ts:238:              !Number.isFinite(currentStock) ||
+> app\api\admin\billing\invoices\[id]\route.ts:239:              currentStock + 0.000001 < stockItem.quantity
+  app\api\admin\billing\invoices\[id]\route.ts:240:            ) {
+  app\api\admin\billing\invoices\[id]\route.ts:241:              throw new Error(
+> app\api\admin\billing\invoices\[id]\route.ts:242:                `INSUFFICIENT_STOCK:${stockItem.productName}: Available stock is ${currentStock}.`
+  app\api\admin\billing\invoices\[id]\route.ts:243:              );
+  app\api\admin\billing\invoices\[id]\route.ts:244:            }
+  app\api\admin\billing\invoices\[id]\route.ts:245:
+> app\api\admin\billing\invoices\[id]\route.ts:246:            product.currentStock = roundQuantity(
+> app\api\admin\billing\invoices\[id]\route.ts:247:              currentStock - stockItem.quantity
+  app\api\admin\billing\invoices\[id]\route.ts:248:            );
+  app\api\admin\billing\invoices\[id]\route.ts:249:
+  app\api\admin\billing\invoices\[id]\route.ts:250:            await product.save({ session });
+  app\api\admin\billing\invoices\[id]\route.ts:251:
+> app\api\admin\billing\invoices\[id]\route.ts:252:            await BillingStockLedger.create(
+  app\api\admin\billing\invoices\[id]\route.ts:253:              [
+  app\api\admin\billing\invoices\[id]\route.ts:254:                {
+  app\api\admin\billing\invoices\[id]\route.ts:255:                  ownerId: admin.id,
+  app\api\admin\billing\invoices\[id]\route.ts:256:                  businessProfileId: invoice.businessProfileId,
+  app\api\admin\billing\invoices\[id]\route.ts:257:                  productId: stockItem.productId,
+  app\api\admin\billing\invoices\[id]\route.ts:258:                  movementType: "SALE",
+  app\api\admin\billing\invoices\[id]\route.ts:259:                  referenceModel: "BillingInvoice",
+  app\api\admin\billing\invoices\[id]\route.ts:260:                  referenceId: invoice._id,
+  app\api\admin\billing\invoices\[id]\route.ts:261:                  referenceNumber: invoice.invoiceNumber,
+> app\api\admin\billing\invoices\[id]\route.ts:262:                  quantityIn: 0,
+> app\api\admin\billing\invoices\[id]\route.ts:263:                  quantityOut: stockItem.quantity,
+> app\api\admin\billing\invoices\[id]\route.ts:264:                  balanceAfter: product.currentStock,
+  app\api\admin\billing\invoices\[id]\route.ts:265:                  unit: stockItem.unit,
+  app\api\admin\billing\invoices\[id]\route.ts:266:                  movementDate: invoice.invoiceDate,
+  app\api\admin\billing\invoices\[id]\route.ts:267:                  notes: `Sale against invoice ${invoice.invoiceNumber}`,
+  app\api\admin\billing\invoices\[id]\route.ts:268:                },
+  app\api\admin\billing\invoices\[id]\route.ts:269:              ],
+  app\api\admin\billing\invoices\[id]\route.ts:270:              { session }
+  app\api\admin\billing\invoices\[id]\route.ts:271:            );
+  app\api\admin\billing\invoices\[id]\route.ts:272:          }
+  app\api\admin\billing\invoices\[id]\route.ts:374:              throw new Error(
+  app\api\admin\billing\invoices\[id]\route.ts:375:                `PRODUCT_NOT_FOUND:${stockItem.productName}`
+  app\api\admin\billing\invoices\[id]\route.ts:376:              );
+  app\api\admin\billing\invoices\[id]\route.ts:377:            }
+  app\api\admin\billing\invoices\[id]\route.ts:378:
+> app\api\admin\billing\invoices\[id]\route.ts:379:            const currentStock = Number(
+> app\api\admin\billing\invoices\[id]\route.ts:380:              product.currentStock ?? product.openingStock ?? 0
+  app\api\admin\billing\invoices\[id]\route.ts:381:            );
+  app\api\admin\billing\invoices\[id]\route.ts:382:
+> app\api\admin\billing\invoices\[id]\route.ts:383:            if (!Number.isFinite(currentStock) || currentStock < 0) {
+  app\api\admin\billing\invoices\[id]\route.ts:384:              throw new Error("INVALID_PRODUCT_STOCK");
+  app\api\admin\billing\invoices\[id]\route.ts:385:            }
+  app\api\admin\billing\invoices\[id]\route.ts:386:
+> app\api\admin\billing\invoices\[id]\route.ts:387:            product.currentStock = roundQuantity(
+> app\api\admin\billing\invoices\[id]\route.ts:388:              currentStock + stockItem.quantity
+  app\api\admin\billing\invoices\[id]\route.ts:389:            );
+  app\api\admin\billing\invoices\[id]\route.ts:390:
+  app\api\admin\billing\invoices\[id]\route.ts:391:            await product.save({ session });
+  app\api\admin\billing\invoices\[id]\route.ts:392:
+> app\api\admin\billing\invoices\[id]\route.ts:393:            await BillingStockLedger.create(
+  app\api\admin\billing\invoices\[id]\route.ts:394:              [
+  app\api\admin\billing\invoices\[id]\route.ts:395:                {
+  app\api\admin\billing\invoices\[id]\route.ts:396:                  ownerId: admin.id,
+  app\api\admin\billing\invoices\[id]\route.ts:397:                  businessProfileId: invoice.businessProfileId,
+  app\api\admin\billing\invoices\[id]\route.ts:398:                  productId: stockItem.productId,
+  app\api\admin\billing\invoices\[id]\route.ts:399:                  movementType: "SALE_RETURN",
+  app\api\admin\billing\invoices\[id]\route.ts:400:                  referenceModel: "BillingInvoice",
+  app\api\admin\billing\invoices\[id]\route.ts:401:                  referenceId: invoice._id,
+  app\api\admin\billing\invoices\[id]\route.ts:402:                  referenceNumber: invoice.invoiceNumber,
+> app\api\admin\billing\invoices\[id]\route.ts:403:                  quantityIn: stockItem.quantity,
+> app\api\admin\billing\invoices\[id]\route.ts:404:                  quantityOut: 0,
+> app\api\admin\billing\invoices\[id]\route.ts:405:                  balanceAfter: product.currentStock,
+  app\api\admin\billing\invoices\[id]\route.ts:406:                  unit: stockItem.unit,
+  app\api\admin\billing\invoices\[id]\route.ts:407:                  movementDate: new Date(),
+  app\api\admin\billing\invoices\[id]\route.ts:408:                  notes: `Stock restored after cancellation of ${invoice.invoiceNumber}`,
+  app\api\admin\billing\invoices\[id]\route.ts:409:                },
+  app\api\admin\billing\invoices\[id]\route.ts:410:              ],
+  app\api\admin\billing\invoices\[id]\route.ts:411:              { session }
+  app\api\admin\billing\invoices\[id]\route.ts:412:            );
+  app\api\admin\billing\invoices\[id]\route.ts:413:          }
+  app\api\admin\billing\products\route.ts:2:import mongoose from "mongoose";
+  app\api\admin\billing\products\route.ts:3:
+  app\api\admin\billing\products\route.ts:4:import connectDB from "@/lib/db";
+  app\api\admin\billing\products\route.ts:5:import { getAuthUser } from "@/lib/auth";
+  app\api\admin\billing\products\route.ts:6:import BillingProduct from "@/models/BillingProduct";
+> app\api\admin\billing\products\route.ts:7:import BillingStockLedger from "@/models/BillingStockLedger";
+  app\api\admin\billing\products\route.ts:8:import BusinessProfile from "@/models/BusinessProfile";
+  app\api\admin\billing\products\route.ts:9:
+  app\api\admin\billing\products\route.ts:10:export const runtime = "nodejs";
+  app\api\admin\billing\products\route.ts:11:export const dynamic = "force-dynamic";
+  app\api\admin\billing\products\route.ts:12:
+  app\api\admin\billing\products\route.ts:13:const GST_RATES = [0, 0.1, 0.25, 3, 5, 12, 18, 28];
+  app\api\admin\billing\products\route.ts:14:
+  app\api\admin\billing\products\route.ts:15:function respond(
+  app\api\admin\billing\products\route.ts:42:  const productType = String(body.productType || "GOODS").toUpperCase();
+  app\api\admin\billing\products\route.ts:43:  const unit = String(body.unit || "PCS").trim().toUpperCase();
+  app\api\admin\billing\products\route.ts:44:  const gstRate = Number(body.gstRate);
+  app\api\admin\billing\products\route.ts:45:  const purchasePrice = Number(body.purchasePrice);
+  app\api\admin\billing\products\route.ts:46:  const sellingPrice = Number(body.sellingPrice);
+> app\api\admin\billing\products\route.ts:47:  const openingStock = Number(body.openingStock ?? 0);
+  app\api\admin\billing\products\route.ts:48:  const taxType = String(body.taxType || "EXCLUSIVE").toUpperCase();
+  app\api\admin\billing\products\route.ts:49:
+  app\api\admin\billing\products\route.ts:50:  if (!name) return "Product name is required.";
+  app\api\admin\billing\products\route.ts:51:
+  app\api\admin\billing\products\route.ts:52:  if (!mongoose.Types.ObjectId.isValid(businessProfileId)) {
+  app\api\admin\billing\products\route.ts:53:    return "Select a valid business profile.";
+  app\api\admin\billing\products\route.ts:54:  }
+  app\api\admin\billing\products\route.ts:55:
+  app\api\admin\billing\products\route.ts:74:  if (
+  app\api\admin\billing\products\route.ts:75:    !Number.isFinite(purchasePrice) ||
+  app\api\admin\billing\products\route.ts:76:    purchasePrice < 0 ||
+  app\api\admin\billing\products\route.ts:77:    !Number.isFinite(sellingPrice) ||
+  app\api\admin\billing\products\route.ts:78:    sellingPrice < 0 ||
+> app\api\admin\billing\products\route.ts:79:    !Number.isFinite(openingStock) ||
+> app\api\admin\billing\products\route.ts:80:    openingStock < 0
+  app\api\admin\billing\products\route.ts:81:  ) {
+  app\api\admin\billing\products\route.ts:82:    return "Prices and stock must be valid non-negative numbers.";
+  app\api\admin\billing\products\route.ts:83:  }
+  app\api\admin\billing\products\route.ts:84:
+  app\api\admin\billing\products\route.ts:85:  if (!["INCLUSIVE", "EXCLUSIVE"].includes(taxType)) {
+  app\api\admin\billing\products\route.ts:86:    return "Invalid tax type.";
+  app\api\admin\billing\products\route.ts:87:  }
+  app\api\admin\billing\products\route.ts:88:
+  app\api\admin\billing\products\route.ts:97:    unit,
+  app\api\admin\billing\products\route.ts:98:    gstRate,
+  app\api\admin\billing\products\route.ts:99:    purchasePrice,
+  app\api\admin\billing\products\route.ts:100:    sellingPrice,
+  app\api\admin\billing\products\route.ts:101:    taxType,
+> app\api\admin\billing\products\route.ts:102:    openingStock,
+  app\api\admin\billing\products\route.ts:103:    isActive: body.isActive !== false,
+  app\api\admin\billing\products\route.ts:104:  };
+  app\api\admin\billing\products\route.ts:105:}
+  app\api\admin\billing\products\route.ts:106:
+  app\api\admin\billing\products\route.ts:107:// GET: Search and list billing products
+  app\api\admin\billing\products\route.ts:108:export async function GET(request: NextRequest) {
+  app\api\admin\billing\products\route.ts:109:  try {
+  app\api\admin\billing\products\route.ts:110:    const admin = await authorizeAdmin();
+  app\api\admin\billing\products\route.ts:219:        [
+  app\api\admin\billing\products\route.ts:220:          {
+  app\api\admin\billing\products\route.ts:221:            ...payload,
+  app\api\admin\billing\products\route.ts:222:            ownerId: admin.id,
+  app\api\admin\billing\products\route.ts:223:            // Opening stock is the initial available stock.
+> app\api\admin\billing\products\route.ts:224:            currentStock:
+> app\api\admin\billing\products\route.ts:225:              payload.productType === "GOODS" ? payload.openingStock : 0,
+  app\api\admin\billing\products\route.ts:226:          },
+  app\api\admin\billing\products\route.ts:227:        ],
+  app\api\admin\billing\products\route.ts:228:        { session }
+  app\api\admin\billing\products\route.ts:229:      );
+  app\api\admin\billing\products\route.ts:230:
+  app\api\admin\billing\products\route.ts:231:      createdProduct = product;
+  app\api\admin\billing\products\route.ts:232:
+  app\api\admin\billing\products\route.ts:233:      // Keep the stock ledger as the source of stock movement history.
+  app\api\admin\billing\products\route.ts:234:      if (payload.productType === "GOODS") {
+> app\api\admin\billing\products\route.ts:235:        await BillingStockLedger.create(
+  app\api\admin\billing\products\route.ts:236:          [
+  app\api\admin\billing\products\route.ts:237:            {
+  app\api\admin\billing\products\route.ts:238:              ownerId: admin.id,
+  app\api\admin\billing\products\route.ts:239:              businessProfileId: payload.businessProfileId,
+  app\api\admin\billing\products\route.ts:240:              productId: product._id,
+  app\api\admin\billing\products\route.ts:241:              movementType: "OPENING",
+  app\api\admin\billing\products\route.ts:242:              referenceModel: "MANUAL",
+  app\api\admin\billing\products\route.ts:243:              referenceId: null,
+  app\api\admin\billing\products\route.ts:244:              referenceNumber: "",
+> app\api\admin\billing\products\route.ts:245:              quantityIn: payload.openingStock,
+> app\api\admin\billing\products\route.ts:246:              quantityOut: 0,
+> app\api\admin\billing\products\route.ts:247:              balanceAfter: payload.openingStock,
+  app\api\admin\billing\products\route.ts:248:              unit: payload.unit,
+  app\api\admin\billing\products\route.ts:249:              movementDate: new Date(),
+  app\api\admin\billing\products\route.ts:250:              notes: "Initial opening stock",
+  app\api\admin\billing\products\route.ts:251:            },
+  app\api\admin\billing\products\route.ts:252:          ],
+  app\api\admin\billing\products\route.ts:253:          { session }
+  app\api\admin\billing\products\route.ts:254:        );
+  app\api\admin\billing\products\route.ts:255:      }
+  app\api\admin\billing\products\[id]\route.ts:2:import mongoose from "mongoose";
+  app\api\admin\billing\products\[id]\route.ts:3:
+  app\api\admin\billing\products\[id]\route.ts:4:import connectDB from "@/lib/db";
+  app\api\admin\billing\products\[id]\route.ts:5:import { getAuthUser } from "@/lib/auth";
+  app\api\admin\billing\products\[id]\route.ts:6:import BillingProduct from "@/models/BillingProduct";
+> app\api\admin\billing\products\[id]\route.ts:7:import BillingStockLedger from "@/models/BillingStockLedger";
+  app\api\admin\billing\products\[id]\route.ts:8:
+  app\api\admin\billing\products\[id]\route.ts:9:export const runtime = "nodejs";
+  app\api\admin\billing\products\[id]\route.ts:10:export const dynamic = "force-dynamic";
+  app\api\admin\billing\products\[id]\route.ts:11:
+  app\api\admin\billing\products\[id]\route.ts:12:type RouteContext = {
+  app\api\admin\billing\products\[id]\route.ts:13:  params: Promise<{ id: string }>;
+  app\api\admin\billing\products\[id]\route.ts:14:};
+  app\api\admin\billing\products\[id]\route.ts:15:
+  app\api\admin\billing\products\[id]\route.ts:118:      "unit",
+  app\api\admin\billing\products\[id]\route.ts:119:      "gstRate",
+  app\api\admin\billing\products\[id]\route.ts:120:      "purchasePrice",
+  app\api\admin\billing\products\[id]\route.ts:121:      "sellingPrice",
+  app\api\admin\billing\products\[id]\route.ts:122:      "taxType",
+> app\api\admin\billing\products\[id]\route.ts:123:      "openingStock",
+  app\api\admin\billing\products\[id]\route.ts:124:      "isActive",
+  app\api\admin\billing\products\[id]\route.ts:125:    ];
+  app\api\admin\billing\products\[id]\route.ts:126:
+  app\api\admin\billing\products\[id]\route.ts:127:    const updates: Record<string, any> = {};
+  app\api\admin\billing\products\[id]\route.ts:128:
+  app\api\admin\billing\products\[id]\route.ts:129:    for (const field of allowedFields) {
+  app\api\admin\billing\products\[id]\route.ts:130:      if (Object.prototype.hasOwnProperty.call(body, field)) {
+  app\api\admin\billing\products\[id]\route.ts:131:        updates[field] = body[field];
+  app\api\admin\billing\products\[id]\route.ts:197:      if (!["INCLUSIVE", "EXCLUSIVE"].includes(updates.taxType)) {
+  app\api\admin\billing\products\[id]\route.ts:198:        return respond(false, "Invalid tax type.", null, 400);
+  app\api\admin\billing\products\[id]\route.ts:199:      }
+  app\api\admin\billing\products\[id]\route.ts:200:    }
+  app\api\admin\billing\products\[id]\route.ts:201:
+> app\api\admin\billing\products\[id]\route.ts:202:    for (const field of ["purchasePrice", "sellingPrice", "openingStock"]) {
+  app\api\admin\billing\products\[id]\route.ts:203:      if (updates[field] !== undefined) {
+  app\api\admin\billing\products\[id]\route.ts:204:        const value = Number(updates[field]);
+  app\api\admin\billing\products\[id]\route.ts:205:        if (!Number.isFinite(value) || value < 0) {
+  app\api\admin\billing\products\[id]\route.ts:206:          return respond(false, `Invalid ${field}.`, null, 400);
+  app\api\admin\billing\products\[id]\route.ts:207:        }
+  app\api\admin\billing\products\[id]\route.ts:208:        updates[field] = value;
+  app\api\admin\billing\products\[id]\route.ts:209:      }
+  app\api\admin\billing\products\[id]\route.ts:210:    }
+  app\api\admin\billing\products\[id]\route.ts:245:      }
+  app\api\admin\billing\products\[id]\route.ts:246:
+  app\api\admin\billing\products\[id]\route.ts:247:      const nextProductType =
+  app\api\admin\billing\products\[id]\route.ts:248:        updates.productType ?? existingProduct.productType ?? "GOODS";
+  app\api\admin\billing\products\[id]\route.ts:249:
+> app\api\admin\billing\products\[id]\route.ts:250:      // Legacy products may have openingStock populated while currentStock
+  app\api\admin\billing\products\[id]\route.ts:251:      // remains at its schema default (0), with no stock ledger yet.
+  app\api\admin\billing\products\[id]\route.ts:252:      // Seed that legacy balance once. Never reset products with movement history.
+  app\api\admin\billing\products\[id]\route.ts:253:      if (nextProductType === "GOODS") {
+> app\api\admin\billing\products\[id]\route.ts:254:        const openingMovementExists = await BillingStockLedger.exists({
+  app\api\admin\billing\products\[id]\route.ts:255:          ownerId: admin.id,
+  app\api\admin\billing\products\[id]\route.ts:256:          businessProfileId: existingProduct.businessProfileId,
+  app\api\admin\billing\products\[id]\route.ts:257:          productId: existingProduct._id,
+  app\api\admin\billing\products\[id]\route.ts:258:        }).session(session);
+  app\api\admin\billing\products\[id]\route.ts:259:
+  app\api\admin\billing\products\[id]\route.ts:260:        if (!openingMovementExists) {
+> app\api\admin\billing\products\[id]\route.ts:261:          const openingStock = Number(
+> app\api\admin\billing\products\[id]\route.ts:262:            updates.openingStock ?? existingProduct.openingStock ?? 0
+  app\api\admin\billing\products\[id]\route.ts:263:          );
+  app\api\admin\billing\products\[id]\route.ts:264:
+> app\api\admin\billing\products\[id]\route.ts:265:          const existingCurrentStock = Number(
+> app\api\admin\billing\products\[id]\route.ts:266:            existingProduct.currentStock ?? 0
+  app\api\admin\billing\products\[id]\route.ts:267:          );
+  app\api\admin\billing\products\[id]\route.ts:268:
+> app\api\admin\billing\products\[id]\route.ts:269:          const initialCurrentStock =
+> app\api\admin\billing\products\[id]\route.ts:270:            existingCurrentStock > 0 ? existingCurrentStock : openingStock;
+  app\api\admin\billing\products\[id]\route.ts:271:
+> app\api\admin\billing\products\[id]\route.ts:272:          updates.currentStock = roundQuantity(initialCurrentStock);
+  app\api\admin\billing\products\[id]\route.ts:273:
+> app\api\admin\billing\products\[id]\route.ts:274:          await BillingStockLedger.create(
+  app\api\admin\billing\products\[id]\route.ts:275:            [
+  app\api\admin\billing\products\[id]\route.ts:276:              {
+  app\api\admin\billing\products\[id]\route.ts:277:                ownerId: admin.id,
+  app\api\admin\billing\products\[id]\route.ts:278:                businessProfileId: existingProduct.businessProfileId,
+  app\api\admin\billing\products\[id]\route.ts:279:                productId: existingProduct._id,
+  app\api\admin\billing\products\[id]\route.ts:280:                movementType: "OPENING",
+  app\api\admin\billing\products\[id]\route.ts:281:                referenceModel: "MANUAL",
+  app\api\admin\billing\products\[id]\route.ts:282:                referenceId: null,
+  app\api\admin\billing\products\[id]\route.ts:283:                referenceNumber: "",
+> app\api\admin\billing\products\[id]\route.ts:284:                quantityIn: initialCurrentStock,
+> app\api\admin\billing\products\[id]\route.ts:285:                quantityOut: 0,
+> app\api\admin\billing\products\[id]\route.ts:286:                balanceAfter: initialCurrentStock,
+  app\api\admin\billing\products\[id]\route.ts:287:                unit: updates.unit ?? existingProduct.unit ?? "PCS",
+  app\api\admin\billing\products\[id]\route.ts:288:                movementDate: new Date(),
+  app\api\admin\billing\products\[id]\route.ts:289:                notes: "Opening stock initialized for legacy product",
+  app\api\admin\billing\products\[id]\route.ts:290:              },
+  app\api\admin\billing\products\[id]\route.ts:291:            ],
+  app\api\admin\billing\products\[id]\route.ts:292:            { session }
+  app\api\admin\billing\products\[id]\route.ts:293:          );
+  app\api\admin\billing\products\[id]\route.ts:294:        }
+  app\api\admin\billing\products\[id]\route.ts:295:      } else if (nextProductType === "SERVICE") {
+> app\api\admin\billing\products\[id]\route.ts:296:        updates.currentStock = 0;
+  app\api\admin\billing\products\[id]\route.ts:297:      }
+  app\api\admin\billing\products\[id]\route.ts:298:
+  app\api\admin\billing\products\[id]\route.ts:299:      updatedProduct = await BillingProduct.findOneAndUpdate(
+  app\api\admin\billing\products\[id]\route.ts:300:        {
+  app\api\admin\billing\products\[id]\route.ts:301:          _id: id,
+  app\api\admin\billing\products\[id]\route.ts:302:          ownerId: admin.id,
+  app\api\admin\billing\products\[id]\route.ts:303:        },
+  app\api\admin\billing\products\[id]\route.ts:304:        { $set: updates },
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:6:import { getAuthUser } from "@/lib/auth";
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:7:
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:8:import BillingPurchase from "@/models/BillingPurchase";
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:9:import BillingPurchaseReturn from "@/models/BillingPurchaseReturn";
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:10:import BillingProduct from "@/models/BillingProduct";
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:11:import BillingStockLedger from "@/models/BillingStockLedger";
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:12:import BillingSupplier from "@/models/BillingSupplier";
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:13:import BillingSupplierLedger from "@/models/BillingSupplierLedger";
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:14:
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:15:const round2 = (value: number) =>
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:16:  Math.round((value + Number.EPSILON) * 100) / 100;
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:17:
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:18:type RouteContext = {
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:19:  params: Promise<{ id: string }>;
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:155:
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:156:        if (!product) {
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:157:          throw new Error(`PRODUCT_NOT_FOUND:${stockItem.productName}`);
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:158:        }
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:159:
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:160:        const currentStock =
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:161:          typeof product.currentStock === "number"
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:162:            ? product.currentStock
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:163:            : Number(product.openingStock || 0);
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:164:
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:165:        product.currentStock = round2(
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:166:          currentStock + stockItem.quantity
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:167:        );
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:168:
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:169:        await product.save({ session });
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:170:
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:171:        await BillingStockLedger.create(
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:172:          [
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:173:            {
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:174:              ownerId: admin.id,
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:175:              businessProfileId: purchaseReturn.businessProfileId,
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:176:              productId: stockItem.productId,
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:177:              movementType: "ADJUSTMENT_IN",
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:178:              referenceModel: "BillingPurchaseReturn",
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:179:              referenceId: purchaseReturn._id,
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:180:              referenceNumber: purchaseReturn.returnNumber,
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:181:              quantityIn: stockItem.quantity,
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:182:              quantityOut: 0,
+> app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:183:              balanceAfter: product.currentStock,
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:184:              unit: stockItem.unit,
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:185:              movementDate: new Date(),
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:186:              notes: `Cancellation reversal of purchase return ${purchaseReturn.returnNumber}`,
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:187:            },
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:188:          ],
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:189:          { session }
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:190:        );
+  app\api\admin\billing\purchase-returns\[id]\cancel\route.ts:191:      }
+  app\api\admin\billing\purchases\[id]\delete\route.ts:5:import connectDB from "@/lib/db";
+  app\api\admin\billing\purchases\[id]\delete\route.ts:6:import { getAuthUser } from "@/lib/auth";
+  app\api\admin\billing\purchases\[id]\delete\route.ts:7:
+  app\api\admin\billing\purchases\[id]\delete\route.ts:8:import BillingPurchase from "@/models/BillingPurchase";
+  app\api\admin\billing\purchases\[id]\delete\route.ts:9:import BillingPurchasePayment from "@/models/BillingPurchasePayment";
+> app\api\admin\billing\purchases\[id]\delete\route.ts:10:import BillingStockLedger from "@/models/BillingStockLedger";
+  app\api\admin\billing\purchases\[id]\delete\route.ts:11:import BillingSupplierLedger from "@/models/BillingSupplierLedger";
+  app\api\admin\billing\purchases\[id]\delete\route.ts:12:
+  app\api\admin\billing\purchases\[id]\delete\route.ts:13:export const runtime = "nodejs";
+  app\api\admin\billing\purchases\[id]\delete\route.ts:14:export const dynamic = "force-dynamic";
+  app\api\admin\billing\purchases\[id]\delete\route.ts:15:
+  app\api\admin\billing\purchases\[id]\delete\route.ts:16:export async function DELETE(
+  app\api\admin\billing\purchases\[id]\delete\route.ts:17:  _request: NextRequest,
+  app\api\admin\billing\purchases\[id]\delete\route.ts:18:  { params }: { params: Promise<{ id: string }> }
+  app\api\admin\billing\purchases\[id]\delete\route.ts:72:        await Promise.all([
+  app\api\admin\billing\purchases\[id]\delete\route.ts:73:          BillingPurchasePayment.countDocuments({
+  app\api\admin\billing\purchases\[id]\delete\route.ts:74:            purchaseId: purchase._id,
+  app\api\admin\billing\purchases\[id]\delete\route.ts:75:          }).session(session),
+  app\api\admin\billing\purchases\[id]\delete\route.ts:76:
+> app\api\admin\billing\purchases\[id]\delete\route.ts:77:          BillingStockLedger.countDocuments({
+  app\api\admin\billing\purchases\[id]\delete\route.ts:78:            referenceModel: "BillingPurchase",
+  app\api\admin\billing\purchases\[id]\delete\route.ts:79:            referenceId: purchase._id,
+  app\api\admin\billing\purchases\[id]\delete\route.ts:80:          }).session(session),
+  app\api\admin\billing\purchases\[id]\delete\route.ts:81:
+  app\api\admin\billing\purchases\[id]\delete\route.ts:82:          BillingSupplierLedger.countDocuments({
+  app\api\admin\billing\purchases\[id]\delete\route.ts:83:            referenceModel: "BillingPurchase",
+  app\api\admin\billing\purchases\[id]\delete\route.ts:84:            referenceId: purchase._id,
+  app\api\admin\billing\purchases\[id]\delete\route.ts:85:          }).session(session),
+  app\api\admin\billing\purchases\[id]\receive\route.ts:5:import connectDB from "@/lib/db";
+  app\api\admin\billing\purchases\[id]\receive\route.ts:6:import { getAuthUser } from "@/lib/auth";
+  app\api\admin\billing\purchases\[id]\receive\route.ts:7:
+  app\api\admin\billing\purchases\[id]\receive\route.ts:8:import BillingPurchase from "@/models/BillingPurchase";
+  app\api\admin\billing\purchases\[id]\receive\route.ts:9:import BillingProduct from "@/models/BillingProduct";
+> app\api\admin\billing\purchases\[id]\receive\route.ts:10:import BillingStockLedger from "@/models/BillingStockLedger";
+  app\api\admin\billing\purchases\[id]\receive\route.ts:11:
+  app\api\admin\billing\purchases\[id]\receive\route.ts:12:export const runtime = "nodejs";
+  app\api\admin\billing\purchases\[id]\receive\route.ts:13:export const dynamic = "force-dynamic";
+  app\api\admin\billing\purchases\[id]\receive\route.ts:14:
+  app\api\admin\billing\purchases\[id]\receive\route.ts:15:type RouteContext = {
+  app\api\admin\billing\purchases\[id]\receive\route.ts:16:  params: Promise<{ id: string }>;
+  app\api\admin\billing\purchases\[id]\receive\route.ts:17:};
+  app\api\admin\billing\purchases\[id]\receive\route.ts:18:
+  app\api\admin\billing\purchases\[id]\receive\route.ts:118:          throw new Error(
+  app\api\admin\billing\purchases\[id]\receive\route.ts:119:            `Invalid purchase quantity for ${item.productName}.`
+  app\api\admin\billing\purchases\[id]\receive\route.ts:120:          );
+  app\api\admin\billing\purchases\[id]\receive\route.ts:121:        }
+  app\api\admin\billing\purchases\[id]\receive\route.ts:122:
+> app\api\admin\billing\purchases\[id]\receive\route.ts:123:        // Existing older products may not have currentStock.
+> app\api\admin\billing\purchases\[id]\receive\route.ts:124:        // For those products, use openingStock as the starting balance.
+> app\api\admin\billing\purchases\[id]\receive\route.ts:125:        const currentStock =
+> app\api\admin\billing\purchases\[id]\receive\route.ts:126:          typeof product.currentStock === "number"
+> app\api\admin\billing\purchases\[id]\receive\route.ts:127:            ? product.currentStock
+> app\api\admin\billing\purchases\[id]\receive\route.ts:128:            : Number(product.openingStock || 0);
+  app\api\admin\billing\purchases\[id]\receive\route.ts:129:
+> app\api\admin\billing\purchases\[id]\receive\route.ts:130:        if (!Number.isFinite(currentStock) || currentStock < 0) {
+  app\api\admin\billing\purchases\[id]\receive\route.ts:131:          throw new Error(
+  app\api\admin\billing\purchases\[id]\receive\route.ts:132:            `Invalid current stock for ${item.productName}.`
+  app\api\admin\billing\purchases\[id]\receive\route.ts:133:          );
+  app\api\admin\billing\purchases\[id]\receive\route.ts:134:        }
+  app\api\admin\billing\purchases\[id]\receive\route.ts:135:
+> app\api\admin\billing\purchases\[id]\receive\route.ts:136:        const newStock = currentStock + quantity;
+  app\api\admin\billing\purchases\[id]\receive\route.ts:137:
+  app\api\admin\billing\purchases\[id]\receive\route.ts:138:        // Update stock within the same transaction
+> app\api\admin\billing\purchases\[id]\receive\route.ts:139:        product.currentStock = newStock;
+  app\api\admin\billing\purchases\[id]\receive\route.ts:140:        await product.save({ session });
+  app\api\admin\billing\purchases\[id]\receive\route.ts:141:
+  app\api\admin\billing\purchases\[id]\receive\route.ts:142:        ledgerEntries.push({
+  app\api\admin\billing\purchases\[id]\receive\route.ts:143:          ownerId: admin.id,
+  app\api\admin\billing\purchases\[id]\receive\route.ts:144:          businessProfileId: purchase.businessProfileId,
+  app\api\admin\billing\purchases\[id]\receive\route.ts:145:          productId: product._id,
+  app\api\admin\billing\purchases\[id]\receive\route.ts:146:
+  app\api\admin\billing\purchases\[id]\receive\route.ts:147:          movementType: "PURCHASE",
+  app\api\admin\billing\purchases\[id]\receive\route.ts:148:          referenceModel: "BillingPurchase",
+  app\api\admin\billing\purchases\[id]\receive\route.ts:149:          referenceId: purchase._id,
+  app\api\admin\billing\purchases\[id]\receive\route.ts:150:          referenceNumber: purchase.purchaseNumber,
+  app\api\admin\billing\purchases\[id]\receive\route.ts:151:
+> app\api\admin\billing\purchases\[id]\receive\route.ts:152:          quantityIn: quantity,
+> app\api\admin\billing\purchases\[id]\receive\route.ts:153:          quantityOut: 0,
+  app\api\admin\billing\purchases\[id]\receive\route.ts:154:          balanceAfter: newStock,
+  app\api\admin\billing\purchases\[id]\receive\route.ts:155:
+  app\api\admin\billing\purchases\[id]\receive\route.ts:156:          unit: item.unit || product.unit || "PCS",
+  app\api\admin\billing\purchases\[id]\receive\route.ts:157:          movementDate: new Date(),
+  app\api\admin\billing\purchases\[id]\receive\route.ts:158:          notes: `Stock received from purchase ${purchase.purchaseNumber}`,
+  app\api\admin\billing\purchases\[id]\receive\route.ts:159:        });
+  app\api\admin\billing\purchases\[id]\receive\route.ts:160:      }
+  app\api\admin\billing\purchases\[id]\receive\route.ts:161:
+  app\api\admin\billing\purchases\[id]\receive\route.ts:162:      // Create stock ledger entries
+  app\api\admin\billing\purchases\[id]\receive\route.ts:163:      if (ledgerEntries.length > 0) {
+> app\api\admin\billing\purchases\[id]\receive\route.ts:164:        await BillingStockLedger.create(
+  app\api\admin\billing\purchases\[id]\receive\route.ts:165:          ledgerEntries,
+  app\api\admin\billing\purchases\[id]\receive\route.ts:166:          { session }
+  app\api\admin\billing\purchases\[id]\receive\route.ts:167:        );
+  app\api\admin\billing\purchases\[id]\receive\route.ts:168:      }
+  app\api\admin\billing\purchases\[id]\receive\route.ts:169:
+  app\api\admin\billing\purchases\[id]\receive\route.ts:170:      // Mark purchase as received
+  app\api\admin\billing\purchases\[id]\receive\route.ts:171:      purchase.purchaseStatus = "RECEIVED";
+  app\api\admin\billing\purchases\[id]\receive\route.ts:172:      purchase.receivedAt = new Date();
+  app\api\admin\billing\purchases\[id]\returns\route.ts:7:
+  app\api\admin\billing\purchases\[id]\returns\route.ts:8:import BillingPurchase from "@/models/BillingPurchase";
+  app\api\admin\billing\purchases\[id]\returns\route.ts:9:import BillingPurchaseReturn from "@/models/BillingPurchaseReturn";
+  app\api\admin\billing\purchases\[id]\returns\route.ts:10:import BillingPurchaseReturnCounter from "@/models/BillingPurchaseReturnCounter";
+  app\api\admin\billing\purchases\[id]\returns\route.ts:11:import BillingProduct from "@/models/BillingProduct";
+> app\api\admin\billing\purchases\[id]\returns\route.ts:12:import BillingStockLedger from "@/models/BillingStockLedger";
+  app\api\admin\billing\purchases\[id]\returns\route.ts:13:import BillingSupplier from "@/models/BillingSupplier";
+  app\api\admin\billing\purchases\[id]\returns\route.ts:14:import BillingSupplierLedger from "@/models/BillingSupplierLedger";
+  app\api\admin\billing\purchases\[id]\returns\route.ts:15:
+  app\api\admin\billing\purchases\[id]\returns\route.ts:16:const round2 = (value: number) =>
+  app\api\admin\billing\purchases\[id]\returns\route.ts:17:  Math.round((value + Number.EPSILON) * 100) / 100;
+  app\api\admin\billing\purchases\[id]\returns\route.ts:18:
+  app\api\admin\billing\purchases\[id]\returns\route.ts:19:const getFinancialYear = (date: Date) => {
+  app\api\admin\billing\purchases\[id]\returns\route.ts:20:  const year = date.getFullYear();
+  app\api\admin\billing\purchases\[id]\returns\route.ts:455:          throw new Error(
+  app\api\admin\billing\purchases\[id]\returns\route.ts:456:            `PRODUCT_NOT_FOUND:${stockItem.productName}`
+  app\api\admin\billing\purchases\[id]\returns\route.ts:457:          );
+  app\api\admin\billing\purchases\[id]\returns\route.ts:458:        }
+  app\api\admin\billing\purchases\[id]\returns\route.ts:459:
+> app\api\admin\billing\purchases\[id]\returns\route.ts:460:        const currentStock =
+> app\api\admin\billing\purchases\[id]\returns\route.ts:461:          typeof product.currentStock === "number"
+> app\api\admin\billing\purchases\[id]\returns\route.ts:462:            ? product.currentStock
+> app\api\admin\billing\purchases\[id]\returns\route.ts:463:            : Number(product.openingStock || 0);
+  app\api\admin\billing\purchases\[id]\returns\route.ts:464:
+> app\api\admin\billing\purchases\[id]\returns\route.ts:465:        if (currentStock + 0.000001 < stockItem.quantity) {
+  app\api\admin\billing\purchases\[id]\returns\route.ts:466:          throw new Error(
+> app\api\admin\billing\purchases\[id]\returns\route.ts:467:            `INSUFFICIENT_STOCK:${stockItem.productName}: Available stock is ${currentStock}.`
+  app\api\admin\billing\purchases\[id]\returns\route.ts:468:          );
+  app\api\admin\billing\purchases\[id]\returns\route.ts:469:        }
+  app\api\admin\billing\purchases\[id]\returns\route.ts:470:
+> app\api\admin\billing\purchases\[id]\returns\route.ts:471:        product.currentStock = round2(
+> app\api\admin\billing\purchases\[id]\returns\route.ts:472:          currentStock - stockItem.quantity
+  app\api\admin\billing\purchases\[id]\returns\route.ts:473:        );
+  app\api\admin\billing\purchases\[id]\returns\route.ts:474:
+  app\api\admin\billing\purchases\[id]\returns\route.ts:475:        await product.save({ session });
+  app\api\admin\billing\purchases\[id]\returns\route.ts:476:
+> app\api\admin\billing\purchases\[id]\returns\route.ts:477:        await BillingStockLedger.create(
+  app\api\admin\billing\purchases\[id]\returns\route.ts:478:          [
+  app\api\admin\billing\purchases\[id]\returns\route.ts:479:            {
+  app\api\admin\billing\purchases\[id]\returns\route.ts:480:              ownerId: admin.id,
+  app\api\admin\billing\purchases\[id]\returns\route.ts:481:              businessProfileId: purchase.businessProfileId,
+  app\api\admin\billing\purchases\[id]\returns\route.ts:482:              productId: stockItem.productId,
+  app\api\admin\billing\purchases\[id]\returns\route.ts:483:              movementType: "PURCHASE_RETURN",
+  app\api\admin\billing\purchases\[id]\returns\route.ts:484:              referenceModel: "BillingPurchaseReturn",
+  app\api\admin\billing\purchases\[id]\returns\route.ts:485:              referenceId: returnId,
+  app\api\admin\billing\purchases\[id]\returns\route.ts:486:              referenceNumber: returnNumber,
+> app\api\admin\billing\purchases\[id]\returns\route.ts:487:              quantityIn: 0,
+> app\api\admin\billing\purchases\[id]\returns\route.ts:488:              quantityOut: stockItem.quantity,
+> app\api\admin\billing\purchases\[id]\returns\route.ts:489:              balanceAfter: product.currentStock,
+  app\api\admin\billing\purchases\[id]\returns\route.ts:490:              unit: stockItem.unit,
+  app\api\admin\billing\purchases\[id]\returns\route.ts:491:              movementDate: returnDate,
+  app\api\admin\billing\purchases\[id]\returns\route.ts:492:              notes: `Purchase return ${returnNumber}`,
+  app\api\admin\billing\purchases\[id]\returns\route.ts:493:            },
+  app\api\admin\billing\purchases\[id]\returns\route.ts:494:          ],
+  app\api\admin\billing\purchases\[id]\returns\route.ts:495:          { session }
+  app\api\admin\billing\purchases\[id]\returns\route.ts:496:        );
+  app\api\admin\billing\purchases\[id]\returns\route.ts:497:      }
+

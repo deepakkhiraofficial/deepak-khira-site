@@ -110,6 +110,7 @@ export async function PATCH(
 
     const allowedFields = [
       "name",
+      "brand",
       "sku",
       "description",
       "productType",
@@ -140,6 +141,18 @@ export async function PATCH(
       updates.name = String(updates.name).trim();
       if (!updates.name) {
         return respond(false, "Product name is required.", null, 400);
+      }
+    }
+    if (updates.brand !== undefined) {
+      updates.brand = String(updates.brand).trim();
+    
+      if (updates.brand.length > 100) {
+        return respond(
+          false,
+          "Brand name cannot exceed 100 characters.",
+          null,
+          400
+        );
       }
     }
 

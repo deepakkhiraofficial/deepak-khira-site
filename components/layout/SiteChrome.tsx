@@ -9,11 +9,15 @@ import Footer from "@/components/layout/Footer";
 export default function SiteChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
-  // Hide public website layout on all admin routes.
+  // Admin routes use their own layout.
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
 
-  // Admin pages should use their own layout.
-  if (isAdminRoute) {
+  // Salesman routes use their own portal layout.
+  const isSalesmanRoute =
+    pathname === "/salesman" || pathname.startsWith("/salesman/");
+
+  // Do not render public website navigation on Admin or Salesman pages.
+  if (isAdminRoute || isSalesmanRoute) {
     return <>{children}</>;
   }
 
@@ -21,9 +25,7 @@ export default function SiteChrome({ children }: { children: ReactNode }) {
   return (
     <>
       <Navbar />
-
       <main className="min-h-screen pt-20">{children}</main>
-
       <Footer />
     </>
   );

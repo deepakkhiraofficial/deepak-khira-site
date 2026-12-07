@@ -7,6 +7,7 @@ import { ArrowLeft, Save, Loader2, Package } from "lucide-react";
 
 type ProductForm = {
   name: string;
+  brand: string;
   sku: string;
   description: string;
   productType: string;
@@ -22,6 +23,7 @@ type ProductForm = {
 
 const initialForm: ProductForm = {
   name: "",
+  brand: "",
   sku: "",
   description: "",
   productType: "GOODS",
@@ -73,6 +75,7 @@ export default function EditBillingProductPage() {
 
         setForm({
           name: product.name || "",
+          brand: product.brand || "",
           sku: product.sku || "",
           description: product.description || "",
           productType: product.productType || "GOODS",
@@ -112,6 +115,11 @@ export default function EditBillingProductPage() {
       return;
     }
 
+    if (form.brand.trim().length > 100) {
+      setError("Brand name cannot exceed 100 characters.");
+      return;
+    }
+
     if (!/^\d{4,8}$/.test(form.hsnSacCode)) {
       setError("HSN/SAC code must contain 4 to 8 digits.");
       return;
@@ -147,6 +155,7 @@ export default function EditBillingProductPage() {
         },
         body: JSON.stringify({
           ...form,
+          brand: form.brand.trim(),
           gstRate: Number(form.gstRate),
           purchasePrice: Number(form.purchasePrice),
           sellingPrice: Number(form.sellingPrice),
@@ -202,7 +211,7 @@ export default function EditBillingProductPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Edit Product</h1>
           <p className="text-sm text-slate-500">
-            Update GST, HSN/SAC and product details.
+            Update Brand, GST, HSN/SAC and product details.
           </p>
         </div>
       </div>
@@ -235,6 +244,22 @@ export default function EditBillingProductPage() {
                 onChange={(e) => updateField("name", e.target.value)}
                 required
               />
+            </div>
+
+            <div>
+              <label className={labelClass}>Brand Name</label>
+              <input
+                className={fieldClass}
+                value={form.brand}
+                onChange={(e) =>
+                  updateField("brand", e.target.value.slice(0, 100))
+                }
+                placeholder="e.g. Nature's Essence"
+                maxLength={100}
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Maximum 100 characters. Brand optional hai.
+              </p>
             </div>
 
             <div>

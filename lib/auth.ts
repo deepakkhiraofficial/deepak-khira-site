@@ -6,16 +6,21 @@ import jwt, { type JwtPayload } from "jsonwebtoken";
 // AUTH TYPES
 // ============================================================
 
+export type AuthRole = "user" | "admin" | "salesman";
+
 export type AuthUser = {
   id: string;
-  role: "user" | "admin";
+  role: AuthRole;
 };
 
-type AuthCookieName = "auth-token" | "admin-token";
+type AuthCookieName =
+  | "auth-token"
+  | "admin-token"
+  | "salesman-token";
 
 type VerifiedAuthPayload = JwtPayload & {
   id: string;
-  role: "user" | "admin";
+  role: AuthRole;
   iat: number;
   exp: number;
 };
@@ -26,9 +31,10 @@ type VerifiedAuthPayload = JwtPayload & {
 
 const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
 
-const COOKIE_ROLE_MAP: Record<AuthCookieName, AuthUser["role"]> = {
+const COOKIE_ROLE_MAP: Record<AuthCookieName, AuthRole> = {
   "auth-token": "user",
   "admin-token": "admin",
+  "salesman-token": "salesman",
 };
 
 // ============================================================
@@ -37,7 +43,7 @@ const COOKIE_ROLE_MAP: Record<AuthCookieName, AuthUser["role"]> = {
 
 function verifyAuthToken(
   token: string,
-  expectedRole: AuthUser["role"]
+  expectedRole: AuthRole
 ): AuthUser | null {
   const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -51,7 +57,6 @@ function verifyAuthToken(
       algorithms: ["HS256"],
     });
 
-    // JWT payload must be an object.
     if (
       typeof decoded !== "object" ||
       decoded === null ||
@@ -62,7 +67,6 @@ function verifyAuthToken(
 
     const payload = decoded as VerifiedAuthPayload;
 
-    // Validate MongoDB ObjectId.
     if (
       typeof payload.id !== "string" ||
       !OBJECT_ID_REGEX.test(payload.id)
@@ -70,41 +74,31 @@ function verifyAuthToken(
       return null;
     }
 
-    // Validate role.
     if (
       payload.role !== "user" &&
-      payload.role !== "admin"
+      payload.role !== "admin" &&
+      payload.role !== "salesman"
     ) {
       return null;
     }
 
-    // Cookie role and JWT role must match.
     if (payload.role !== expectedRole) {
       return null;
     }
 
-    // Expiration is mandatory.
     if (
       typeof payload.exp !== "number" ||
-      !Number.isFinite(payload.exp)
-    ) {
-      return null;
-    }
-
-    // Issued-at timestamp is mandatory.
-    if (
+      !Number.isFinite(payload.exp) ||
       typeof payload.iat !== "number" ||
       !Number.isFinite(payload.iat)
     ) {
       return null;
     }
 
-    // Reject tokens with invalid timestamps.
-    if (payload.iat > Math.floor(Date.now() / 1000)) {
-      return null;
-    }
-
-    if (payload.exp <= payload.iat) {
+    if (
+      payload.iat > Math.floor(Date.now() / 1000) ||
+      payload.exp <= payload.iat
+    ) {
       return null;
     }
 
@@ -113,7 +107,6 @@ function verifyAuthToken(
       role: payload.role,
     };
   } catch {
-    // Invalid signature, expired token or malformed JWT.
     return null;
   }
 }
@@ -127,7 +120,6 @@ export async function getAuthUser(
 ): Promise<AuthUser | null> {
   try {
     const cookieStore = await cookies();
-
     const token = cookieStore.get(cookieName)?.value;
 
     if (!token) {
@@ -161,4 +153,12 @@ export async function requireUser(): Promise<AuthUser | null> {
 
 export async function requireAdmin(): Promise<AuthUser | null> {
   return getAuthUser("admin-token");
+}
+
+// ============================================================
+// REQUIRE SALESMAN
+// ============================================================
+
+export async function requireSalesman(): Promise<AuthUser | null> {
+  return getAuthUser("salesman-token");
 }
