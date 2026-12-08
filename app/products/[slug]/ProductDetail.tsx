@@ -247,7 +247,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
           BREADCRUMB
       ======================================================= */}
 
-      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl px-5 pt-0 sm:px-6 lg:px-8">
         <nav
           aria-label="Breadcrumb"
           className="text-sm text-slate-500 dark:text-slate-400"
@@ -298,21 +298,21 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                 PRODUCT IMAGE
             =================================================== */}
 
-            <div className="relative flex min-h-[420px] items-center justify-center bg-slate-50 p-6 sm:min-h-[520px] dark:bg-slate-800/60">
+            <div className="relative flex min-h-[100px] items-center justify-center bg-slate-50 p-6 sm:min-h-[200px] dark:bg-slate-800/60">
               {product.featured && (
                 <div className="absolute left-5 top-5 z-10 rounded-full bg-blue-600 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white shadow-lg">
                   Featured
                 </div>
               )}
 
-              <div className="relative flex h-[400px] w-full items-center justify-center sm:h-[500px]">
+              <div className="relative flex h-[400px] w-full items-center justify-center sm:h-[200px]">
                 <Image
                   src={image}
                   alt={`${product.name} - ${product.category}`}
                   fill
                   priority
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-contain p-6"
+                  sizes="(max-width: 750px) 50vw, 20vw"
+                  className="object-contain p-8"
                 />
               </div>
             </div>
@@ -325,21 +325,21 @@ export default function ProductDetail({ product }: ProductDetailProps) {
               {/* Category */}
 
               <div className="mb-4">
-                <span className="inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+                <span className="inline-flex rounded-full bg-blue-50 px-3 py-1 text-sm font-bold uppercase tracking-wider text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
                   {product.category}
                 </span>
               </div>
 
               {/* Product Name */}
 
-              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+              <h1 className="text-sm font-extrabold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-2xl lg:text-3xl">
                 {product.name}
               </h1>
 
               {/* Rating */}
 
               <div
-                className="mt-5 flex items-center gap-3"
+                className="mt-3 flex items-center gap-3"
                 aria-label={
                   rating > 0 ? `Rated ${rating} out of 5` : "No ratings yet"
                 }
@@ -368,7 +368,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
               {/* Price */}
 
               <div className="mt-7">
-                <span className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                <span className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
                   ₹{formattedPrice}
                 </span>
               </div>
@@ -380,7 +380,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                   Product Description
                 </h2>
 
-                <p className="whitespace-pre-line text-[15px] leading-7 text-slate-600 dark:text-slate-300">
+                <p className="text-[11px]  text-slate-900 dark:text-slate-300">
                   {product.description}
                 </p>
               </div>
@@ -453,7 +453,7 @@ export default function ProductDetail({ product }: ProductDetailProps) {
                   ACTION BUTTONS
               =================================================== */}
 
-              <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-1">
                 {/* Add To Cart */}
 
                 <button

@@ -726,6 +726,14 @@ export default async function AdminDashboard() {
             description="Manage GST invoices, customers, products and payments."
             icon={<IndianRupee size={20} />}
           />
+
+          <QuickAction
+            href="/admin/salesmen"
+            title="Salesman Management"
+            description="Create salesmen, assign product brands and manage salesman accounts."
+            icon={<Users size={20} />}
+          />
+          
         </div>
       </section>
     </div>

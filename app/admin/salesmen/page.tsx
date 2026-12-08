@@ -14,7 +14,6 @@ import {
   Search,
   RefreshCw,
   ShieldCheck,
-  Package,
   Check,
   X,
   Pencil,
@@ -110,6 +109,10 @@ export default function SalesmenPage() {
   const [editingSalesman, setEditingSalesman] = useState<Salesman | null>(null);
 
   const [editingBrands, setEditingBrands] = useState<string[]>([]);
+
+  const [editingDetailsSalesman, setEditingDetailsSalesman] =
+    useState<Salesman | null>(null);
+  const [editDetails, setEditDetails] = useState({ name: "", email: "" });
 
   const [notice, setNotice] = useState<{
     type: "success" | "error";
@@ -309,6 +312,123 @@ export default function SalesmenPage() {
         error instanceof Error
           ? error.message
           : "Unable to update brand assignment."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openDetailsEditor(salesman: Salesman) {
+    setEditingDetailsSalesman(salesman);
+    setEditDetails({
+      name: salesman.name,
+      email: salesman.email,
+    });
+  }
+
+  function closeDetailsEditor() {
+    if (saving) return;
+
+    setEditingDetailsSalesman(null);
+    setEditDetails({ name: "", email: "" });
+  }
+
+  async function handleUpdateSalesman(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingDetailsSalesman) return;
+
+    const name = editDetails.name.trim();
+    const email = editDetails.email.trim().toLowerCase();
+
+    if (name.length < 2) {
+      showNotice("error", "Name must contain at least 2 characters.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setNotice(null);
+
+      const response = await fetch("/api/admin/salesmen", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          salesmanId: editingDetailsSalesman.id,
+          name,
+          email,
+        }),
+      });
+
+      const data: ApiResponse = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Unable to update salesman details.");
+      }
+
+      setEditingDetailsSalesman(null);
+      setEditDetails({ name: "", email: "" });
+      showNotice(
+        "success",
+        data.message || "Salesman details updated successfully."
+      );
+      await fetchSalesmen();
+    } catch (error) {
+      showNotice(
+        "error",
+        error instanceof Error
+          ? error.message
+          : "Unable to update salesman details."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleToggleSalesmanStatus(salesman: Salesman) {
+    const nextStatus = !salesman.isActive;
+    const actionText = nextStatus ? "activate" : "deactivate";
+
+    if (
+      !window.confirm(
+        `Are you sure you want to ${actionText} ${salesman.name}?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setNotice(null);
+
+      const response = await fetch("/api/admin/salesmen", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "status",
+          salesmanId: salesman.id,
+          isActive: nextStatus,
+        }),
+      });
+
+      const data: ApiResponse = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || `Unable to ${actionText} salesman.`);
+      }
+
+      showNotice(
+        "success",
+        data.message ||
+          `Salesman ${nextStatus ? "activated" : "deactivated"} successfully.`
+      );
+      await fetchSalesmen();
+    } catch (error) {
+      showNotice(
+        "error",
+        error instanceof Error
+          ? error.message
+          : `Unable to ${actionText} salesman.`
       );
     } finally {
       setSaving(false);
@@ -891,15 +1011,40 @@ export default function SalesmenPage() {
                         {formatDate(salesman.createdAt)}
                       </td>
 
-                      <td className="px-6 py-5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openBrandEditor(salesman)}
-                          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                        >
-                          <Pencil size={14} />
-                          Edit Brands
-                        </button>
+                      <td className="px-6 py-5">
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openDetailsEditor(salesman)}
+                            disabled={saving}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50"
+                          >
+                            <Pencil size={14} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openBrandEditor(salesman)}
+                            disabled={saving}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50"
+                          >
+                            <Tags size={14} /> Brands
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleToggleSalesmanStatus(salesman)
+                            }
+                            disabled={saving}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50 ${salesman.isActive ? "border-red-200 text-red-700 hover:bg-red-50" : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"}`}
+                          >
+                            {salesman.isActive ? (
+                              <UserX size={14} />
+                            ) : (
+                              <UserCheck size={14} />
+                            )}
+                            {salesman.isActive ? "Deactivate" : "Activate"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -966,19 +1111,43 @@ export default function SalesmenPage() {
                     )}
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                  <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-3">
                     <span className="text-xs text-slate-400">
-                      {formatDate(salesman.createdAt)}
+                      Created: {formatDate(salesman.createdAt)}
                     </span>
-
-                    <button
-                      type="button"
-                      onClick={() => openBrandEditor(salesman)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700"
-                    >
-                      <Pencil size={14} />
-                      Edit Brands
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openDetailsEditor(salesman)}
+                        disabled={saving}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                      >
+                        <Pencil size={14} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openBrandEditor(salesman)}
+                        disabled={saving}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-50"
+                      >
+                        <Tags size={14} /> Brands
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleToggleSalesmanStatus(salesman)
+                        }
+                        disabled={saving}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50 ${salesman.isActive ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}
+                      >
+                        {salesman.isActive ? (
+                          <UserX size={14} />
+                        ) : (
+                          <UserCheck size={14} />
+                        )}
+                        {salesman.isActive ? "Deactivate" : "Activate"}
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -986,6 +1155,124 @@ export default function SalesmenPage() {
           </>
         )}
       </section>
+
+      {/* EDIT SALESMAN DETAILS MODAL */}
+
+      {editingDetailsSalesman && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeDetailsEditor();
+          }}
+        >
+          <form
+            onSubmit={handleUpdateSalesman}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-salesman-title"
+            className="my-auto w-full max-w-md space-y-5 rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="edit-salesman-title"
+                  className="text-lg font-bold text-slate-900"
+                >
+                  Edit Salesman Details
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Update name and email address.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeDetailsEditor}
+                disabled={saving}
+                aria-label="Close edit details"
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-salesman-name"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Full Name
+              </label>
+              <input
+                id="edit-salesman-name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={100}
+                autoComplete="name"
+                value={editDetails.name}
+                onChange={(event) =>
+                  setEditDetails((previous) => ({
+                    ...previous,
+                    name: event.target.value,
+                  }))
+                }
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-50"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-salesman-email"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Email Address
+              </label>
+              <input
+                id="edit-salesman-email"
+                type="email"
+                required
+                maxLength={254}
+                autoComplete="email"
+                value={editDetails.email}
+                onChange={(event) =>
+                  setEditDetails((previous) => ({
+                    ...previous,
+                    email: event.target.value,
+                  }))
+                }
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-50"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={closeDetailsEditor}
+                disabled={saving}
+                className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  saving ||
+                  editDetails.name.trim().length < 2 ||
+                  !editDetails.email.trim()
+                }
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Check size={16} />
+                )}
+                {saving ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* EDIT BRAND ASSIGNMENT MODAL */}
 

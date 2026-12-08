@@ -2,6 +2,9 @@
 import { cookies } from "next/headers";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 
+import connectDB from "@/lib/mongodb";
+import User from "@/models/User";
+
 // ============================================================
 // AUTH TYPES
 // ============================================================
@@ -113,6 +116,7 @@ function verifyAuthToken(
 
 // ============================================================
 // GET AUTHENTICATED USER
+// JWT + DATABASE + ACTIVE STATUS
 // ============================================================
 
 export async function getAuthUser(
@@ -128,10 +132,37 @@ export async function getAuthUser(
 
     const expectedRole = COOKIE_ROLE_MAP[cookieName];
 
-    return verifyAuthToken(token, expectedRole);
+    // 1. Verify JWT
+    const auth = verifyAuthToken(token, expectedRole);
+
+    if (!auth) {
+      return null;
+    }
+
+    // 2. Connect database
+    await connectDB();
+
+    // 3. Verify current database account status and role
+    const activeUser = await User.findOne({
+      _id: auth.id,
+      role: expectedRole,
+      isActive: true,
+    })
+      .select("_id role")
+      .lean();
+
+    // 4. Reject inactive, missing or role-changed accounts
+    if (!activeUser) {
+      return null;
+    }
+
+    return {
+      id: String(activeUser._id),
+      role: expectedRole,
+    };
   } catch (error) {
     console.error(
-      "AUTH: Unable to read authentication cookie.",
+      "AUTH: Unable to authenticate user.",
       error instanceof Error ? error.message : "Unknown error"
     );
 

@@ -52,7 +52,7 @@ export default function SignupPage() {
     setLoading(true);
 
     try {
-      const res = await fetch("/api/admin/signup", {
+      const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -84,7 +84,7 @@ export default function SignupPage() {
 
       toast.success(data.message || "Signup successful!");
 
-      router.push("/dashboard");
+      router.push("/login");
       router.refresh();
     } catch (error: unknown) {
       console.error("SIGNUP ERROR:", error);

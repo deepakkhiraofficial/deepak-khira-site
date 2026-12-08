@@ -41,7 +41,7 @@ export default function AdminLayout({
       try {
         setCheckingAuth(true);
 
-        const response = await fetch("/api/auth/me", {
+        const response = await fetch("/api/admin/me", {
           method: "GET",
           credentials: "include",
           cache: "no-store",

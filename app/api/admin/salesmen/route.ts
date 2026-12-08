@@ -449,23 +449,20 @@ if (brandAssignment.error) {
 // PATCH — ASSIGN BUSINESS PROFILE TO EXISTING SALESMAN
 // ============================================================
 
+
 export async function PATCH(req: Request) {
   try {
-    // 1. Admin authentication and verification
     const { admin, response } = await getAuthorizedAdmin();
 
     if (response || !admin) {
       return response!;
     }
 
-    // 2. Request validation
     const validationResponse = validateRequest(req);
-
     if (validationResponse) {
       return validationResponse;
     }
 
-    // 3. Parse JSON
     let body: unknown;
 
     try {
@@ -488,38 +485,144 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const patchBody = body as Record<string, unknown>;
-    const salesmanId = patchBody.salesmanId;
+    const data = body as Record<string, unknown>;
+    const { action, salesmanId } = data;
 
     if (
       typeof salesmanId !== "string" ||
       !mongoose.isValidObjectId(salesmanId)
     ) {
       return jsonResponse(
-        {
-          success: false,
-          message: "Valid salesmanId is required.",
-        },
+        { success: false, message: "Valid salesmanId is required." },
         400
       );
     }
 
-    // 4. Find Admin's active Business Profile
-    const businessProfile = await getAdminBusinessProfile(
-      admin._id
-    );
+    // UPDATE NAME AND EMAIL
+    if (action === "update") {
+      const name =
+        typeof data.name === "string" ? data.name.trim() : "";
+
+      const email =
+        typeof data.email === "string"
+          ? data.email.trim().toLowerCase()
+          : "";
+
+      if (name.length < 2 || name.length > 100) {
+        return jsonResponse(
+          { success: false, message: "Name must be between 2 and 100 characters." },
+          400
+        );
+      }
+
+      if (
+        !email ||
+        email.length > 254 ||
+        !EMAIL_REGEX.test(email)
+      ) {
+        return jsonResponse(
+          { success: false, message: "Please enter a valid email address." },
+          400
+        );
+      }
+
+      const salesman = await User.findOne({
+        _id: salesmanId,
+        role: "salesman",
+        ownerId: admin._id,
+      });
+
+      if (!salesman) {
+        return jsonResponse(
+          { success: false, message: "Salesman not found or access denied." },
+          404
+        );
+      }
+
+      const duplicateEmail = await User.findOne({
+        email,
+        _id: { $ne: salesman._id },
+      }).select("_id");
+
+      if (duplicateEmail) {
+        return jsonResponse(
+          { success: false, message: "This email is already registered." },
+          409
+        );
+      }
+
+      salesman.name = name;
+      salesman.email = email;
+
+      await salesman.save();
+
+      return jsonResponse(
+        {
+          success: true,
+          message: "Salesman details updated successfully.",
+          salesman: {
+            id: salesman._id.toString(),
+            name: salesman.name,
+            email: salesman.email,
+            isActive: salesman.isActive,
+          },
+        },
+        200
+      );
+    }
+
+    // ACTIVATE / DEACTIVATE SALESMAN
+    if (action === "status") {
+      if (typeof data.isActive !== "boolean") {
+        return jsonResponse(
+          { success: false, message: "isActive must be a boolean." },
+          400
+        );
+      }
+
+      const salesman = await User.findOne({
+        _id: salesmanId,
+        role: "salesman",
+        ownerId: admin._id,
+      });
+
+      if (!salesman) {
+        return jsonResponse(
+          { success: false, message: "Salesman not found or access denied." },
+          404
+        );
+      }
+
+      salesman.isActive = data.isActive;
+      await salesman.save();
+
+      return jsonResponse(
+        {
+          success: true,
+          message: data.isActive
+            ? "Salesman account activated successfully."
+            : "Salesman account deactivated successfully.",
+          salesman: {
+            id: salesman._id.toString(),
+            name: salesman.name,
+            email: salesman.email,
+            isActive: salesman.isActive,
+          },
+        },
+        200
+      );
+    }
+
+    // EXISTING BRAND ASSIGNMENT — BACKWARD COMPATIBILITY
+    const businessProfile = await getAdminBusinessProfile(admin._id);
 
     if (!businessProfile) {
       return jsonResponse(
-        {
-          success: false,
-          message: "Active Business Profile not found.",
-        },
+        { success: false, message: "Active Business Profile not found." },
         404
       );
     }
 
-    // 5. Find existing active Salesman
     const salesman = await User.findOne({
       _id: salesmanId,
       role: "salesman",
@@ -528,83 +631,65 @@ export async function PATCH(req: Request) {
 
     if (!salesman) {
       return jsonResponse(
-        {
-          success: false,
-          message: "Active Salesman not found.",
-        },
+        { success: false, message: "Active Salesman not found." },
         404
       );
     }
 
-    // 6. Prevent reassignment of another Admin's Salesman
     if (
       salesman.ownerId &&
       salesman.ownerId.toString() !== admin._id.toString()
     ) {
       return jsonResponse(
-        {
-          success: false,
-          message: "This Salesman belongs to another Admin.",
-        },
+        { success: false, message: "This Salesman belongs to another Admin." },
         403
       );
     }
 
+    let assignedBrands =
+      salesman.businessProfileId?.toString() ===
+      businessProfile._id.toString()
+        ? salesman.assignedBrands || []
+        : [];
 
-       // 6A. Preserve brands only when the business profile is unchanged.
-let assignedBrands =
-salesman.businessProfileId?.toString() ===
-businessProfile._id.toString()
-  ? salesman.assignedBrands || []
-  : [];
+    if (
+      Object.prototype.hasOwnProperty.call(data, "assignedBrands")
+    ) {
+      const brandAssignment = await resolveAssignedBrands(
+        data.assignedBrands,
+        admin._id,
+        businessProfile._id
+      );
 
-// If Admin explicitly sends assignedBrands, validate them.
-if (
-Object.prototype.hasOwnProperty.call(
-  patchBody,
-  "assignedBrands"
-)
-) {
-const brandAssignment = await resolveAssignedBrands(
-  patchBody.assignedBrands,
-  admin._id,
-  businessProfile._id
-);
+      if (brandAssignment.error) {
+        return jsonResponse(
+          { success: false, message: brandAssignment.error },
+          400
+        );
+      }
 
-if (brandAssignment.error) {
-  return jsonResponse(
-    {
-      success: false,
-      message: brandAssignment.error,
-    },
-    400
-  );
-}
+      assignedBrands = brandAssignment.brands;
+    }
 
-assignedBrands = brandAssignment.brands;
-}
-
-    // 7. Assign Admin and Business Profile
-    
     salesman.ownerId = admin._id;
     salesman.businessProfileId = businessProfile._id;
     salesman.assignedBrands = assignedBrands;
 
     await salesman.save();
 
-    // 8. Success response
     return jsonResponse(
       {
         success: true,
-        message: "Existing Salesman linked successfully.",
+        message: "Salesman brand assignment updated successfully.",
         salesman: {
           id: salesman._id.toString(),
           name: salesman.name,
           email: salesman.email,
           role: salesman.role,
+          isActive: salesman.isActive,
           ownerId: admin._id.toString(),
           businessProfileId: businessProfile._id.toString(),
-          assignedBrands: assignedBrands,
+          assignedBrands,
           businessProfile: {
             legalName: businessProfile.legalName,
             tradeName: businessProfile.tradeName,
@@ -614,20 +699,30 @@ assignedBrands = brandAssignment.brands;
       200
     );
   } catch (error: unknown) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === 11000
+    ) {
+      return jsonResponse(
+        { success: false, message: "This email is already registered." },
+        409
+      );
+    }
+
     console.error(
-      "SALESMAN ASSIGNMENT ERROR:",
+      "SALESMAN PATCH API ERROR:",
       error instanceof Error ? error.message : "Unknown error"
     );
 
     return jsonResponse(
-      {
-        success: false,
-        message: "Unable to assign Business Profile.",
-      },
+      { success: false, message: "Unable to update salesman. Please try again." },
       500
     );
   }
 }
+
 
 // ============================================================
 // GET — AVAILABLE BRANDS AND ADMIN SALESMEN

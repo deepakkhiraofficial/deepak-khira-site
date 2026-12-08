@@ -1,13 +1,12 @@
-
 "use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-
 import {
     LayoutDashboard,
     Users,
+    UserCog,
     Package,
     ShoppingBag,
     Settings,
@@ -26,9 +25,14 @@ import {
     BarChart3,
     CreditCard,
     Settings2,
+    type LucideIcon,
 } from "lucide-react";
 
-const mainLinks = [
+// ============================================================
+// NAVIGATION CONFIG
+// ============================================================
+
+const mainLinks: NavLinkItem[] = [
     {
         href: "/admin",
         label: "Dashboard",
@@ -37,20 +41,26 @@ const mainLinks = [
     },
     {
         href: "/admin/users",
-        label: "Users",
-        description: "Manage customers",
+        label: "Customers",
+        description: "Manage customer accounts",
         icon: Users,
+    },
+    {
+        href: "/admin/salesmen",
+        label: "Salesmen",
+        description: "Manage team & brand access",
+        icon: UserCog,
     },
     {
         href: "/admin/products",
         label: "Products",
-        description: "Manage catalogue",
+        description: "Manage product catalogue",
         icon: Package,
     },
     {
         href: "/admin/orders",
         label: "Orders",
-        description: "Manage purchases",
+        description: "Manage customer purchases",
         icon: ShoppingBag,
     },
     {
@@ -61,7 +71,7 @@ const mainLinks = [
     },
 ];
 
-const billingLinks = [
+const billingLinks: NavLinkItem[] = [
     {
         href: "/admin/billing",
         label: "GST Overview",
@@ -124,6 +134,10 @@ const billingLinks = [
     },
 ];
 
+// ============================================================
+// SIDEBAR
+// ============================================================
+
 export default function Sidebar() {
     const pathname = usePathname();
 
@@ -139,43 +153,66 @@ export default function Sidebar() {
         }
     }, [isBillingRoute]);
 
-    const isActive = (href) => {
+    // Close the mobile drawer after navigation and support Escape.
+    useEffect(() => {
+        setMobileOpen(false);
+    }, [pathname]);
+
+    useEffect(() => {
+        if (!mobileOpen) return;
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setMobileOpen(false);
+            }
+        };
+
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [mobileOpen]);
+
+    function isActive(href) {
         if (href === "/admin") {
             return pathname === href;
         }
 
         return pathname === href || pathname.startsWith(`${href}/`);
-    };
+    }
 
-    const closeMobile = () => {
+    function closeMobile() {
         setMobileOpen(false);
-    };
+    }
 
-    const handleLogout = async () => {
+    async function handleLogout() {
         if (loggingOut) return;
 
         try {
             setLoggingOut(true);
 
-            await fetch("/api/auth/logout", {
+            const response = await fetch("/api/auth/logout", {
                 method: "POST",
                 credentials: "include",
             });
+
+            if (!response.ok) {
+                console.error("Logout request returned an unsuccessful status.");
+            }
         } catch (error) {
             console.error("Logout failed:", error);
         } finally {
             window.location.href = "/admin/login";
         }
-    };
+    }
 
     return (
         <>
-            {/* Mobile Header */}
+            {/* Mobile top bar */}
             <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 shadow-sm backdrop-blur lg:hidden">
                 <Link
                     href="/admin"
                     onClick={closeMobile}
                     className="flex items-center gap-3"
+                    aria-label="Deepak Khira Admin Home"
                 >
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/20">
                         <Store size={20} strokeWidth={2.2} />
@@ -185,7 +222,7 @@ export default function Sidebar() {
                         <p className="text-sm font-bold tracking-tight text-slate-900">
                             DEEPAK KHIRA
                         </p>
-                        <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                             Admin Panel
                         </p>
                     </div>
@@ -195,34 +232,37 @@ export default function Sidebar() {
                     type="button"
                     onClick={() => setMobileOpen((value) => !value)}
                     className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 active:scale-95"
-                    aria-label="Toggle admin navigation"
+                    aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
                     aria-expanded={mobileOpen}
+                    aria-controls="admin-sidebar"
                 >
                     {mobileOpen ? <X size={21} /> : <Menu size={21} />}
                 </button>
             </header>
 
-            {/* Mobile Overlay */}
+            {/* Mobile overlay */}
             {mobileOpen && (
                 <button
                     type="button"
-                    aria-label="Close navigation"
+                    aria-label="Close navigation overlay"
                     onClick={closeMobile}
-                    className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-[2px] lg:hidden"
+                    className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] lg:hidden"
                 />
             )}
 
-            {/* Sidebar */}
+            {/* Main sidebar */}
             <aside
+                id="admin-sidebar"
+                aria-label="Admin navigation"
                 className={`
-          fixed left-0 top-0 z-50 flex h-screen w-[270px]
-          flex-col border-r border-slate-800 bg-slate-950
-          text-white shadow-2xl shadow-slate-950/20
-          transition-transform duration-300 ease-out lg:translate-x-0
+          fixed left-0 top-0 z-50 flex h-screen w-[280px] max-w-[85vw]
+          flex-col border-r border-slate-800 bg-slate-950 text-white
+          shadow-2xl shadow-slate-950/20 transition-transform duration-300 ease-out
+          lg:translate-x-0
           ${mobileOpen ? "translate-x-0" : "-translate-x-full"}
         `}
             >
-                {/* Brand */}
+                {/* Brand header */}
                 <div className="flex h-[76px] shrink-0 items-center border-b border-white/[0.07] px-5">
                     <Link
                         href="/admin"
@@ -254,7 +294,7 @@ export default function Sidebar() {
                     </button>
                 </div>
 
-                {/* Admin Profile */}
+                {/* Admin profile */}
                 <div className="mx-3 mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-3">
                     <div className="flex items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-400">
@@ -267,17 +307,22 @@ export default function Sidebar() {
                             </p>
                             <div className="mt-1 flex items-center gap-1.5">
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                                <span className="text-[10px] text-slate-500">Online</span>
+                                <span className="text-[10px] text-slate-500">
+                                    Admin access
+                                </span>
                             </div>
                         </div>
+                        <span className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-emerald-400">
+                            Secure
+                        </span>
                     </div>
                 </div>
 
-                {/* Navigation */}
+                {/* Navigation links */}
                 <div className="flex-1 overflow-y-auto px-3 py-6">
                     <div className="mb-3 flex items-center justify-between px-3">
                         <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-600">
-                            Management
+                            Main Menu
                         </p>
                     </div>
 
@@ -290,6 +335,7 @@ export default function Sidebar() {
                                     key={href}
                                     href={href}
                                     onClick={closeMobile}
+                                    aria-current={active ? "page" : undefined}
                                     className={`
                     group relative flex items-center gap-3 rounded-xl px-3 py-3
                     transition-all duration-200
@@ -325,14 +371,16 @@ export default function Sidebar() {
                                         >
                                             {label}
                                         </p>
-                                        <p
-                                            className={`mt-0.5 truncate text-[10px] ${active
-                                                    ? "text-blue-100/70"
-                                                    : "text-slate-600 group-hover:text-slate-500"
-                                                }`}
-                                        >
-                                            {description}
-                                        </p>
+                                        {description && (
+                                            <p
+                                                className={`mt-0.5 truncate text-[10px] ${active
+                                                        ? "text-blue-100/70"
+                                                        : "text-slate-600 group-hover:text-slate-500"
+                                                    }`}
+                                            >
+                                                {description}
+                                            </p>
+                                        )}
                                     </div>
 
                                     <ChevronRight
@@ -346,12 +394,13 @@ export default function Sidebar() {
                             );
                         })}
 
-                        {/* GST Billing Parent */}
+                        {/* GST Billing menu */}
                         <div className="pt-2">
                             <button
                                 type="button"
                                 onClick={() => setBillingOpen((value) => !value)}
                                 aria-expanded={billingOpen}
+                                aria-controls="gst-billing-submenu"
                                 className={`
                   group flex w-full items-center gap-3 rounded-xl px-3 py-3
                   transition-all duration-200
@@ -387,11 +436,9 @@ export default function Sidebar() {
                                 />
                             </button>
 
-                            {/* GST Billing Submenu */}
                             <div
-                                className={`grid transition-[grid-template-rows] duration-300 ${billingOpen
-                                        ? "grid-rows-[1fr]"
-                                        : "grid-rows-[0fr]"
+                                id="gst-billing-submenu"
+                                className={`grid transition-[grid-template-rows] duration-300 ${billingOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
                                     }`}
                             >
                                 <div className="overflow-hidden">
@@ -404,10 +451,10 @@ export default function Sidebar() {
                                                     key={href}
                                                     href={href}
                                                     onClick={closeMobile}
+                                                    aria-current={active ? "page" : undefined}
                                                     className={`
-                            group flex min-h-9 items-center gap-2.5
-                            rounded-lg px-2.5 py-2 text-xs
-                            transition-all duration-200
+                            group flex min-h-9 items-center gap-2.5 rounded-lg
+                            px-2.5 py-2 text-xs transition-all duration-200
                             ${active
                                                             ? "bg-blue-600 text-white shadow-md shadow-blue-600/10"
                                                             : "text-slate-500 hover:bg-white/[0.05] hover:text-slate-200"
@@ -441,7 +488,7 @@ export default function Sidebar() {
                     </nav>
                 </div>
 
-                {/* Bottom Area */}
+                {/* Bottom actions */}
                 <div className="shrink-0 border-t border-white/[0.07] p-3">
                     <Link
                         href="/"
@@ -476,13 +523,11 @@ export default function Sidebar() {
                             )}
                         </div>
 
-                        <span>
-                            {loggingOut ? "Signing out..." : "Logout"}
-                        </span>
+                        <span>{loggingOut ? "Signing out..." : "Logout"}</span>
                     </button>
 
                     <p className="mt-3 text-center text-[9px] tracking-wide text-slate-700">
-                        ADMIN PANEL • v1.0
+                        ADMIN PANEL • v1.1
                     </p>
                 </div>
             </aside>

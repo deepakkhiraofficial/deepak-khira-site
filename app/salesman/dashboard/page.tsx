@@ -411,15 +411,7 @@ export default function SalesmanDashboardPage() {
               </p>
               <p className="text-xs text-slate-500">Salesman Account</p>
             </div>
-            <Link
-              href="/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm font-bold text-blue-800 transition hover:bg-blue-100"
-            >
-              <Home size={16} />
-              <span className="hidden sm:inline">Visit Website</span>
-            </Link>
+            
 
             <button
               onClick={handleLogout}

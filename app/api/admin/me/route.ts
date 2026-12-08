@@ -176,51 +176,49 @@ export async function GET() {
         // FIND ADMIN
         // ========================================================
 
-        const admin =
-            await User.findById(
-                decoded.id
-            )
-                .select(
-                    "_id name email role createdAt updatedAt"
-                )
-                .lean();
+        const admin = await User.findOne({
+            _id: decoded.id,
+            role: "admin",
+          })
+            .select("_id name email role isActive createdAt updatedAt")
+            .lean();
 
         // ========================================================
         // ADMIN NOT FOUND
         // ========================================================
 
         if (!admin) {
-            const response =
-                NextResponse.json(
-                    {
-                        success: false,
-                        message:
-                            "Admin account not found.",
-                    },
-                    {
-                        status: 404,
-                    }
-                );
-
-            // ----------------------------------------------------
-            // REMOVE INVALID SESSION
-            // ----------------------------------------------------
-
+            return NextResponse.json(
+              {
+                success: false,
+                message: "Admin account not found.",
+              },
+              { status: 404 }
+            );
+          }
+          
+          if (admin.isActive === false) {
+            const response = NextResponse.json(
+              {
+                success: false,
+                message: "Your admin account has been disabled.",
+              },
+              { status: 403 }
+            );
+          
             response.cookies.set({
-                name: "admin-token",
-                value: "",
-                expires: new Date(0),
-                maxAge: 0,
-                httpOnly: true,
-                secure:
-                    process.env.NODE_ENV ===
-                    "production",
-                sameSite: "lax",
-                path: "/",
+              name: "admin-token",
+              value: "",
+              expires: new Date(0),
+              maxAge: 0,
+              httpOnly: true,
+              secure: process.env.NODE_ENV === "production",
+              sameSite: "strict",
+              path: "/",
             });
-
+          
             return response;
-        }
+          }
 
         // ========================================================
         // DATABASE ROLE CHECK
