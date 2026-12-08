@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import {
     LayoutDashboard,
     Users,
@@ -25,8 +26,15 @@ import {
     BarChart3,
     CreditCard,
     Settings2,
-    type LucideIcon,
 } from "lucide-react";
+
+
+type NavLinkItem = {
+  href: string;
+  label: string;
+  description?: string;
+  icon: LucideIcon;
+};
 
 // ============================================================
 // NAVIGATION CONFIG
@@ -171,12 +179,12 @@ export default function Sidebar() {
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [mobileOpen]);
 
-    function isActive(href) {
-        if (href === "/admin") {
-            return pathname === href;
-        }
+    function isActive(href: string): boolean {
+      if (href === "/admin") {
+        return pathname === href;
+      }
 
-        return pathname === href || pathname.startsWith(`${href}/`);
+      return pathname === href || pathname.startsWith(`${href}/`);
     }
 
     function closeMobile() {
