@@ -1,14 +1,6 @@
 
 import mongoose from "mongoose";
 
-const MONGODB_URI = process.env.MONGO_URI;
-
-if (!MONGODB_URI) {
-  throw new Error(
-    "Please define MONGO_URI in your environment variables."
-  );
-}
-
 type MongooseCache = {
   conn: typeof mongoose | null;
   promise: Promise<typeof mongoose> | null;
@@ -28,27 +20,53 @@ const cached: MongooseCache =
 global.mongooseCache = cached;
 
 export async function connectDB(): Promise<typeof mongoose> {
+  const MONGODB_URI = process.env.MONGO_URI;
+
+  if (!MONGODB_URI) {
+    throw new Error(
+      "Please define MONGO_URI in your environment variables."
+    );
+  }
+
   console.log("[DB] connectDB called");
   console.log("[DB] ReadyState:", mongoose.connection.readyState);
 
-  if (cached.conn && mongoose.connection.readyState === 1) {
-    console.log("[DB] Reusing existing connection");
-    return cached.conn;
+  // Reuse an active connection.
+  if (mongoose.connection.readyState === 1) {
+    cached.conn = mongoose;
+    return mongoose;
   }
 
-  if (!cached.promise) {
-    console.log("[DB] Creating new MongoDB connection");
-
-    cached.conn = null;
-
-    cached.promise = mongoose.connect(MONGODB_URI!, {
-      bufferCommands: false,
-      serverSelectionTimeoutMS: 15000,
-      connectTimeoutMS: 15000,
-      socketTimeoutMS: 45000,
-      maxPoolSize: 10,
-    });
+  // Reuse an ongoing connection attempt.
+  if (cached.promise) {
+    try {
+      cached.conn = await cached.promise;
+      return cached.conn;
+    } catch (error) {
+      cached.conn = null;
+      cached.promise = null;
+      throw error;
+    }
   }
+
+  console.log("[DB] Creating new MongoDB connection");
+
+  cached.conn = null;
+
+  cached.promise = mongoose.connect(MONGODB_URI, {
+    bufferCommands: false,
+
+    // Prefer IPv4 to avoid the observed NAT64/IPv6 timeout.
+    family: 4,
+
+    serverSelectionTimeoutMS: 15000,
+    connectTimeoutMS: 15000,
+    socketTimeoutMS: 45000,
+
+    maxPoolSize: 10,
+    minPoolSize: 0,
+    maxIdleTimeMS: 30000,
+  });
 
   try {
     cached.conn = await cached.promise;

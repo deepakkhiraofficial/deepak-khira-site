@@ -295,6 +295,16 @@ BillingPurchaseSchema.index(
   { unique: true }
 );
 
+BillingPurchaseSchema.index(
+  {
+    ownerId: 1,
+    businessProfileId: 1,
+    supplierId: 1,
+    supplierInvoiceNumber: 1,
+  },
+  { unique: true }
+);
+
 BillingPurchaseSchema.index({
   ownerId: 1,
   businessProfileId: 1,

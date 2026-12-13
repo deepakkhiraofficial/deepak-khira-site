@@ -82,6 +82,7 @@ const BillingStockLedgerSchema = new Schema(
     unit: {
       type: String,
       default: "PCS",
+      trim: true,
     },
 
     movementDate: {
@@ -96,9 +97,12 @@ const BillingStockLedgerSchema = new Schema(
       trim: true,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+  }
 );
 
+// Prevent duplicate ledger entries for the same reference.
 BillingStockLedgerSchema.index(
   {
     productId: 1,
@@ -114,6 +118,7 @@ BillingStockLedgerSchema.index(
   }
 );
 
+// Optimized stock ledger queries.
 BillingStockLedgerSchema.index({
   ownerId: 1,
   businessProfileId: 1,

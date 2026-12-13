@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Order from "@/models/Order";
@@ -11,25 +12,33 @@ type AuthPayload = {
   role: "user" | "admin";
 };
 
+type CartItem = {
+  productId: string;
+  quantity: number;
+};
+
+class InsufficientStockError extends Error {
+  constructor(productName: string) {
+    super(
+      `${productName} is out of stock or has insufficient stock.`
+    );
+    this.name = "InsufficientStockError";
+  }
+}
+
 function getUserFromRequest(req: Request) {
   const cookieHeader = req.headers.get("cookie") || "";
 
   const match = cookieHeader
     .split(";")
     .map((cookie) => cookie.trim())
-    .find((cookie) =>
-      cookie.startsWith("auth-token=")
-    );
+    .find((cookie) => cookie.startsWith("auth-token="));
 
-  if (!match) {
-    return null;
-  }
+  if (!match) return null;
 
-  const token = match.split("=")[1];
+  const token = match.slice("auth-token=".length);
 
-  if (!token || !process.env.JWT_SECRET) {
-    return null;
-  }
+  if (!token || !process.env.JWT_SECRET) return null;
 
   try {
     const decoded = jwt.verify(
@@ -37,10 +46,7 @@ function getUserFromRequest(req: Request) {
       process.env.JWT_SECRET
     ) as AuthPayload;
 
-    if (
-      !decoded.id ||
-      decoded.role !== "user"
-    ) {
+    if (!decoded.id || decoded.role !== "user") {
       return null;
     }
 
@@ -99,10 +105,12 @@ export async function GET(req: Request) {
 }
 
 // ============================================================
-// CREATE ORDER
+// CREATE ORDER - ATOMIC INVENTORY DEDUCTION
 // ============================================================
 
 export async function POST(req: Request) {
+  let session: mongoose.ClientSession | null = null;
+
   try {
     await connectDB();
 
@@ -110,25 +118,19 @@ export async function POST(req: Request) {
     // AUTHENTICATION
     // --------------------------------------------------------
 
-    const authUser =
-      getUserFromRequest(req);
+    const authUser = getUserFromRequest(req);
 
     if (!authUser) {
       return NextResponse.json(
         {
           success: false,
-          message:
-            "Please login before placing an order.",
+          message: "Please login before placing an order.",
         },
         { status: 401 }
       );
     }
 
-    if (
-      !mongoose.Types.ObjectId.isValid(
-        authUser.id
-      )
-    ) {
+    if (!mongoose.Types.ObjectId.isValid(authUser.id)) {
       return NextResponse.json(
         {
           success: false,
@@ -138,13 +140,9 @@ export async function POST(req: Request) {
       );
     }
 
-    // --------------------------------------------------------
-    // VERIFY USER
-    // --------------------------------------------------------
-
-    const user = await User.findById(
-      authUser.id
-    ).select("_id name email");
+    const user = await User.findById(authUser.id)
+      .select("_id name email")
+      .lean();
 
     if (!user) {
       return NextResponse.json(
@@ -162,21 +160,14 @@ export async function POST(req: Request) {
 
     const body = await req.json();
 
-    const items = Array.isArray(body.items)
+    const items: CartItem[] = Array.isArray(body.items)
       ? body.items
       : [];
 
-    const shippingAddress =
-      body.shippingAddress || {};
+    const shippingAddress = body.shippingAddress || {};
 
     const paymentMethod =
-      body.paymentMethod === "ONLINE"
-        ? "ONLINE"
-        : "COD";
-
-    // --------------------------------------------------------
-    // CART VALIDATION
-    // --------------------------------------------------------
+      body.paymentMethod === "ONLINE" ? "ONLINE" : "COD";
 
     if (!items.length) {
       return NextResponse.json(
@@ -192,8 +183,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          message:
-            "Too many products in one order.",
+          message: "Too many products in one order.",
         },
         { status: 400 }
       );
@@ -203,40 +193,33 @@ export async function POST(req: Request) {
     // ADDRESS VALIDATION
     // --------------------------------------------------------
 
-    const fullName =
-      String(
-        shippingAddress.fullName || ""
-      ).trim();
+    const fullName = String(
+      shippingAddress.fullName || ""
+    ).trim();
 
-    const address =
-      String(
-        shippingAddress.address || ""
-      ).trim();
+    const address = String(
+      shippingAddress.address || ""
+    ).trim();
 
-    const city =
-      String(
-        shippingAddress.city || ""
-      ).trim();
+    const city = String(
+      shippingAddress.city || ""
+    ).trim();
 
-    const region =
-      String(
-        shippingAddress.region || ""
-      ).trim();
+    const region = String(
+      shippingAddress.region || ""
+    ).trim();
 
-    const postalCode =
-      String(
-        shippingAddress.postalCode || ""
-      ).trim();
+    const postalCode = String(
+      shippingAddress.postalCode || ""
+    ).trim();
 
-    const country =
-      String(
-        shippingAddress.country || "India"
-      ).trim();
+    const country = String(
+      shippingAddress.country || "India"
+    ).trim();
 
-    const phone =
-      String(
-        shippingAddress.phone || ""
-      ).replace(/\D/g, "");
+    const phone = String(
+      shippingAddress.phone || ""
+    ).replace(/\D/g, "");
 
     if (fullName.length < 2) {
       return NextResponse.json(
@@ -248,15 +231,11 @@ export async function POST(req: Request) {
       );
     }
 
-    if (
-      address.length < 10 ||
-      address.length > 250
-    ) {
+    if (address.length < 10 || address.length > 250) {
       return NextResponse.json(
         {
           success: false,
-          message:
-            "Please enter a valid delivery address.",
+          message: "Please enter a valid delivery address.",
         },
         { status: 400 }
       );
@@ -286,8 +265,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          message:
-            "Valid 6-digit PIN code is required.",
+          message: "Valid 6-digit PIN code is required.",
         },
         { status: 400 }
       );
@@ -297,100 +275,31 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          message:
-            "Valid 10-digit mobile number is required.",
+          message: "Valid 10-digit mobile number is required.",
         },
         { status: 400 }
       );
     }
 
     // --------------------------------------------------------
-    // GET PRODUCT IDS
+    // VALIDATE AND AGGREGATE DUPLICATE CART ITEMS
     // --------------------------------------------------------
 
-    const productIds = items.map(
-      (item: any) =>
-        item?.productId
-    );
+    const quantityMap = new Map<string, number>();
 
-    for (const productId of productIds) {
-      if (
-        !mongoose.Types.ObjectId.isValid(
-          productId
-        )
-      ) {
+    for (const item of items) {
+      const productId = String(item?.productId || "");
+      const quantity = Number(item?.quantity);
+
+      if (!mongoose.Types.ObjectId.isValid(productId)) {
         return NextResponse.json(
           {
             success: false,
-            message:
-              "Invalid product ID.",
+            message: "Invalid product ID.",
           },
           { status: 400 }
         );
       }
-    }
-
-    // --------------------------------------------------------
-    // FETCH PRODUCTS FROM DATABASE
-    // IMPORTANT:
-    // NEVER TRUST PRICE FROM FRONTEND
-    // --------------------------------------------------------
-
-    const products =
-      await Product.find({
-        _id: {
-          $in: productIds,
-        },
-        status: "active",
-      })
-        .select(
-          "_id name price stock images inStock"
-        )
-        .lean();
-
-    if (
-      products.length !==
-      new Set(productIds).size
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          message:
-            "One or more products are no longer available.",
-        },
-        { status: 400 }
-      );
-    }
-
-    // --------------------------------------------------------
-    // BUILD ORDER ITEMS
-    // --------------------------------------------------------
-
-    const orderItems: any[] = [];
-
-    let itemsTotal = 0;
-
-    for (const item of items) {
-      const product = products.find(
-        (p: any) =>
-          p._id.toString() ===
-          String(item.productId)
-      );
-
-      if (!product) {
-        return NextResponse.json(
-          {
-            success: false,
-            message:
-              "Product not found.",
-          },
-          { status: 404 }
-        );
-      }
-
-      const quantity = Number(
-        item.quantity
-      );
 
       if (
         !Number.isInteger(quantity) ||
@@ -400,73 +309,158 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             success: false,
-            message:
-              `Invalid quantity for ${product.name}.`,
+            message: "Invalid product quantity.",
           },
           { status: 400 }
         );
       }
 
-      // ------------------------------------------------------
-      // STOCK CHECK
-      // ------------------------------------------------------
+      const normalizedId = productId.toLowerCase();
 
-      if (
-        product.stock < quantity ||
-        product.inStock === false
-      ) {
+      const totalQuantity =
+        (quantityMap.get(normalizedId) || 0) + quantity;
+
+      if (totalQuantity > 100) {
         return NextResponse.json(
           {
             success: false,
-            message:
-              `${product.name} is out of stock or has insufficient stock.`,
+            message: "Maximum quantity per product is 100.",
           },
           { status: 400 }
         );
       }
 
-      const itemTotal =
-        Number(product.price) *
-        quantity;
+      quantityMap.set(normalizedId, totalQuantity);
+    }
+
+    const productIds = Array.from(quantityMap.keys());
+
+    // --------------------------------------------------------
+    // FETCH ACTIVE PRODUCTS
+    // DATABASE PRICE IS ALWAYS USED
+    // --------------------------------------------------------
+
+    const products = await Product.find({
+      _id: {
+        $in: productIds,
+      },
+      status: "active",
+    })
+      .select("_id name price stock images inStock")
+      .lean();
+
+    if (products.length !== productIds.length) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "One or more products are no longer available.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const productMap = new Map(
+      products.map((product: any) => [
+        product._id.toString().toLowerCase(),
+        product,
+      ])
+    );
+
+    // --------------------------------------------------------
+    // BUILD ORDER ITEMS
+    // --------------------------------------------------------
+
+    const orderItems: {
+      product: mongoose.Types.ObjectId;
+      name: string;
+      price: number;
+      quantity: number;
+      image: string;
+    }[] = [];
+
+    let itemsTotal = 0;
+
+    for (const [productId, quantity] of quantityMap) {
+      const product: any = productMap.get(productId);
+
+      if (!product) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Product not found.",
+          },
+          { status: 404 }
+        );
+      }
+
+      const price = Number(product.price);
+
+      if (!Number.isFinite(price) || price < 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Invalid price for ${product.name}.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const itemTotal = price * quantity;
+
+      if (!Number.isFinite(itemTotal)) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Invalid order amount.",
+          },
+          { status: 400 }
+        );
+      }
 
       itemsTotal += itemTotal;
 
       orderItems.push({
         product: product._id,
         name: product.name,
-        price: Number(product.price),
+        price,
         quantity,
-        image:
-          product.images?.[0] || "",
+        image: product.images?.[0] || "",
       });
     }
 
     // --------------------------------------------------------
-    // SHIPPING
+    // PRICE CALCULATION
+    // Existing shipping and tax logic preserved
     // --------------------------------------------------------
 
-    const shippingPrice =
-      itemsTotal > 0 ? 50 : 0;
-
-    // --------------------------------------------------------
-    // TAX
-    // --------------------------------------------------------
-    // Change this later according to
-    // your actual GST/business logic.
-
+    const shippingPrice = itemsTotal > 0 ? 50 : 0;
     const taxPrice = 0;
 
     const totalPrice =
-      itemsTotal +
-      shippingPrice +
-      taxPrice;
+      itemsTotal + shippingPrice + taxPrice;
+
+    if (!Number.isFinite(totalPrice)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Invalid order total.",
+        },
+        { status: 400 }
+      );
+    }
 
     // --------------------------------------------------------
-    // CREATE ORDER
+    // ATOMIC ORDER CREATION + STOCK DEDUCTION
     // --------------------------------------------------------
 
-    const order =
-      await Order.create({
+    session = await mongoose.startSession();
+
+    let createdOrder: any = null;
+
+    const transactionTime = new Date();
+
+    await session.withTransaction(async () => {
+      const order = new Order({
         user: user._id,
 
         items: orderItems,
@@ -483,14 +477,20 @@ export async function POST(req: Request) {
 
         payment: {
           method: paymentMethod,
-          status: paymentMethod === "COD" ? "pending" : "pending",
+          status: "pending",
           paid: false,
-          paidAt: undefined,
           transactionId: "",
           razorpayOrderId: "",
           razorpayPaymentId: "",
           razorpaySignature: "",
           failureReason: "",
+        },
+
+        inventory: {
+          stockStatus: "deducted",
+          stockDeductedAt: transactionTime,
+          stockRestoredAt: undefined,
+          restorationReason: "",
         },
 
         itemsTotal,
@@ -503,90 +503,99 @@ export async function POST(req: Request) {
         statusHistory: [
           {
             status: "placed",
-            message:
-              "Order placed successfully.",
+            message: "Order placed successfully.",
             changedBy: user._id,
-            createdAt: new Date(),
+            createdAt: transactionTime,
           },
         ],
 
         notes: "",
       });
 
-    // --------------------------------------------------------
-    // REDUCE STOCK
-    // --------------------------------------------------------
+      // Save order inside transaction.
+      await order.save({ session });
 
-    if (paymentMethod === "COD") {
+      // Deduct every product's stock atomically.
       for (const item of orderItems) {
-        const updatedProduct =
-          await Product.findOneAndUpdate(
-            {
-              _id: item.product,
-              stock: {
-                $gte: item.quantity,
-              },
+        const updatedProduct = await Product.findOneAndUpdate(
+          {
+            _id: item.product,
+            status: "active",
+            stock: {
+              $gte: item.quantity,
             },
-            {
-              $inc: {
-                stock: -item.quantity,
-              },
+          },
+          {
+            $inc: {
+              stock: -item.quantity,
             },
-            {
-              new: true,
-            }
-          );
-    
+          },
+          {
+            new: true,
+            session,
+            runValidators: true,
+          }
+        );
+
         if (!updatedProduct) {
-          console.error(
-            "STOCK UPDATE FAILED FOR PRODUCT:",
-            item.product
-          );
-        } else {
-          updatedProduct.inStock =
-            updatedProduct.stock > 0;
-    
-          await updatedProduct.save();
+          throw new InsufficientStockError(item.name);
         }
+
+        // Query updates do not execute the Product pre-save hook.
+        updatedProduct.inStock = updatedProduct.stock > 0;
+
+        await updatedProduct.save({ session });
       }
+
+      createdOrder = order;
+    });
+
+    if (!createdOrder) {
+      throw new Error("Order transaction did not complete.");
     }
+
     // --------------------------------------------------------
-    // RESPONSE
+    // SUCCESS RESPONSE
     // --------------------------------------------------------
 
     return NextResponse.json(
       {
         success: true,
-        message:
-          "Order placed successfully.",
+        message: "Order placed successfully.",
 
         order: {
-          id: order._id.toString(),
-          status: order.status,
-          totalPrice:
-            order.totalPrice,
-          paymentMethod:
-            order.payment.method,
+          id: createdOrder._id.toString(),
+          status: createdOrder.status,
+          totalPrice: createdOrder.totalPrice,
+          paymentMethod: createdOrder.payment.method,
+          inventoryStatus: createdOrder.inventory.stockStatus,
         },
-
-        
       },
       { status: 201 }
     );
   } catch (error) {
-    console.error(
-      "CREATE ORDER ERROR:",
-      error
-    );
+    console.error("CREATE ORDER ERROR:", error);
+
+    if (error instanceof InsufficientStockError) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: error.message,
+        },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json(
       {
         success: false,
-        message:
-          "Unable to place order. Please try again.",
+        message: "Unable to place order. Please try again.",
       },
       { status: 500 }
     );
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
   }
 }
-

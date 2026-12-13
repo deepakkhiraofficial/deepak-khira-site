@@ -195,6 +195,7 @@ export async function POST(request: NextRequest) {
       dueDate,
       items,
       otherCharges = 0,
+      roundOff = 0,
       notes = "",
     } = body;
 
@@ -234,9 +235,15 @@ export async function POST(request: NextRequest) {
     }
 
     const charges = Number(otherCharges);
+    const parsedRoundOff = Number(roundOff);
 
     if (!Number.isFinite(charges) || charges < 0) {
       return respond(false, "Invalid other charges.", null, 400);
+    }
+
+    // Supplier invoice round-off is a small adjustment; prevent arbitrary totals.
+    if (!Number.isFinite(parsedRoundOff) || Math.abs(parsedRoundOff) > 1) {
+      return respond(false, "Round-off must be between -1 and +1.", null, 400);
     }
 
     await connectDB();
@@ -344,37 +351,87 @@ export async function POST(request: NextRequest) {
         throw new Error(`Invalid GST rate for ${product.name}.`);
       }
 
-      const taxType = product.taxType || "EXCLUSIVE";
+      const requestedTaxType = item.taxType;
+      const taxType =
+        requestedTaxType === "INCLUSIVE" || requestedTaxType === "EXCLUSIVE"
+          ? requestedTaxType
+          : product.taxType || "EXCLUSIVE";
 
-      const grossAmount = roundMoney(quantity * rate);
+      // Supplier PDF imports may provide the final GST-inclusive row amount.
+      // When present, use it as the line total while retaining the PDF's
+      // per-unit purchase rate in the saved item.
+      const hasInclusiveLineAmount =
+        item.lineAmountInclusive !== null &&
+        item.lineAmountInclusive !== undefined &&
+        Number.isFinite(Number(item.lineAmountInclusive));
+
+      const hasTaxableLineAmount =
+        item.lineAmountTaxable !== null &&
+        item.lineAmountTaxable !== undefined &&
+        Number.isFinite(Number(item.lineAmountTaxable));
+
+      const lineAmountInclusive = hasInclusiveLineAmount
+        ? roundMoney(Number(item.lineAmountInclusive))
+        : null;
+
+      const lineAmountTaxable = hasTaxableLineAmount
+        ? roundMoney(Number(item.lineAmountTaxable))
+        : null;
+
+      if (
+        (lineAmountInclusive !== null && lineAmountInclusive < 0) ||
+        (lineAmountTaxable !== null && lineAmountTaxable < 0)
+      ) {
+        throw new Error(`Invalid PDF line amount for ${product.name}.`);
+      }
+
+      if (lineAmountInclusive !== null && lineAmountTaxable !== null) {
+        throw new Error(`Only one PDF line amount basis is allowed for ${product.name}.`);
+      }
+
+      const grossAmount =
+        lineAmountInclusive ??
+        lineAmountTaxable ??
+        roundMoney(quantity * rate);
 
       if (discount > grossAmount) {
         throw new Error(`Discount cannot exceed item amount for ${product.name}.`);
       }
 
       const amountAfterDiscount = roundMoney(grossAmount - discount);
+      const effectiveTaxType =
+        lineAmountInclusive !== null
+          ? "INCLUSIVE"
+          : lineAmountTaxable !== null
+            ? "EXCLUSIVE"
+            : taxType;
 
       const itemTaxableValue =
-        taxType === "INCLUSIVE"
+        effectiveTaxType === "INCLUSIVE"
           ? roundMoney(amountAfterDiscount / (1 + gstRate / 100))
           : amountAfterDiscount;
 
-      const itemTax = roundMoney(
-        itemTaxableValue * gstRate / 100
-      );
+      const itemTax =
+        effectiveTaxType === "INCLUSIVE"
+          ? roundMoney(amountAfterDiscount - itemTaxableValue)
+          : roundMoney(itemTaxableValue * gstRate / 100);
 
       const cgstAmount = intraState ? roundMoney(itemTax / 2) : 0;
       const sgstAmount = intraState ? roundMoney(itemTax - cgstAmount) : 0;
       const igstAmount = intraState ? 0 : itemTax;
 
-      const lineTotal = roundMoney(itemTaxableValue + itemTax);
+      const lineTotal =
+        effectiveTaxType === "INCLUSIVE"
+          ? amountAfterDiscount
+          : roundMoney(itemTaxableValue + itemTax);
 
-      subtotal += grossAmount;
+      subtotal += effectiveTaxType === "INCLUSIVE" ? itemTaxableValue : grossAmount;
       totalDiscount += discount;
       taxableValue += itemTaxableValue;
       totalCgst += cgstAmount;
       totalSgst += sgstAmount;
       totalIgst += igstAmount;
+
 
       return {
         productId: product._id,
@@ -392,7 +449,7 @@ export async function POST(request: NextRequest) {
         igstAmount,
         totalTax: itemTax,
         lineTotal,
-        taxType,
+        taxType: effectiveTaxType,
       };
     });
 
@@ -404,7 +461,11 @@ export async function POST(request: NextRequest) {
     totalIgst = roundMoney(totalIgst);
 
     const totalTax = roundMoney(totalCgst + totalSgst + totalIgst);
-    const grandTotal = roundMoney(taxableValue + totalTax + charges);
+    const grandTotal = roundMoney(taxableValue + totalTax + charges + parsedRoundOff);
+
+    if (grandTotal < 0) {
+      return respond(false, "Grand total cannot be negative.", null, 400);
+    }
 
     const financialYear = getFinancialYear(parsedPurchaseDate);
 
@@ -488,7 +549,7 @@ export async function POST(request: NextRequest) {
             totalTax,
 
             otherCharges: charges,
-            roundOff: 0,
+            roundOff: parsedRoundOff,
             grandTotal,
 
             amountPaid: 0,
