@@ -338,6 +338,15 @@ export async function POST(
           Number(purchase.balanceDue || 0)
         );
 
+        console.log("PURCHASE BALANCE DEBUG:", {
+          purchaseNumber: purchase.purchaseNumber,
+          grandTotal: purchase.grandTotal,
+          returnedTotal: purchase.returnedTotal,
+          amountPaid: purchase.amountPaid,
+          storedBalanceDue: purchase.balanceDue,
+          calculatedBalanceDue,
+        });
+
         // Prevent silently posting payments against inconsistent balances.
         if (Math.abs(storedBalanceDue - calculatedBalanceDue) > 0.01) {
           throw new Error("PURCHASE_BALANCE_MISMATCH");

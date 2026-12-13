@@ -7,16 +7,11 @@ import {
   ArrowLeft,
   RefreshCw,
   Printer,
-  Package,
   Truck,
-  IndianRupee,
   FileText,
-  User,
   CreditCard,
   Plus,
   XCircle,
-  CheckCircle,
-  Hash,
 } from "lucide-react";
 
 // =====================================================
@@ -141,6 +136,73 @@ const dateInputValue = () => {
   return localDate.toISOString().slice(0, 10);
 };
 
+const amountInWords = (amount: number) => {
+  const value = Math.round((Number(amount) || 0) * 100) / 100;
+  const rupees = Math.floor(value);
+  const paise = Math.round((value - rupees) * 100);
+
+  const ones = [
+    "",
+    "One",
+    "Two",
+    "Three",
+    "Four",
+    "Five",
+    "Six",
+    "Seven",
+    "Eight",
+    "Nine",
+    "Ten",
+    "Eleven",
+    "Twelve",
+    "Thirteen",
+    "Fourteen",
+    "Fifteen",
+    "Sixteen",
+    "Seventeen",
+    "Eighteen",
+    "Nineteen",
+  ];
+  const tens = [
+    "",
+    "",
+    "Twenty",
+    "Thirty",
+    "Forty",
+    "Fifty",
+    "Sixty",
+    "Seventy",
+    "Eighty",
+    "Ninety",
+  ];
+
+  const underThousand = (n: number): string => {
+    if (n < 20) return ones[n];
+    if (n < 100) return `${tens[Math.floor(n / 10)]} ${ones[n % 10]}`.trim();
+    return `${ones[Math.floor(n / 100)]} Hundred ${underThousand(n % 100)}`.trim();
+  };
+
+  const toIndianWords = (n: number): string => {
+    if (n === 0) return "Zero";
+    const parts: string[] = [];
+    const crore = Math.floor(n / 10000000);
+    const lakh = Math.floor((n % 10000000) / 100000);
+    const thousand = Math.floor((n % 100000) / 1000);
+    const remainder = n % 1000;
+
+    if (crore) parts.push(`${underThousand(crore)} Crore`);
+    if (lakh) parts.push(`${underThousand(lakh)} Lakh`);
+    if (thousand) parts.push(`${underThousand(thousand)} Thousand`);
+    if (remainder) parts.push(underThousand(remainder));
+    return parts.join(" ");
+  };
+
+  const words = `${toIndianWords(rupees)} Rupees`;
+  return paise
+    ? `${words} and ${underThousand(paise)} Paise Only`
+    : `${words} Only`;
+};
+
 // =====================================================
 // REUSABLE COMPONENTS
 // =====================================================
@@ -185,17 +247,6 @@ function Section({
       </div>
       <div className="p-5 print:p-3">{children}</div>
     </section>
-  );
-}
-
-function InfoRow({ label, value }: { label: string; value?: string | number }) {
-  return (
-    <div className="flex justify-between gap-4 border-b border-gray-100 py-2 last:border-0 print:py-1.5 print:border-gray-200">
-      <span className="text-sm text-gray-500 print:text-xs">{label}</span>
-      <span className="text-right text-sm font-medium text-gray-800 print:text-xs">
-        {value ?? "-"}
-      </span>
-    </div>
   );
 }
 
@@ -445,7 +496,7 @@ export default function PurchaseDetailsPage() {
   };
 
   // =====================================================
-  // LOADING
+  // GST PURCHASE INVOICE + SCREEN CONTROLS
   // =====================================================
 
   if (loading) {
@@ -501,116 +552,377 @@ export default function PurchaseDetailsPage() {
       ? "Exclusive"
       : "Mixed";
 
-  // =====================================================
-  // PAGE UI
-  // =====================================================
+  const groupedTaxes = (purchase.items || []).reduce<
+    Record<
+      string,
+      { taxable: number; cgst: number; sgst: number; igst: number }
+    >
+  >((groups, item) => {
+    const key = `${Number(item.gstRate || 0)}%`;
+    if (!groups[key]) groups[key] = { taxable: 0, cgst: 0, sgst: 0, igst: 0 };
+    groups[key].taxable += Number(item.taxableValue || 0);
+    groups[key].cgst += Number(item.cgstAmount || 0);
+    groups[key].sgst += Number(item.sgstAmount || 0);
+    groups[key].igst += Number(item.igstAmount || 0);
+    return groups;
+  }, {});
 
   return (
-    <>
-      {/* PRINTABLE PURCHASE DOCUMENT */}
-      <div
+    <div className="min-h-screen bg-slate-100 p-3 sm:p-5">
+      {/* Screen actions */}
+      <div className="no-print mx-auto mb-4 flex max-w-5xl flex-wrap items-center justify-between gap-3">
+        <div>
+          <Link
+            href="/admin/billing/purchases"
+            className="mb-2 inline-flex items-center gap-2 text-sm text-slate-500 hover:text-blue-600"
+          >
+            <ArrowLeft size={16} />
+            Back to Purchases
+          </Link>
+          <h1 className="text-xl font-bold text-slate-900">Purchase Invoice</h1>
+          <p className="text-sm text-slate-500">{purchase.purchaseNumber}</p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={fetchData}
+            disabled={actionLoading}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 disabled:opacity-50"
+          >
+            <RefreshCw size={16} />
+            Refresh
+          </button>
+          <button
+            onClick={handlePrint}
+            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-700"
+          >
+            <Printer size={17} />
+            Print Purchase
+          </button>
+        </div>
+      </div>
+
+      {/* Alerts */}
+      <div className="no-print mx-auto mb-3 max-w-5xl">
+        {error && (
+          <div className="mb-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+            {success}
+          </div>
+        )}
+      </div>
+
+      {/* Printable A4 purchase invoice */}
+      <main
         id="purchase-print-area"
-        className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8 print:max-w-none print:space-y-4 print:p-0"
+        className="purchase-paper mx-auto max-w-5xl bg-white p-4 shadow-sm sm:p-6"
       >
-        {/* PAGE HEADER */}
+        <div className="invoice-topline">
+          <span>GST PURCHASE RECORD</span>
+          <strong>OFFICE COPY</strong>
+        </div>
 
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center print:mb-5">
-          <div>
-            <Link
-              href="/admin/billing/purchases"
-              className="mb-3 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-blue-600 print:hidden"
-            >
-              <ArrowLeft size={16} />
-              Back to Purchases
-            </Link>
+        <header className="invoice-header">
+          <div className="supplier-heading">
+            <h2>{supplierName}</h2>
+            {purchase.supplier?.companyName &&
+              purchase.supplier.companyName !== supplierName && (
+                <p>{purchase.supplier.companyName}</p>
+              )}
+            <p>{supplierAddress || "Supplier address not available"}</p>
+            <p>GSTIN: {purchase.supplier?.gstin || "—"}</p>
+            <p>
+              Phone: {purchase.supplier?.phone || "—"}
+              {purchase.supplier?.email
+                ? `  |  Email: ${purchase.supplier.email}`
+                : ""}
+            </p>
+          </div>
+          <div className="invoice-title-block">
+            <h1>PURCHASE TAX INVOICE</h1>
+            <p className="copy-label">PURCHASE ENTRY / BOOKS COPY</p>
+            <p>
+              <b>Purchase No.:</b> {purchase.purchaseNumber}
+            </p>
+            <p>
+              <b>Supplier Invoice:</b> {purchase.supplierInvoiceNumber || "—"}
+            </p>
+            <p>
+              <b>Purchase Date:</b> {dateFormat(purchase.purchaseDate)}
+            </p>
+            <p>
+              <b>Due Date:</b> {dateFormat(purchase.dueDate)}
+            </p>
+          </div>
+        </header>
 
-            <div className="flex items-center gap-3">
-              <div className="hidden rounded-xl bg-blue-50 p-3 text-blue-700 print:hidden sm:block">
-                <FileText size={25} />
+        <section className="invoice-info-grid">
+          <div className="invoice-panel">
+            <h3>DETAILS OF SUPPLIER</h3>
+            <p className="party-name">{supplierName}</p>
+            <p>{supplierAddress || "—"}</p>
+            <p>
+              <b>GSTIN/UIN:</b> {purchase.supplier?.gstin || "—"}
+            </p>
+            <p>
+              <b>State:</b>{" "}
+              {purchase.supplier?.state || purchase.placeOfSupply?.state || "—"}
+            </p>
+            <p>
+              <b>State Code:</b> {purchase.supplier?.stateCode || "—"}
+            </p>
+            <p>
+              <b>Phone:</b> {purchase.supplier?.phone || "—"}
+            </p>
+          </div>
+          <div className="invoice-panel">
+            <h3>BUYER / RECEIVER DETAILS</h3>
+            <p className="party-name">DEEPAK KHIRA ENTERPRISES</p>
+            <p>Buyer details as registered in KhiraMart Business Profile</p>
+            <p>
+              <b>Place of Supply:</b> {purchase.placeOfSupply?.state || "—"}
+            </p>
+            <p>
+              <b>State Code:</b> {purchase.placeOfSupply?.stateCode || "—"}
+            </p>
+            <p>
+              <b>Supply Type:</b>{" "}
+              {purchase.supplyType?.replace("_", " ") || "—"}
+            </p>
+            <p>
+              <b>Purchase Status:</b> {purchase.purchaseStatus}
+            </p>
+            <p>
+              <b>Payment Status:</b> {purchase.paymentStatus}
+            </p>
+          </div>
+        </section>
+
+        <section className="items-section">
+          <table className="invoice-items">
+            <thead>
+              <tr>
+                <th className="center">S.No.</th>
+                <th>Description of Goods / Services</th>
+                <th>HSN/SAC</th>
+                <th className="right">Qty</th>
+                <th>Unit</th>
+                <th className="right">Rate (₹)</th>
+                <th className="right">Discount (₹)</th>
+                <th className="right">Taxable (₹)</th>
+                <th className="right">GST %</th>
+                <th className="right">Total (₹)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {purchase.items?.map((item, index) => (
+                <tr key={item._id}>
+                  <td className="center">{index + 1}</td>
+                  <td>
+                    <b>{item.productName}</b>
+                    {item.sku && <small>SKU: {item.sku}</small>}
+                    <small>Tax: {item.taxType}</small>
+                  </td>
+                  <td>{item.hsnSacCode || "—"}</td>
+                  <td className="right">{item.quantity}</td>
+                  <td>{item.unit || "PCS"}</td>
+                  <td className="right">{Number(item.rate || 0).toFixed(2)}</td>
+                  <td className="right">
+                    {Number(item.discount || 0).toFixed(2)}
+                  </td>
+                  <td className="right">
+                    {Number(item.taxableValue || 0).toFixed(2)}
+                  </td>
+                  <td className="right">
+                    {Number(item.gstRate || 0).toFixed(2)}%
+                  </td>
+                  <td className="right">
+                    <b>{Number(item.lineTotal || 0).toFixed(2)}</b>
+                  </td>
+                </tr>
+              ))}
+              {(!purchase.items || purchase.items.length === 0) && (
+                <tr>
+                  <td colSpan={10} className="center">
+                    No purchase items found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="invoice-bottom-grid">
+          <div className="left-bottom">
+            <div className="tax-summary">
+              <h3>TAX SUMMARY</h3>
+              <table>
+                <thead>
+                  <tr>
+                    <th>GST Rate</th>
+                    <th className="right">Taxable Value</th>
+                    {purchase.supplyType === "INTRA_STATE" ? (
+                      <>
+                        <th className="right">CGST</th>
+                        <th className="right">SGST</th>
+                      </>
+                    ) : (
+                      <th className="right">IGST</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(groupedTaxes).map(([rate, values]) => (
+                    <tr key={rate}>
+                      <td>{rate}</td>
+                      <td className="right">{values.taxable.toFixed(2)}</td>
+                      {purchase.supplyType === "INTRA_STATE" ? (
+                        <>
+                          <td className="right">{values.cgst.toFixed(2)}</td>
+                          <td className="right">{values.sgst.toFixed(2)}</td>
+                        </>
+                      ) : (
+                        <td className="right">{values.igst.toFixed(2)}</td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="amount-words">
+              <b>Amount in Words:</b>
+              <p>{amountInWords(purchase.grandTotal)}</p>
+            </div>
+            {purchase.notes && (
+              <div className="invoice-notes">
+                <b>Notes:</b>
+                <p>{purchase.notes}</p>
               </div>
+            )}
+          </div>
 
+          <div className="totals-table">
+            <div>
+              <span>Subtotal</span>
+              <b>{currency(purchase.subtotal)}</b>
+            </div>
+            <div>
+              <span>Discount</span>
+              <b>{currency(purchase.totalDiscount)}</b>
+            </div>
+            <div>
+              <span>Taxable Amount</span>
+              <b>{currency(purchase.taxableValue)}</b>
+            </div>
+            {purchase.supplyType === "INTRA_STATE" ? (
+              <>
+                <div>
+                  <span>CGST</span>
+                  <b>{currency(purchase.totalCgst)}</b>
+                </div>
+                <div>
+                  <span>SGST</span>
+                  <b>{currency(purchase.totalSgst)}</b>
+                </div>
+              </>
+            ) : (
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 print:text-gray-500">
-                  Purchase Management
-                </p>
-                <h1 className="text-2xl font-bold text-gray-900 print:text-xl">
-                  Purchase Details
-                </h1>
-                <p className="mt-1 text-sm text-gray-500">
-                  {purchase.purchaseNumber}
-                </p>
+                <span>IGST</span>
+                <b>{currency(purchase.totalIgst)}</b>
               </div>
+            )}
+            <div>
+              <span>Other Charges</span>
+              <b>{currency(purchase.otherCharges)}</b>
+            </div>
+            <div>
+              <span>Round Off</span>
+              <b>{currency(purchase.roundOff)}</b>
+            </div>
+            <div className="grand-total">
+              <span>GRAND TOTAL</span>
+              <b>{currency(purchase.grandTotal)}</b>
+            </div>
+            <div>
+              <span>Amount Paid</span>
+              <b>{currency(purchase.amountPaid)}</b>
+            </div>
+            <div>
+              <span>Balance Due</span>
+              <b>{currency(purchase.balanceDue)}</b>
             </div>
           </div>
+        </section>
 
-          <div className="flex flex-wrap gap-2 print:hidden">
-            <button
-              onClick={fetchData}
-              disabled={actionLoading}
-              className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              <RefreshCw size={16} />
-              Refresh
-            </button>
-
-            <button
-              onClick={handlePrint}
-              className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-gray-700"
-            >
-              <Printer size={17} />
-              Print Purchase
-            </button>
-          </div>
-        </div>
-
-        {/* ALERTS - NEVER PRINT */}
-
-        <div className="print:hidden">
-          {error && (
-            <div className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              <XCircle size={18} className="shrink-0" />
-              {error}
-            </div>
-          )}
-
-          {success && (
-            <div className="flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
-              <CheckCircle size={18} className="shrink-0" />
-              {success}
-            </div>
-          )}
-        </div>
-
-        {/* STATUS */}
-
-        <div className="flex flex-col justify-between gap-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center print:rounded-none print:shadow-none print:p-3">
+        <section className="invoice-footer-grid">
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
+            <h3>PAYMENT / PURCHASE DETAILS</h3>
+            <p>
+              <b>Purchase Status:</b> {purchase.purchaseStatus}
+            </p>
+            <p>
+              <b>Payment Status:</b> {purchase.paymentStatus}
+            </p>
+            <p>
+              <b>Tax Calculation:</b> {taxType}
+            </p>
+            <p>
+              <b>Received Date:</b> {dateFormat(purchase.receivedAt)}
+            </p>
+          </div>
+          <div>
+            <h3>DECLARATION</h3>
+            <p>
+              This purchase record is generated from the purchase details
+              entered in KhiraMart. Please verify supplier invoice details and
+              GST values against the original supplier tax invoice.
+            </p>
+            <p className="computer-generated">
+              This is a computer-generated purchase record.
+            </p>
+          </div>
+        </section>
+
+        <div className="signature-row">
+          <div>
+            <b>For DEEPAK KHIRA ENTERPRISES</b>
+            <div className="signature-line" />
+            <span>Authorized Signatory</span>
+          </div>
+        </div>
+      </main>
+
+      {/* Existing purchase workflow remains screen-only */}
+      <section className="no-print mx-auto mt-5 max-w-5xl space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
               Purchase Status
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex gap-2">
               <StatusBadge status={purchase.purchaseStatus} />
               <StatusBadge status={purchase.paymentStatus} />
             </div>
           </div>
-
-          <div className="flex flex-wrap gap-2 print:hidden">
+          <div className="flex flex-wrap gap-2">
             {purchase.purchaseStatus === "DRAFT" && (
               <button
                 onClick={handleReceive}
                 disabled={actionLoading}
-                className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 <Truck size={17} />
                 {actionLoading ? "Processing..." : "Receive Purchase"}
               </button>
             )}
-
             {purchase.purchaseStatus === "RECEIVED" &&
               purchase.balanceDue > 0 && (
                 <button
                   onClick={() => setShowPaymentForm((prev) => !prev)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"
                 >
                   <Plus size={17} />
                   Add Payment
@@ -619,287 +931,132 @@ export default function PurchaseDetailsPage() {
           </div>
         </div>
 
-        {/* FINANCIAL SUMMARY */}
-
-        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4 print:grid-cols-4 print:gap-2">
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm print:rounded-none print:p-3 print:shadow-none">
-            <p className="text-xs font-medium text-gray-500">Grand Total</p>
-            <h2 className="mt-2 text-xl font-bold text-gray-900 print:text-base">
-              {currency(purchase.grandTotal)}
-            </h2>
-            <IndianRupee
-              className="mt-2 text-blue-600 print:hidden"
-              size={20}
-            />
-          </div>
-
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm print:rounded-none print:p-3 print:shadow-none">
-            <p className="text-xs font-medium text-gray-500">Amount Paid</p>
-            <h2 className="mt-2 text-xl font-bold text-green-700 print:text-base">
-              {currency(purchase.amountPaid)}
-            </h2>
-            <CreditCard
-              className="mt-2 text-green-600 print:hidden"
-              size={20}
-            />
-          </div>
-
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm print:rounded-none print:p-3 print:shadow-none">
-            <p className="text-xs font-medium text-gray-500">Balance Due</p>
-            <h2 className="mt-2 text-xl font-bold text-red-600 print:text-base">
-              {currency(purchase.balanceDue)}
-            </h2>
-            <FileText className="mt-2 text-red-600 print:hidden" size={20} />
-          </div>
-
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm print:rounded-none print:p-3 print:shadow-none">
-            <p className="text-xs font-medium text-gray-500">Total Products</p>
-            <h2 className="mt-2 text-xl font-bold text-gray-900 print:text-base">
-              {purchase.items?.length || 0}
-            </h2>
-            <Package className="mt-2 text-purple-600 print:hidden" size={20} />
-          </div>
-        </div>
-
-        {/* SUPPLIER + PURCHASE INFO */}
-
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 print:grid-cols-2 print:gap-3">
-          <Section
-            title="Supplier Information"
-            icon={<User size={19} className="text-blue-600" />}
-          >
-            <h3 className="text-base font-bold text-gray-900">
-              {supplierName}
-            </h3>
-
-            {purchase.supplier?.companyName && (
-              <p className="mt-1 text-sm text-gray-500">
-                {purchase.supplier.companyName}
-              </p>
-            )}
-
-            <div className="mt-3">
-              <InfoRow label="GSTIN" value={purchase.supplier?.gstin} />
-              <InfoRow
-                label="Supplier Type"
-                value={purchase.supplier?.supplierType}
-              />
-              <InfoRow label="Phone" value={purchase.supplier?.phone} />
-              <InfoRow label="Email" value={purchase.supplier?.email} />
-              <InfoRow label="Address" value={supplierAddress || "-"} />
-              <InfoRow
-                label="State Code"
-                value={purchase.supplier?.stateCode}
-              />
+        {showPaymentForm && purchase.purchaseStatus === "RECEIVED" && (
+          <div className="rounded-xl border border-blue-200 bg-white p-5">
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <h2 className="font-semibold text-slate-900">
+                  Add Supplier Payment
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Remaining balance: {currency(purchase.balanceDue)}
+                </p>
+              </div>
+              <button
+                onClick={() => setShowPaymentForm(false)}
+                className="rounded-lg p-2 text-slate-500"
+              >
+                <XCircle size={20} />
+              </button>
             </div>
-          </Section>
-
-          <Section
-            title="Purchase Information"
-            icon={<FileText size={19} className="text-blue-600" />}
-          >
-            <InfoRow label="Purchase Number" value={purchase.purchaseNumber} />
-            <InfoRow
-              label="Supplier Invoice"
-              value={purchase.supplierInvoiceNumber || "-"}
-            />
-            <InfoRow
-              label="Purchase Date"
-              value={dateFormat(purchase.purchaseDate)}
-            />
-            <InfoRow label="Due Date" value={dateFormat(purchase.dueDate)} />
-            <InfoRow
-              label="Place of Supply"
-              value={`${purchase.placeOfSupply?.state || "-"} (${purchase.placeOfSupply?.stateCode || "-"})`}
-            />
-            <InfoRow
-              label="Supply Type"
-              value={purchase.supplyType?.replace("_", " ")}
-            />
-            <InfoRow
-              label="Received Date"
-              value={dateFormat(purchase.receivedAt)}
-            />
-          </Section>
-        </div>
-
-        {/* PRODUCT ITEMS */}
-
-        <Section
-          title="Purchase Items"
-          icon={<Package size={19} className="text-blue-600" />}
-        >
-          <div className="mb-3 text-xs text-gray-500">
-            Product, HSN/SAC, quantity and GST details
-          </div>
-
-          <div className="overflow-x-auto print:overflow-visible">
-            <table className="w-full min-w-[850px] border-collapse text-left text-sm print:min-w-0 print:text-[10px]">
-              <thead>
-                <tr className="border-y border-gray-200 bg-gray-50 text-[11px] uppercase text-gray-500 print:bg-gray-100">
-                  <th className="px-3 py-3">Product</th>
-                  <th className="px-3 py-3">HSN</th>
-                  <th className="px-3 py-3 text-right">Qty</th>
-                  <th className="px-3 py-3 text-right">Rate</th>
-                  <th className="px-3 py-3 text-right">Taxable</th>
-                  <th className="px-3 py-3 text-right">GST %</th>
-                  <th className="px-3 py-3 text-right">GST Amount</th>
-                  <th className="px-3 py-3 text-right">Total</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {purchase.items?.map((item) => (
-                  <tr
-                    key={item._id}
-                    className="border-b border-gray-100 print:border-gray-300"
+            <form onSubmit={handleAddPayment}>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <label className="text-sm font-medium text-slate-700">
+                  Payment Amount *
+                  <input
+                    type="number"
+                    min="0.01"
+                    max={purchase.balanceDue}
+                    step="0.01"
+                    required
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5"
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Payment Date *
+                  <input
+                    type="date"
+                    required
+                    value={paymentDate}
+                    onChange={(e) => setPaymentDate(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5"
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Payment Mode *
+                  <select
+                    value={paymentMode}
+                    onChange={(e) => setPaymentMode(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5"
                   >
-                    <td className="px-3 py-3">
-                      <p className="font-semibold text-gray-800">
-                        {item.productName}
-                      </p>
-                      <p className="mt-1 text-xs text-gray-400 print:text-[9px]">
-                        SKU: {item.sku || "-"}
-                      </p>
-                    </td>
-
-                    <td className="px-3 py-3">{item.hsnSacCode || "-"}</td>
-
-                    <td className="px-3 py-3 text-right">
-                      {item.quantity} {item.unit || ""}
-                    </td>
-
-                    <td className="px-3 py-3 text-right">
-                      {currency(item.rate)}
-                      <p className="text-[10px] text-gray-400">
-                        {item.taxType}
-                      </p>
-                    </td>
-
-                    <td className="px-3 py-3 text-right">
-                      {currency(item.taxableValue)}
-                    </td>
-
-                    <td className="px-3 py-3 text-right">{item.gstRate}%</td>
-
-                    <td className="px-3 py-3 text-right">
-                      {currency(item.totalTax)}
-                      <p className="mt-1 text-[9px] text-gray-500">
-                        {purchase.supplyType === "INTRA_STATE"
-                          ? `CGST ${currency(item.cgstAmount)} + SGST ${currency(item.sgstAmount)}`
-                          : `IGST ${currency(item.igstAmount)}`}
-                      </p>
-                    </td>
-
-                    <td className="px-3 py-3 text-right font-semibold">
-                      {currency(item.lineTotal)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="BANK">Bank Transfer</option>
+                    <option value="CHEQUE">Cheque</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Transaction Reference
+                  <input
+                    type="text"
+                    value={transactionReference}
+                    onChange={(e) => setTransactionReference(e.target.value)}
+                    placeholder="UPI ID / Cheque number"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5"
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-700 md:col-span-2">
+                  Notes
+                  <input
+                    type="text"
+                    value={paymentNotes}
+                    onChange={(e) => setPaymentNotes(e.target.value)}
+                    placeholder="Payment remarks"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5"
+                  />
+                </label>
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPaymentForm(false)}
+                  className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={actionLoading}
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  <Plus size={17} />
+                  {actionLoading ? "Saving..." : "Save Payment"}
+                </button>
+              </div>
+            </form>
           </div>
-        </Section>
-
-        {/* GST + AMOUNT SUMMARY */}
-
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 print:grid-cols-2 print:gap-3">
-          <Section
-            title="GST Breakdown"
-            icon={<Hash size={19} className="text-blue-600" />}
-          >
-            <InfoRow
-              label="Taxable Value"
-              value={currency(purchase.taxableValue)}
-            />
-
-            {purchase.supplyType === "INTRA_STATE" ? (
-              <>
-                <InfoRow label="CGST" value={currency(purchase.totalCgst)} />
-                <InfoRow label="SGST" value={currency(purchase.totalSgst)} />
-              </>
-            ) : (
-              <InfoRow label="IGST" value={currency(purchase.totalIgst)} />
-            )}
-
-            <InfoRow label="Total GST" value={currency(purchase.totalTax)} />
-            <InfoRow label="Tax Type" value={taxType} />
-          </Section>
-
-          <Section
-            title="Amount Summary"
-            icon={<IndianRupee size={19} className="text-blue-600" />}
-          >
-            <InfoRow label="Subtotal" value={currency(purchase.subtotal)} />
-            <InfoRow
-              label="Discount"
-              value={currency(purchase.totalDiscount)}
-            />
-            <InfoRow
-              label="Taxable Value"
-              value={currency(purchase.taxableValue)}
-            />
-            <InfoRow label="Total GST" value={currency(purchase.totalTax)} />
-            <InfoRow
-              label="Other Charges"
-              value={currency(purchase.otherCharges)}
-            />
-            <InfoRow label="Round Off" value={currency(purchase.roundOff)} />
-
-            <div className="mt-3 flex justify-between border-t border-gray-200 pt-4 print:pt-2">
-              <span className="font-bold text-gray-900">Grand Total</span>
-              <span className="text-xl font-bold text-blue-700 print:text-base print:text-black">
-                {currency(purchase.grandTotal)}
-              </span>
-            </div>
-          </Section>
-        </div>
-
-        {/* NOTES */}
-
-        {purchase.notes && (
-          <Section title="Purchase Notes" className="print:hidden ">
-            <p className="text-sm text-gray-600">{purchase.notes}</p>
-          </Section>
         )}
-
-        {/* PAYMENT HISTORY */}
 
         <Section
           title="Payment History"
-          icon={<CreditCard size={19} className="text-blue-600" />}
-          className="print:hidden"
+          icon={<CreditCard size={18} className="text-blue-600" />}
         >
-          <p className="mb-3 text-xs text-gray-500">
+          <p className="mb-3 text-xs text-slate-500">
             {payments.length} payment records
           </p>
-
           {payments.length === 0 ? (
-            <p className="py-5 text-center text-sm text-gray-500">
+            <p className="py-5 text-center text-sm text-slate-500">
               No payments recorded.
             </p>
           ) : (
-            <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full min-w-[650px] text-left text-sm print:min-w-0 print:text-[10px]">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[650px] text-left text-sm">
                 <thead>
-                  <tr className="border-y border-gray-200 bg-gray-50 text-xs uppercase text-gray-500 print:bg-gray-100">
+                  <tr className="border-y bg-slate-50 text-xs uppercase text-slate-500">
                     <th className="px-3 py-3">Payment Number</th>
                     <th className="px-3 py-3">Date</th>
                     <th className="px-3 py-3">Mode</th>
                     <th className="px-3 py-3">Reference</th>
                     <th className="px-3 py-3 text-right">Amount</th>
-                    <th className="px-3 py-3 text-right print:hidden">
-                      Action
-                    </th>
+                    <th className="px-3 py-3 text-right">Action</th>
                   </tr>
                 </thead>
-
                 <tbody>
                   {payments.map((payment) => (
-                    <tr
-                      key={payment._id}
-                      className="border-b border-gray-100 print:border-gray-300"
-                    >
+                    <tr key={payment._id} className="border-b">
                       <td className="px-3 py-3 font-medium">
                         {payment.paymentNumber}
                       </td>
@@ -908,16 +1065,16 @@ export default function PurchaseDetailsPage() {
                       </td>
                       <td className="px-3 py-3">{payment.paymentMode}</td>
                       <td className="px-3 py-3">
-                        {payment.transactionReference || "-"}
+                        {payment.transactionReference || "—"}
                       </td>
-                      <td className="px-3 py-3 text-right font-semibold text-green-700 print:text-black">
+                      <td className="px-3 py-3 text-right font-semibold">
                         {currency(payment.amount)}
                       </td>
-                      <td className="px-3 py-3 text-right print:hidden">
+                      <td className="px-3 py-3 text-right">
                         <button
                           onClick={() => handleCancelPayment(payment._id)}
                           disabled={actionLoading || payment.isCancelled}
-                          className="rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                          className="rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 disabled:opacity-50"
                         >
                           Cancel
                         </button>
@@ -929,167 +1086,316 @@ export default function PurchaseDetailsPage() {
             </div>
           )}
         </Section>
-
-        {/* PAYMENT FORM - SCREEN ONLY */}
-
-        {showPaymentForm && purchase.purchaseStatus === "RECEIVED" && (
-          <div className="rounded-xl border border-blue-200 bg-white p-5 shadow-sm print:hidden">
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold text-gray-900">
-                  Add Supplier Payment
-                </h2>
-                <p className="mt-1 text-sm text-gray-500">
-                  Remaining balance: {currency(purchase.balanceDue)}
-                </p>
-              </div>
-
-              <button
-                onClick={() => setShowPaymentForm(false)}
-                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
-              >
-                <XCircle size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddPayment}>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Payment Amount *
-                  </label>
-                  <input
-                    type="number"
-                    min="0.01"
-                    max={purchase.balanceDue}
-                    step="0.01"
-                    required
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="Enter amount"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Payment Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={paymentDate}
-                    onChange={(e) => setPaymentDate(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Payment Mode *
-                  </label>
-                  <select
-                    value={paymentMode}
-                    onChange={(e) => setPaymentMode(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 outline-none focus:border-blue-500"
-                  >
-                    <option value="CASH">Cash</option>
-                    <option value="UPI">UPI</option>
-                    <option value="BANK">Bank Transfer</option>
-                    <option value="CHEQUE">Cheque</option>
-                    <option value="OTHER">Other</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Transaction Reference
-                  </label>
-                  <input
-                    type="text"
-                    value={transactionReference}
-                    onChange={(e) => setTransactionReference(e.target.value)}
-                    placeholder="UPI ID / Cheque number"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div className="md:col-span-2">
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Notes
-                  </label>
-                  <input
-                    type="text"
-                    value={paymentNotes}
-                    onChange={(e) => setPaymentNotes(e.target.value)}
-                    placeholder="Payment remarks"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-5 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowPaymentForm(false)}
-                  className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                  <Plus size={17} />
-                  {actionLoading ? "Saving..." : "Save Payment"}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* SCREEN FOOTER */}
-
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-5 print:hidden">
-          <Link
-            href="/admin/billing/purchases"
-            className="inline-flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-blue-600"
-          >
-            <ArrowLeft size={16} />
-            Back to Purchase List
-          </Link>
-
-          <button
-            onClick={handlePrint}
-            className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-gray-700"
-          >
-            <Printer size={17} />
-            Print Purchase
-          </button>
-        </div>
-      </div>
-
-      {/* =================================================
-          PROFESSIONAL PRINT STYLES
-      ================================================= */}
+      </section>
 
       <style jsx global>{`
         @page {
           size: A4 portrait;
-          margin: 5mm;
+          margin: 7mm;
+        }
+
+        .purchase-paper {
+          color: #111;
+          font-family: Arial, Helvetica, sans-serif;
+          font-size: 10px;
+          line-height: 1.35;
+        }
+
+        .invoice-topline {
+          display: flex;
+          justify-content: space-between;
+          border-bottom: 1px solid #111;
+          padding-bottom: 4px;
+          margin-bottom: 8px;
+          font-size: 9px;
+          font-weight: 700;
+          letter-spacing: 0.3px;
+        }
+
+        .invoice-header {
+          display: grid;
+          grid-template-columns: 1.2fr 1fr;
+          border: 1px solid #111;
+        }
+
+        .supplier-heading,
+        .invoice-title-block {
+          padding: 10px;
+        }
+
+        .supplier-heading {
+          border-right: 1px solid #111;
+        }
+
+        .supplier-heading h2 {
+          margin: 0 0 5px;
+          font-size: 16px;
+          font-weight: 800;
+          text-transform: uppercase;
+        }
+
+        .supplier-heading p,
+        .invoice-title-block p {
+          margin: 2px 0;
+          overflow-wrap: anywhere;
+        }
+
+        .invoice-title-block {
+          text-align: right;
+        }
+
+        .invoice-title-block h1 {
+          margin: 0 0 5px;
+          font-size: 15px;
+          font-weight: 800;
+        }
+
+        .copy-label {
+          margin-bottom: 7px !important;
+          font-size: 9px;
+          font-weight: 700;
+        }
+
+        .invoice-info-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          margin-top: 8px;
+          border: 1px solid #111;
+        }
+
+        .invoice-panel {
+          padding: 8px;
+          min-width: 0;
+        }
+
+        .invoice-panel + .invoice-panel {
+          border-left: 1px solid #111;
+        }
+
+        .invoice-panel h3,
+        .tax-summary h3,
+        .invoice-footer-grid h3 {
+          margin: 0 0 5px;
+          padding-bottom: 4px;
+          border-bottom: 1px solid #777;
+          font-size: 10px;
+          font-weight: 800;
+        }
+
+        .invoice-panel p {
+          margin: 2px 0;
+          overflow-wrap: anywhere;
+        }
+
+        .party-name {
+          font-weight: 800;
+          text-transform: uppercase;
+        }
+
+        .items-section {
+          margin-top: 8px;
+          border: 1px solid #111;
+        }
+
+        .invoice-items,
+        .tax-summary table {
+          width: 100%;
+          border-collapse: collapse;
+          table-layout: fixed;
+        }
+
+        .invoice-items th,
+        .invoice-items td,
+        .tax-summary th,
+        .tax-summary td {
+          border: 1px solid #111;
+          padding: 5px 4px;
+          vertical-align: middle;
+          overflow-wrap: anywhere;
+        }
+
+        .invoice-items th,
+        .tax-summary th {
+          background: #f2f2f2;
+          font-size: 8px;
+          font-weight: 800;
+          text-align: left;
+        }
+
+        .invoice-items td {
+          font-size: 8.5px;
+        }
+
+        .invoice-items small {
+          display: block;
+          margin-top: 2px;
+          font-size: 7px;
+        }
+
+        .center {
+          text-align: center !important;
+        }
+        .right {
+          text-align: right !important;
+        }
+
+        .invoice-bottom-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+          margin-top: 8px;
+          align-items: start;
+        }
+
+        .left-bottom {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          min-width: 0;
+        }
+
+        .tax-summary,
+        .amount-words,
+        .invoice-notes,
+        .totals-table {
+          border: 1px solid #111;
+        }
+
+        .tax-summary h3 {
+          padding: 5px 6px;
+          margin: 0;
+          border-bottom: 1px solid #111;
+        }
+
+        .tax-summary table {
+          font-size: 8px;
+        }
+
+        .tax-summary th,
+        .tax-summary td {
+          padding: 4px;
+        }
+
+        .amount-words,
+        .invoice-notes {
+          padding: 7px;
+        }
+
+        .amount-words p,
+        .invoice-notes p {
+          margin: 4px 0 0;
+        }
+
+        .totals-table > div {
+          display: flex;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 5px 7px;
+          border-bottom: 1px solid #777;
+        }
+
+        .totals-table > div:last-child {
+          border-bottom: 0;
+        }
+
+        .totals-table b {
+          text-align: right;
+          white-space: nowrap;
+        }
+
+        .totals-table .grand-total {
+          background: #f1f1f1;
+          border-top: 1px solid #111;
+          border-bottom: 1px solid #111;
+          font-weight: 800;
+        }
+
+        .invoice-footer-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+          margin-top: 8px;
+          border: 1px solid #111;
+        }
+
+        .invoice-footer-grid > div {
+          padding: 8px;
+          min-width: 0;
+        }
+
+        .invoice-footer-grid > div + div {
+          border-left: 1px solid #111;
+        }
+
+        .invoice-footer-grid p {
+          margin: 3px 0;
+        }
+
+        .computer-generated {
+          margin-top: 8px !important;
+          font-size: 8px;
+          font-style: italic;
+        }
+
+        .signature-row {
+          display: flex;
+          justify-content: flex-end;
+          margin-top: 8px;
+        }
+
+        .signature-row > div {
+          width: 220px;
+          text-align: center;
+        }
+
+        .signature-line {
+          height: 32px;
+          margin-top: 5px;
+          border-bottom: 1px solid #111;
+        }
+
+        .signature-row span {
+          display: block;
+          margin-top: 3px;
+        }
+
+        @media (max-width: 640px) {
+          .invoice-header,
+          .invoice-info-grid,
+          .invoice-bottom-grid,
+          .invoice-footer-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .supplier-heading,
+          .invoice-panel + .invoice-panel,
+          .invoice-footer-grid > div + div {
+            border-right: 0;
+            border-left: 0;
+            border-top: 1px solid #111;
+          }
+
+          .invoice-title-block {
+            text-align: left;
+            border-top: 1px solid #111;
+          }
+
+          .invoice-items {
+            min-width: 760px;
+          }
+
+          .items-section {
+            overflow-x: auto;
+          }
         }
 
         @media print {
           html,
           body {
             width: 100% !important;
-            height: auto !important;
             margin: 0 !important;
             padding: 0 !important;
-            background: white !important;
-            font-size: 8px !important;
+            background: #fff !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
@@ -1104,117 +1410,70 @@ export default function PurchaseDetailsPage() {
           }
 
           #purchase-print-area {
-            position: static !important;
+            position: absolute !important;
+            inset: 0 auto auto 0 !important;
             width: 100% !important;
             max-width: none !important;
-            height: auto !important;
-            min-height: 0 !important;
             margin: 0 !important;
             padding: 0 !important;
-            overflow: visible !important;
-            font-size: 8px !important;
-            line-height: 1.2 !important;
-            color: #111 !important;
-            background: white !important;
+            box-shadow: none !important;
           }
 
-          #purchase-print-area .print\:hidden,
-          #purchase-print-area .no-print {
+          .no-print {
             display: none !important;
           }
 
-          #purchase-print-area .space-y-6 > :not([hidden]) ~ :not([hidden]) {
-            margin-top: 5px !important;
-          }
-
-          #purchase-print-area .space-y-4 > :not([hidden]) ~ :not([hidden]) {
-            margin-top: 4px !important;
-          }
-
-          #purchase-print-area h1 {
-            font-size: 15px !important;
-            line-height: 1.2 !important;
-            margin: 2px 0 !important;
-          }
-
-          #purchase-print-area h2 {
-            font-size: 10px !important;
+          .purchase-paper {
+            font-size: 8px !important;
             line-height: 1.2 !important;
           }
 
-          #purchase-print-area h3 {
-            font-size: 9px !important;
-          }
-
-          #purchase-print-area p,
-          #purchase-print-area span {
-            line-height: 1.2 !important;
-          }
-
-          #purchase-print-area section,
-          #purchase-print-area .rounded-xl,
-          #purchase-print-area .rounded-lg {
-            margin-bottom: 3px !important;
-            padding: 4px !important;
-            box-shadow: none !important;
+          .invoice-header,
+          .invoice-info-grid,
+          .invoice-bottom-grid,
+          .invoice-footer-grid,
+          .items-section,
+          .tax-summary,
+          .amount-words,
+          .invoice-notes,
+          .totals-table {
             break-inside: avoid !important;
             page-break-inside: avoid !important;
           }
 
-          #purchase-print-area section > div:first-child {
-            padding: 4px 6px !important;
+          .invoice-items th,
+          .invoice-items td,
+          .tax-summary th,
+          .tax-summary td {
+            padding: 3px 2px !important;
           }
 
-          #purchase-print-area section > div:last-child {
-            padding: 5px 6px !important;
-          }
-
-          #purchase-print-area .grid {
-            gap: 5px !important;
-          }
-
-          #purchase-print-area table {
-            width: 100% !important;
-            min-width: 0 !important;
-            border-collapse: collapse !important;
-            table-layout: fixed !important;
+          .invoice-items th,
+          .tax-summary th {
             font-size: 7px !important;
           }
 
-          #purchase-print-area th,
-          #purchase-print-area td {
-            padding: 4px 3px !important;
-            overflow-wrap: anywhere !important;
-            white-space: normal !important;
+          .invoice-items td,
+          .tax-summary td {
+            font-size: 7px !important;
           }
 
-          #purchase-print-area button,
-          #purchase-print-area a {
-            display: none !important;
+          .supplier-heading h2,
+          .invoice-title-block h1 {
+            font-size: 12px !important;
           }
 
-          #purchase-print-area svg {
-            width: 11px !important;
-            height: 11px !important;
-          }
-
-          #purchase-print-area .text-xl {
-            font-size: 13px !important;
-          }
-
-          #purchase-print-area .text-2xl {
-            font-size: 15px !important;
-          }
-
-          #purchase-print-area .text-sm {
+          .invoice-panel h3,
+          .tax-summary h3,
+          .invoice-footer-grid h3 {
             font-size: 8px !important;
           }
 
-          #purchase-print-area .text-xs {
-            font-size: 7px !important;
+          .totals-table > div {
+            padding: 3px 5px !important;
           }
         }
       `}</style>
-    </>
+    </div>
   );
 }
