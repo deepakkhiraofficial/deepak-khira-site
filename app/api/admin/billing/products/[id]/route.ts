@@ -108,22 +108,31 @@ export async function PATCH(
       return respond(false, "Invalid JSON request body.", null, 400);
     }
 
-    const allowedFields = [
-      "name",
-      "brand",
-      "sku",
-      "description",
-      "productType",
-      "hsnSacCode",
-      "category",
-      "unit",
-      "gstRate",
-      "purchasePrice",
-      "sellingPrice",
-      "taxType",
-      "openingStock",
-      "isActive",
-    ];
+    
+const allowedFields = [
+  "name",
+  "brand",
+  "sku",
+  "barcode",
+  "description",
+  "productType",
+  "hsnSacCode",
+  "category",
+  "size",
+  "unit",
+  "manufacturer",
+  "countryOfOrigin",
+  "gstRate",
+  "mrp",
+  "purchasePrice",
+  "sellingPrice",
+  "taxType",
+  "openingStock",
+  "minimumStockLevel",
+  "lowStockAlertEnabled",
+  "tags",
+  "isActive",
+];
 
     const updates: Record<string, any> = {};
 
@@ -159,6 +168,71 @@ export async function PATCH(
     if (updates.sku !== undefined) {
       updates.sku = String(updates.sku).trim().toUpperCase();
     }
+
+
+if (updates.barcode !== undefined) {
+  updates.barcode = String(updates.barcode).trim();
+
+  if (updates.barcode.length > 100) {
+    return respond(false, "Barcode cannot exceed 100 characters.", null, 400);
+  }
+}
+
+if (updates.size !== undefined) {
+  updates.size = String(updates.size).trim();
+
+  if (updates.size.length > 100) {
+    return respond(false, "Product size cannot exceed 100 characters.", null, 400);
+  }
+}
+
+if (updates.category !== undefined) {
+  updates.category = String(updates.category).trim();
+}
+
+if (updates.manufacturer !== undefined) {
+  updates.manufacturer = String(updates.manufacturer).trim();
+
+  if (updates.manufacturer.length > 150) {
+    return respond(false, "Manufacturer cannot exceed 150 characters.", null, 400);
+  }
+}
+
+if (updates.countryOfOrigin !== undefined) {
+  updates.countryOfOrigin = String(updates.countryOfOrigin).trim();
+
+  if (updates.countryOfOrigin.length > 100) {
+    return respond(false, "Country of origin cannot exceed 100 characters.", null, 400);
+  }
+}
+
+if (updates.unit !== undefined) {
+  updates.unit = String(updates.unit).trim().toUpperCase();
+
+  if (!updates.unit || updates.unit.length > 20) {
+    return respond(false, "Invalid product unit.", null, 400);
+  }
+}
+
+if (updates.tags !== undefined) {
+  if (!Array.isArray(updates.tags)) {
+    return respond(false, "Tags must be an array.", null, 400);
+  }
+
+  const tags = updates.tags.map((tag: unknown) => String(tag).trim()).filter(Boolean);
+
+  if (tags.length > 30 || tags.some((tag: string) => tag.length > 50)) {
+    return respond(false, "Maximum 30 tags are allowed, with 50 characters each.", null, 400);
+  }
+
+  updates.tags = [...new Set(tags)];
+}
+
+if (updates.lowStockAlertEnabled !== undefined &&
+    typeof updates.lowStockAlertEnabled !== "boolean") {
+  return respond(false, "Invalid low stock alert setting.", null, 400);
+}
+
 
     if (updates.productType !== undefined) {
       updates.productType = String(updates.productType).toUpperCase();
@@ -212,15 +286,25 @@ export async function PATCH(
       }
     }
 
-    for (const field of ["purchasePrice", "sellingPrice", "openingStock"]) {
-      if (updates[field] !== undefined) {
-        const value = Number(updates[field]);
-        if (!Number.isFinite(value) || value < 0) {
-          return respond(false, `Invalid ${field}.`, null, 400);
-        }
-        updates[field] = value;
-      }
+    
+for (const field of [
+  "mrp",
+  "purchasePrice",
+  "sellingPrice",
+  "openingStock",
+  "minimumStockLevel",
+]) {
+  if (updates[field] !== undefined) {
+    const value = Number(updates[field]);
+
+    if (!Number.isFinite(value) || value < 0) {
+      return respond(false, `Invalid ${field}.`, null, 400);
     }
+
+    updates[field] = value;
+  }
+}
+
 
     if (
       updates.isActive !== undefined &&
@@ -256,58 +340,66 @@ export async function PATCH(
           throw new Error("DUPLICATE_SKU");
         }
       }
-
-      const nextProductType =
-        updates.productType ?? existingProduct.productType ?? "GOODS";
-
       // Legacy products may have openingStock populated while currentStock
       // remains at its schema default (0), with no stock ledger yet.
       // Seed that legacy balance once. Never reset products with movement history.
-      if (nextProductType === "GOODS") {
-        const openingMovementExists = await BillingStockLedger.exists({
-          ownerId: admin.id,
-          businessProfileId: existingProduct.businessProfileId,
-          productId: existingProduct._id,
-        }).session(session);
+     
+const nextProductType =
+updates.productType ?? existingProduct.productType ?? "GOODS";
 
-        if (!openingMovementExists) {
-          const openingStock = Number(
-            updates.openingStock ?? existingProduct.openingStock ?? 0
-          );
+if (nextProductType === "GOODS") {
+const openingMovementExists = await BillingStockLedger.exists({
+  ownerId: admin.id,
+  businessProfileId: existingProduct.businessProfileId,
+  productId: existingProduct._id,
+}).session(session);
 
-          const existingCurrentStock = Number(
-            existingProduct.currentStock ?? 0
-          );
+const openingStockChanged =
+  updates.openingStock !== undefined &&
+  Number(updates.openingStock) !==
+    Number(existingProduct.openingStock ?? 0);
 
-          const initialCurrentStock =
-            existingCurrentStock > 0 ? existingCurrentStock : openingStock;
+if (!openingMovementExists) {
+  const openingStock = Number(
+    updates.openingStock ?? existingProduct.openingStock ?? 0
+  );
 
-          updates.currentStock = roundQuantity(initialCurrentStock);
+  const existingCurrentStock = Number(
+    existingProduct.currentStock ?? 0
+  );
 
-          await BillingStockLedger.create(
-            [
-              {
-                ownerId: admin.id,
-                businessProfileId: existingProduct.businessProfileId,
-                productId: existingProduct._id,
-                movementType: "OPENING",
-                referenceModel: "MANUAL",
-                referenceId: null,
-                referenceNumber: "",
-                quantityIn: initialCurrentStock,
-                quantityOut: 0,
-                balanceAfter: initialCurrentStock,
-                unit: updates.unit ?? existingProduct.unit ?? "PCS",
-                movementDate: new Date(),
-                notes: "Opening stock initialized for legacy product",
-              },
-            ],
-            { session }
-          );
-        }
-      } else if (nextProductType === "SERVICE") {
-        updates.currentStock = 0;
-      }
+  const initialCurrentStock =
+    existingCurrentStock > 0 ? existingCurrentStock : openingStock;
+
+  updates.currentStock = roundQuantity(initialCurrentStock);
+
+  await BillingStockLedger.create(
+    [
+      {
+        ownerId: admin.id,
+        businessProfileId: existingProduct.businessProfileId,
+        productId: existingProduct._id,
+        movementType: "OPENING",
+        referenceModel: "MANUAL",
+        referenceId: null,
+        referenceNumber: "",
+        quantityIn: initialCurrentStock,
+        quantityOut: 0,
+        balanceAfter: initialCurrentStock,
+        unit: updates.unit ?? existingProduct.unit ?? "PCS",
+        movementDate: new Date(),
+        notes: "Opening stock initialized for legacy product",
+      },
+    ],
+    { session }
+  );
+} else if (openingStockChanged) {
+  throw new Error("OPENING_STOCK_LOCKED");
+}
+} else if (nextProductType === "SERVICE") {
+updates.currentStock = 0;
+}
+
 
       updatedProduct = await BillingProduct.findOneAndUpdate(
         {
@@ -331,6 +423,14 @@ export async function PATCH(
   } catch (error: any) {
     if (error?.message === "PRODUCT_NOT_FOUND") {
       return respond(false, "Product not found.", null, 404);
+    }
+    if (error?.message === "OPENING_STOCK_LOCKED") {
+      return respond(
+        false,
+        "Opening stock cannot be changed after stock movements have started.",
+        null,
+        409
+      );
     }
 
     if (error?.message === "DUPLICATE_SKU" || error?.code === 11000) {

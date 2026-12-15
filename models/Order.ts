@@ -233,7 +233,6 @@ const OrderSchema = new mongoose.Schema(
           "partially_refunded",
         ],
         default: "none",
-        index: true,
       },
 
       refundedAmount: {

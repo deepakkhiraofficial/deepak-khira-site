@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState,useEffect } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -98,6 +98,21 @@ type Gstr1Data = {
     source: string;
     filingStatus: string;
   };
+};
+
+type BusinessProfile = {
+  _id: string;
+  legalName: string;
+  tradeName?: string;
+  gstin?: string;
+  isDefault?: boolean;
+  isActive?: boolean;
+};
+
+type BusinessProfilesResponse = {
+  success: boolean;
+  message: string;
+  data: BusinessProfile[];
 };
 
 type ApiResponse = {
@@ -208,12 +223,94 @@ export default function Gstr1Page() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const [businessProfiles, setBusinessProfiles] = useState<BusinessProfile[]>(
+    []
+  );
+  const [profilesLoading, setProfilesLoading] = useState(true);
+  const [profilesError, setProfilesError] = useState("");
+
+  const activeBusinessProfiles = businessProfiles.filter(
+    (profile) => profile.isActive !== false
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchBusinessProfiles() {
+      try {
+        setProfilesLoading(true);
+        setProfilesError("");
+
+        const response = await fetch("/api/admin/billing/business-profile", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+          headers: {
+            Accept: "application/json",
+          },
+        });
+
+        const result: BusinessProfilesResponse = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Unable to load Business Profiles."
+          );
+        }
+
+        const profiles = Array.isArray(result.data) ? result.data : [];
+
+        if (cancelled) return;
+
+        setBusinessProfiles(profiles);
+
+        const activeProfiles = profiles.filter(
+          (profile) => profile.isActive !== false
+        );
+
+        setBusinessProfileId((currentId) => {
+          if (
+            currentId &&
+            activeProfiles.some((profile) => profile._id === currentId)
+          ) {
+            return currentId;
+          }
+
+          const defaultProfile = activeProfiles.find(
+            (profile) => profile.isDefault
+          );
+
+          return defaultProfile?._id || activeProfiles[0]?._id || "";
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setProfilesError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load Business Profiles."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setProfilesLoading(false);
+        }
+      }
+    }
+
+    fetchBusinessProfiles();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+
   const fetchReport = useCallback(async () => {
     setError("");
     setSuccess("");
 
-    if (!businessProfileId.trim()) {
-      setError("Please enter a valid Business Profile ID.");
+    if (!businessProfileId) {
+      setError("Please select a Business Profile.");
       return;
     }
 
@@ -403,28 +500,70 @@ export default function Gstr1Page() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
+          {/* BUSINESS PROFILE DROPDOWN */}
           <div className="lg:col-span-2">
             <label
               htmlFor="businessProfileId"
               className="mb-2 block text-sm font-semibold text-slate-700"
             >
-              Business Profile ID
+              Select Business Profile
             </label>
+
             <div className="relative">
               <Building2
                 size={17}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
-              <input
+
+              <select
                 id="businessProfileId"
                 value={businessProfileId}
                 onChange={(event) => setBusinessProfileId(event.target.value)}
-                placeholder="Enter Business Profile ID"
-                className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-3 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              />
+                disabled={
+                  profilesLoading || activeBusinessProfiles.length === 0
+                }
+                className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50"
+              >
+                <option value="">
+                  {profilesLoading
+                    ? "Loading Business Profiles..."
+                    : activeBusinessProfiles.length === 0
+                      ? "No Business Profile Available"
+                      : "Select Business Profile"}
+                </option>
+
+                {activeBusinessProfiles.map((profile) => (
+                  <option key={profile._id} value={profile._id}>
+                    {profile.tradeName || profile.legalName}
+                    {profile.gstin ? ` — ${profile.gstin}` : ""}
+                    {profile.isDefault ? " (Default)" : ""}
+                  </option>
+                ))}
+              </select>
             </div>
+
+            {profilesError && (
+              <p className="mt-2 text-xs font-medium text-red-600">
+                {profilesError}
+              </p>
+            )}
+
+            {!profilesLoading &&
+              !profilesError &&
+              activeBusinessProfiles.length === 0 && (
+                <p className="mt-2 text-xs text-slate-500">
+                  No active Business Profile found.{" "}
+                  <Link
+                    href="/admin/billing/settings"
+                    className="font-semibold text-blue-600 hover:underline"
+                  >
+                    Create Business Profile
+                  </Link>
+                </p>
+              )}
           </div>
 
+          {/* FROM DATE */}
           <div>
             <label
               htmlFor="from"
@@ -432,6 +571,7 @@ export default function Gstr1Page() {
             >
               From Date
             </label>
+
             <div className="relative">
               <CalendarDays
                 size={17}
@@ -447,6 +587,7 @@ export default function Gstr1Page() {
             </div>
           </div>
 
+          {/* TO DATE */}
           <div>
             <label
               htmlFor="to"
@@ -454,6 +595,7 @@ export default function Gstr1Page() {
             >
               To Date
             </label>
+
             <div className="relative">
               <CalendarDays
                 size={17}
@@ -470,11 +612,12 @@ export default function Gstr1Page() {
           </div>
         </div>
 
+        {/* ACTION BUTTONS */}
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={fetchReport}
-            disabled={loading}
+            disabled={loading || profilesLoading || !businessProfileId}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? (
@@ -489,7 +632,7 @@ export default function Gstr1Page() {
             <button
               type="button"
               onClick={fetchReport}
-              disabled={loading}
+              disabled={loading || profilesLoading || !businessProfileId}
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               <RefreshCw size={16} />
@@ -984,7 +1127,7 @@ export default function Gstr1Page() {
             Generate Your GSTR-1 Report
           </h3>
           <p className="mx-auto mt-2 max-w-lg text-sm text-slate-500">
-            Enter your Business Profile ID, select the return period and click
+            Select your Business Profile, choose the return period and click
             Generate GSTR-1 to review your outward supply details.
           </p>
         </div>

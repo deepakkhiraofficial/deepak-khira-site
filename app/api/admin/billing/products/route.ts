@@ -36,6 +36,7 @@ async function authorizeAdmin() {
   return admin;
 }
 
+
 function validateProduct(body: any) {
   const name = String(body.name || "").trim();
   const brand = String(body.brand || "").trim();
@@ -46,10 +47,25 @@ function validateProduct(body: any) {
   const gstRate = Number(body.gstRate);
   const purchasePrice = Number(body.purchasePrice);
   const sellingPrice = Number(body.sellingPrice);
+  const mrp = Number(body.mrp ?? 0);
   const openingStock = Number(body.openingStock ?? 0);
+  const minimumStockLevel = Number(body.minimumStockLevel ?? 0);
   const taxType = String(body.taxType || "EXCLUSIVE").toUpperCase();
 
+  const size = String(body.size || "").trim();
+  const barcode = String(body.barcode || "").trim();
+  const manufacturer = String(body.manufacturer || "").trim();
+  const countryOfOrigin = String(body.countryOfOrigin || "India").trim();
+
+  const tags = Array.isArray(body.tags)
+    ? body.tags.map((tag: unknown) => String(tag).trim()).filter(Boolean)
+    : [];
+
   if (!name) return "Product name is required.";
+
+  if (name.length > 200) {
+    return "Product name cannot exceed 200 characters.";
+  }
 
   if (brand.length > 100) {
     return "Brand name cannot exceed 100 characters.";
@@ -82,8 +98,12 @@ function validateProduct(body: any) {
     purchasePrice < 0 ||
     !Number.isFinite(sellingPrice) ||
     sellingPrice < 0 ||
+    !Number.isFinite(mrp) ||
+    mrp < 0 ||
     !Number.isFinite(openingStock) ||
-    openingStock < 0
+    openingStock < 0 ||
+    !Number.isFinite(minimumStockLevel) ||
+    minimumStockLevel < 0
   ) {
     return "Prices and stock must be valid non-negative numbers.";
   }
@@ -92,21 +112,49 @@ function validateProduct(body: any) {
     return "Invalid tax type.";
   }
 
+  if (size.length > 100) {
+    return "Product size cannot exceed 100 characters.";
+  }
+
+  if (barcode.length > 100) {
+    return "Barcode cannot exceed 100 characters.";
+  }
+
+  if (manufacturer.length > 150) {
+    return "Manufacturer cannot exceed 150 characters.";
+  }
+
+  if (countryOfOrigin.length > 100) {
+    return "Country of origin cannot exceed 100 characters.";
+  }
+
+  if (tags.length > 30 || tags.some((tag: string) => tag.length > 50)) {
+    return "Maximum 30 tags are allowed, with 50 characters each.";
+  }
+
   return {
     businessProfileId,
     name,
     brand,
     sku: String(body.sku || "").trim().toUpperCase(),
+    barcode,
     description: String(body.description || "").trim(),
     productType,
     hsnSacCode,
     category: String(body.category || "").trim(),
+    size,
     unit,
+    manufacturer,
+    countryOfOrigin,
     gstRate,
+    mrp,
     purchasePrice,
     sellingPrice,
     taxType,
     openingStock,
+    minimumStockLevel,
+    lowStockAlertEnabled: body.lowStockAlertEnabled !== false,
+    tags: [...new Set(tags)],
     isActive: body.isActive !== false,
   };
 }
@@ -151,7 +199,9 @@ export async function GET(request: NextRequest) {
         { name: { $regex: escaped, $options: "i" } },
         { brand: { $regex: escaped, $options: "i" } },
         { sku: { $regex: escaped, $options: "i" } },
+        { barcode: { $regex: escaped, $options: "i" } },
         { hsnSacCode: { $regex: escaped, $options: "i" } },
+        { category: { $regex: escaped, $options: "i" } },
       ];
     }
 

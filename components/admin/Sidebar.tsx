@@ -33,6 +33,7 @@ import {
   Warehouse,
   Route,
   CalendarCheck,
+  Building2,
 } from "lucide-react";
 
 type NavLinkItem = {
@@ -171,8 +172,9 @@ const gstLinks: NavLinkItem[] = [
   { href: "/admin/billing/gstr-3b", label: "GSTR-3B", icon: FileText },
   {
     href: "/admin/billing/settings",
-    label: "Billing Settings",
-    icon: Settings2,
+    label: "Business Profiles",
+    description: "Create & manage business profiles",
+    icon: Building2,
   },
 ];
 

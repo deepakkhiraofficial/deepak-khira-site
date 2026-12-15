@@ -236,6 +236,8 @@ function buildPurchaseRow(
 ) {
   const isPurchase = type === "PURCHASE";
 
+  const supplier = document.supplier || {};
+
   const tax = getDocumentTax({
     taxableAmount: document.taxableValue,
     totalCgst: document.totalCgst,
@@ -247,13 +249,32 @@ function buildPurchaseRow(
   return {
     id: String(document._id),
     documentType: type,
+
     documentNumber: isPurchase
       ? document.purchaseNumber
       : document.returnNumber,
-    date: isPurchase ? document.purchaseDate : document.returnDate,
-    supplierName: document.supplierName || document.companyName || "",
-    supplierGstin: document.gstin || "",
-    supplierType: document.supplierType || "",
+
+    date: isPurchase
+      ? document.purchaseDate
+      : document.returnDate,
+
+    supplierName:
+      supplier.supplierName ||
+      supplier.companyName ||
+      document.supplierName ||
+      document.companyName ||
+      "",
+
+    supplierGstin:
+      supplier.gstin ||
+      document.gstin ||
+      "",
+
+    supplierType:
+      supplier.supplierType ||
+      document.supplierType ||
+      "",
+
     taxableValue: tax.taxableValue,
     cgst: tax.cgst,
     sgst: tax.sgst,
@@ -382,7 +403,7 @@ export async function GET(request: NextRequest) {
         },
       })
         .select(
-          "purchaseNumber purchaseDate supplierName companyName gstin supplierType items taxableValue totalCgst totalSgst totalIgst totalTax grandTotal"
+          "purchaseNumber purchaseDate supplier items taxableValue totalCgst totalSgst totalIgst totalTax grandTotal"
         )
         .sort({ purchaseDate: 1 })
         .lean(),
@@ -396,7 +417,7 @@ export async function GET(request: NextRequest) {
         },
       })
         .select(
-          "returnNumber returnDate supplierName companyName gstin supplierType items taxableValue totalCgst totalSgst totalIgst totalTax grandTotal"
+          "returnNumber returnDate supplier items taxableValue totalCgst totalSgst totalIgst totalTax grandTotal"
         )
         .sort({ returnDate: 1 })
         .lean(),
@@ -573,11 +594,17 @@ export async function GET(request: NextRequest) {
       addTax(target, tax);
     };
 
+    const getSupplierType = (document: AnyRecord) =>
+      String(
+        document?.supplier?.supplierType ||
+          document?.supplierType ||
+          ""
+      )
+        .trim()
+        .toUpperCase();
+
     for (const purchase of purchases as AnyRecord[]) {
-      if (
-        String(purchase.supplierType || "").toUpperCase() ===
-        "REGISTERED"
-      ) {
+      if (getSupplierType(purchase) === "REGISTERED") {
         addPurchaseTax(purchase, registeredPurchaseTax);
       } else {
         addPurchaseTax(purchase, unregisteredPurchaseTax);
@@ -585,10 +612,7 @@ export async function GET(request: NextRequest) {
     }
 
     for (const purchaseReturn of purchaseReturns as AnyRecord[]) {
-      if (
-        String(purchaseReturn.supplierType || "").toUpperCase() ===
-        "REGISTERED"
-      ) {
+      if (getSupplierType(purchaseReturn) === "REGISTERED") {
         addPurchaseTax(purchaseReturn, registeredReturnTax);
       }
     }

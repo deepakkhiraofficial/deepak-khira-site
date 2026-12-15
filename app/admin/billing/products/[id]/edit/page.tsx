@@ -4,37 +4,52 @@ import { useEffect, useState, FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Save, Loader2, Package } from "lucide-react";
-
 type ProductForm = {
   name: string;
   brand: string;
   sku: string;
+  barcode: string;
+  size: string;
+  manufacturer: string;
+  countryOfOrigin: string;
   description: string;
   productType: string;
   hsnSacCode: string;
   category: string;
   unit: string;
   gstRate: string;
+  mrp: string;
   purchasePrice: string;
   sellingPrice: string;
   taxType: string;
   openingStock: string;
+  minimumStockLevel: string;
+  lowStockAlertEnabled: string;
+  tags: string;
 };
 
 const initialForm: ProductForm = {
   name: "",
   brand: "",
   sku: "",
+  barcode: "",
+  size: "",
+  manufacturer: "",
+  countryOfOrigin: "India",
   description: "",
   productType: "GOODS",
   hsnSacCode: "",
   category: "",
   unit: "PCS",
   gstRate: "18",
+  mrp: "0",
   purchasePrice: "0",
   sellingPrice: "0",
   taxType: "EXCLUSIVE",
   openingStock: "0",
+  minimumStockLevel: "0",
+  lowStockAlertEnabled: "true",
+  tags: "",
 };
 
 export default function EditBillingProductPage() {
@@ -77,17 +92,26 @@ export default function EditBillingProductPage() {
           name: product.name || "",
           brand: product.brand || "",
           sku: product.sku || "",
+          barcode: product.barcode || "",
+          size: product.size || "",
+          manufacturer: product.manufacturer || "",
+          countryOfOrigin: product.countryOfOrigin || "India",
           description: product.description || "",
           productType: product.productType || "GOODS",
           hsnSacCode: product.hsnSacCode || "",
           category: product.category || "",
           unit: product.unit || "PCS",
           gstRate: String(product.gstRate ?? 18),
+          mrp: String(product.mrp ?? 0),
           purchasePrice: String(product.purchasePrice ?? 0),
           sellingPrice: String(product.sellingPrice ?? 0),
           taxType: product.taxType || "EXCLUSIVE",
           openingStock: String(product.openingStock ?? 0),
+          minimumStockLevel: String(product.minimumStockLevel ?? 0),
+          lowStockAlertEnabled: String(product.lowStockAlertEnabled ?? true),
+          tags: Array.isArray(product.tags) ? product.tags.join(", ") : "",
         });
+
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Unable to load product."
@@ -130,7 +154,13 @@ export default function EditBillingProductPage() {
       return;
     }
 
-    const numbers = [form.purchasePrice, form.sellingPrice, form.openingStock];
+    const numbers = [
+      form.mrp,
+      form.purchasePrice,
+      form.sellingPrice,
+      form.openingStock,
+      form.minimumStockLevel,
+    ];
 
     if (
       numbers.some(
@@ -155,11 +185,27 @@ export default function EditBillingProductPage() {
         },
         body: JSON.stringify({
           ...form,
+          name: form.name.trim(),
           brand: form.brand.trim(),
+          sku: form.sku.trim(),
+          barcode: form.barcode.trim(),
+          size: form.size.trim(),
+          manufacturer: form.manufacturer.trim(),
+          countryOfOrigin: form.countryOfOrigin.trim(),
+
           gstRate: Number(form.gstRate),
+          mrp: Number(form.mrp),
           purchasePrice: Number(form.purchasePrice),
           sellingPrice: Number(form.sellingPrice),
           openingStock: Number(form.openingStock),
+          minimumStockLevel: Number(form.minimumStockLevel),
+
+          lowStockAlertEnabled: form.lowStockAlertEnabled === "true",
+
+          tags: form.tags
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean),
         }),
       });
 
@@ -272,6 +318,46 @@ export default function EditBillingProductPage() {
             </div>
 
             <div>
+              <label className={labelClass}>Barcode / EAN</label>
+              <input
+                className={fieldClass}
+                value={form.barcode}
+                onChange={(e) => updateField("barcode", e.target.value)}
+                placeholder="Enter barcode"
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>Size / Variant</label>
+              <input
+                className={fieldClass}
+                value={form.size}
+                onChange={(e) => updateField("size", e.target.value)}
+                placeholder="e.g. 100ml, 500g, Large"
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>Manufacturer</label>
+              <input
+                className={fieldClass}
+                value={form.manufacturer}
+                onChange={(e) => updateField("manufacturer", e.target.value)}
+                placeholder="Manufacturer name"
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>Country of Origin</label>
+              <input
+                className={fieldClass}
+                value={form.countryOfOrigin}
+                onChange={(e) => updateField("countryOfOrigin", e.target.value)}
+                placeholder="India"
+              />
+            </div>
+
+            <div>
               <label className={labelClass}>Product Type *</label>
               <select
                 className={fieldClass}
@@ -354,6 +440,19 @@ export default function EditBillingProductPage() {
             GST & Pricing Details
           </h2>
 
+          <div>
+            <label className={labelClass}>MRP (₹)</label>
+            <input
+              className={fieldClass}
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.mrp}
+              onChange={(e) => updateField("mrp", e.target.value)}
+              placeholder="Maximum Retail Price"
+            />
+          </div>
+
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label className={labelClass}>GST Rate *</label>
@@ -420,6 +519,47 @@ export default function EditBillingProductPage() {
                 value={form.openingStock}
                 onChange={(e) => updateField("openingStock", e.target.value)}
               />
+            </div>
+
+            <div>
+              <label className={labelClass}>Minimum Stock Alert Level</label>
+              <input
+                className={fieldClass}
+                type="number"
+                min="0"
+                step="0.001"
+                value={form.minimumStockLevel}
+                onChange={(e) =>
+                  updateField("minimumStockLevel", e.target.value)
+                }
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>Low Stock Alert</label>
+              <select
+                className={fieldClass}
+                value={form.lowStockAlertEnabled}
+                onChange={(e) =>
+                  updateField("lowStockAlertEnabled", e.target.value)
+                }
+              >
+                <option value="true">Enabled</option>
+                <option value="false">Disabled</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className={labelClass}>Product Tags</label>
+              <input
+                className={fieldClass}
+                value={form.tags}
+                onChange={(e) => updateField("tags", e.target.value)}
+                placeholder="Cosmetics, Face Wash, Herbal"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Multiple tags comma se separate karein.
+              </p>
             </div>
           </div>
         </section>

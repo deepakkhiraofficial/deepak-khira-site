@@ -12,22 +12,32 @@ type BusinessProfile = {
   gstin: string;
 };
 
+
 const initialForm = {
   businessProfileId: "",
   name: "",
   brand: "",
   sku: "",
+  barcode: "",
   description: "",
   productType: "GOODS",
   hsnSacCode: "",
   category: "",
+  size: "",
   unit: "PCS",
+  manufacturer: "",
+  countryOfOrigin: "India",
   gstRate: "18",
+  mrp: "",
   purchasePrice: "",
   sellingPrice: "",
   taxType: "EXCLUSIVE",
   openingStock: "0",
+  minimumStockLevel: "0",
+  lowStockAlertEnabled: "true",
+  tags: "",
 };
+
 
 export default function NewBillingProductPage() {
   const router = useRouter();
@@ -116,13 +126,21 @@ export default function NewBillingProductPage() {
       const response = await fetch("/api/admin/billing/products", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+
         body: JSON.stringify({
           ...form,
           brand: form.brand.trim(),
           gstRate: Number(form.gstRate),
+          mrp: Number(form.mrp || 0),
           purchasePrice: Number(form.purchasePrice || 0),
           sellingPrice: Number(form.sellingPrice || 0),
           openingStock: Number(form.openingStock || 0),
+          minimumStockLevel: Number(form.minimumStockLevel || 0),
+          lowStockAlertEnabled: form.lowStockAlertEnabled === "true",
+          tags: form.tags
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean),
         }),
       });
 
@@ -263,6 +281,58 @@ export default function NewBillingProductPage() {
               </div>
 
               <div>
+                <label className={labelClass}>Barcode</label>
+                <input
+                  className={fieldClass}
+                  value={form.barcode}
+                  onChange={(e) =>
+                    updateField("barcode", e.target.value.slice(0, 100))
+                  }
+                  placeholder="Enter product barcode"
+                  maxLength={100}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Product Size / Pack Size</label>
+                <input
+                  className={fieldClass}
+                  value={form.size}
+                  onChange={(e) =>
+                    updateField("size", e.target.value.slice(0, 100))
+                  }
+                  placeholder="e.g. 100 ml, 200 g, 1 L"
+                  maxLength={100}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Manufacturer</label>
+                <input
+                  className={fieldClass}
+                  value={form.manufacturer}
+                  onChange={(e) =>
+                    updateField("manufacturer", e.target.value.slice(0, 150))
+                  }
+                  placeholder="Manufacturer name"
+                  maxLength={150}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Country of Origin</label>
+                <input
+                  className={fieldClass}
+                  value={form.countryOfOrigin}
+                  onChange={(e) =>
+                    updateField("countryOfOrigin", e.target.value.slice(0, 100))
+                  }
+                  placeholder="India"
+                  maxLength={100}
+                />
+              </div>
+
+              <div>
                 <label className={labelClass}>Product Type *</label>
                 <select
                   className={fieldClass}
@@ -352,6 +422,23 @@ export default function NewBillingProductPage() {
               GST & Pricing Details
             </h2>
 
+            <div>
+              <label className={labelClass}>MRP (₹)</label>
+              <input
+                className={fieldClass}
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.mrp}
+                onChange={(e) => updateField("mrp", e.target.value)}
+                placeholder="Enter printed MRP"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Printed Maximum Retail Price. Selling price is entered
+                separately.
+              </p>
+            </div>
+
             <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <label className={labelClass}>GST Rate *</label>
@@ -421,6 +508,48 @@ export default function NewBillingProductPage() {
                   onChange={(e) => updateField("openingStock", e.target.value)}
                   placeholder="0"
                 />
+              </div>
+
+              <div>
+                <label className={labelClass}>Minimum Stock Alert Level</label>
+                <input
+                  className={fieldClass}
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  value={form.minimumStockLevel}
+                  onChange={(e) =>
+                    updateField("minimumStockLevel", e.target.value)
+                  }
+                  placeholder="e.g. 10"
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Low Stock Alert</label>
+                <select
+                  className={fieldClass}
+                  value={form.lowStockAlertEnabled}
+                  onChange={(e) =>
+                    updateField("lowStockAlertEnabled", e.target.value)
+                  }
+                >
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className={labelClass}>Product Tags</label>
+                <input
+                  className={fieldClass}
+                  value={form.tags}
+                  onChange={(e) => updateField("tags", e.target.value)}
+                  placeholder="Cosmetics, Personal Care, Hair Care"
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  Enter multiple tags separated by commas.
+                </p>
               </div>
             </div>
           </section>

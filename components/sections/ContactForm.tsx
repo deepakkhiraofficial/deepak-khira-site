@@ -176,14 +176,6 @@ export default function ContactForm() {
         )}
       </section>
 
-      <a
-        href="https://wa.me/9109001109"
-        target="_blank"
-        className="fixed bottom-6 right-6 bg-green-500 text-white p-4 rounded-full shadow-xl text-3xl hover:bg-green-600 transition"
-      >
-        🟢
-      </a>
-
       <style>{`@keyframes fade-in {0%{opacity:0;transform:translateY(-20px);}100%{opacity:1;transform:translateY(0);} } .animate-fade-in { animation: fade-in 0.6s ease-out forwards; }`}</style>
     </main>
   );

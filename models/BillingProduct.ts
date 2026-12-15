@@ -2,8 +2,10 @@
 import mongoose from "mongoose";
 
 const { Schema, models, model } = mongoose;
+
 const BillingProductSchema = new Schema(
   {
+    // BUSINESS OWNERSHIP
     ownerId: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -18,10 +20,12 @@ const BillingProductSchema = new Schema(
       index: true,
     },
 
+    // BASIC PRODUCT DETAILS
     name: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 200,
     },
 
     brand: {
@@ -36,44 +40,95 @@ const BillingProductSchema = new Schema(
       trim: true,
       uppercase: true,
       default: "",
+      maxlength: 100,
+    },
+
+    barcode: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 100,
     },
 
     description: {
       type: String,
       trim: true,
       default: "",
+      maxlength: 2000,
     },
 
     productType: {
       type: String,
       enum: ["GOODS", "SERVICE"],
       default: "GOODS",
-    },
-
-    hsnSacCode: {
-      type: String,
       required: true,
-      trim: true,
     },
 
     category: {
       type: String,
       trim: true,
       default: "",
+      maxlength: 100,
+    },
+
+    // PRODUCT SPECIFICATIONS
+    size: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 100,
     },
 
     unit: {
       type: String,
       required: true,
       trim: true,
+      uppercase: true,
       default: "PCS",
+      maxlength: 20,
     },
 
+    hsnSacCode: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 20,
+    },
+
+    manufacturer: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 150,
+    },
+
+    countryOfOrigin: {
+      type: String,
+      trim: true,
+      default: "India",
+      maxlength: 100,
+    },
+
+    // GST & TAX
     gstRate: {
       type: Number,
       required: true,
       enum: [0, 0.1, 0.25, 3, 5, 12, 18, 28],
       default: 18,
+    },
+
+    taxType: {
+      type: String,
+      enum: ["EXCLUSIVE", "INCLUSIVE"],
+      default: "EXCLUSIVE",
+      required: true,
+    },
+
+    // PRODUCT PRICING
+    mrp: {
+      type: Number,
+      min: 0,
+      default: 0,
     },
 
     purchasePrice: {
@@ -90,12 +145,7 @@ const BillingProductSchema = new Schema(
       default: 0,
     },
 
-    taxType: {
-      type: String,
-      enum: ["EXCLUSIVE", "INCLUSIVE"],
-      default: "EXCLUSIVE",
-    },
-
+    // INVENTORY MANAGEMENT
     openingStock: {
       type: Number,
       min: 0,
@@ -108,15 +158,37 @@ const BillingProductSchema = new Schema(
       default: 0,
     },
 
-    isActive: {
+    minimumStockLevel: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+
+    lowStockAlertEnabled: {
       type: Boolean,
       default: true,
     },
+
+    // PRODUCT ORGANIZATION
+    tags: {
+      type: [String],
+      default: [],
+    },
+
+    // STATUS
+    isActive: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    versionKey: false,
+  }
 );
 
-// Existing unique SKU rule preserved.
+// UNIQUE SKU PER BUSINESS
 BillingProductSchema.index(
   { ownerId: 1, businessProfileId: 1, sku: 1 },
   {
@@ -124,14 +196,39 @@ BillingProductSchema.index(
     partialFilterExpression: {
       sku: { $type: "string", $gt: "" },
     },
+    name: "unique_product_sku_per_business",
   }
 );
 
-// Brand-wise stock lookup.
+// BARCODE LOOKUP
+BillingProductSchema.index({
+  ownerId: 1,
+  businessProfileId: 1,
+  barcode: 1,
+});
+
+// BRAND-WISE STOCK LOOKUP
 BillingProductSchema.index({
   ownerId: 1,
   businessProfileId: 1,
   brand: 1,
+  isActive: 1,
+});
+
+// CATEGORY-WISE PRODUCT LOOKUP
+BillingProductSchema.index({
+  ownerId: 1,
+  businessProfileId: 1,
+  category: 1,
+  isActive: 1,
+});
+
+// LOW STOCK LOOKUP
+BillingProductSchema.index({
+  ownerId: 1,
+  businessProfileId: 1,
+  currentStock: 1,
+  minimumStockLevel: 1,
   isActive: 1,
 });
 

@@ -9,6 +9,7 @@ const InvoiceItemSchema = new Schema(
       ref: "BillingProduct",
       default: null,
     },
+
     name: { type: String, required: true, trim: true },
     description: { type: String, default: "" },
     sku: { type: String, default: "" },
@@ -57,8 +58,14 @@ const BillingInvoiceSchema = new Schema(
     },
 
     invoiceNumber: { type: String, required: true, trim: true },
+    salesOrderId: {
+      type: Schema.Types.ObjectId,
+      ref: "BillingSalesOrder",
+      default: null,
+    },
     invoiceDate: { type: Date, required: true },
     dueDate: { type: Date, default: null },
+
 
     invoiceType: {
       type: String,
@@ -147,6 +154,21 @@ BillingInvoiceSchema.index({
   customerId: 1,
   invoiceDate: -1,
 });
+
+BillingInvoiceSchema.index(
+  {
+    ownerId: 1,
+    businessProfileId: 1,
+    salesOrderId: 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      salesOrderId: { $type: "objectId" },
+    },
+    name: "unique_invoice_per_sales_order",
+  }
+);
 
 const BillingInvoice =
   models.BillingInvoice ||

@@ -16,9 +16,6 @@ import {
   AlertCircle,
   CheckCircle2,
 } from "lucide-react";
-import { set } from "mongoose";
-import toast from "react-hot-toast";
-
 
 type BusinessProfile = {
   _id: string;

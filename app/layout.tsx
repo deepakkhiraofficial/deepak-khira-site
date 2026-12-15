@@ -5,6 +5,7 @@ import { Inter } from "next/font/google";
 import SiteChrome from "@/components/layout/SiteChrome";
 import { CartProvider } from "@/components/cart/CartContext";
 import { Toaster } from "react-hot-toast";
+import WhatsAppButton from "@/components/sections/WhatsAppButton";
 
 import "react-toastify/dist/ReactToastify.css";
 
@@ -185,6 +186,7 @@ export default function RootLayout({
             }}
           />
         </CartProvider>
+        <WhatsAppButton />
       </body>
     </html>
   );
