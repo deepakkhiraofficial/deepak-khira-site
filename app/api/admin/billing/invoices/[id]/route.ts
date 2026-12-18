@@ -53,6 +53,8 @@ function getErrorMessage(error: unknown) {
 }
 
 // GET SINGLE INVOICE
+
+// GET SINGLE INVOICE
 export async function GET(
   request: NextRequest,
   { params }: RouteContext
@@ -72,20 +74,68 @@ export async function GET(
 
     await connectDB();
 
+    // DEBUG: Find invoice without owner filter
+    const invoiceById = await BillingInvoice.findById(id)
+      .select("_id ownerId invoiceNumber")
+      .lean();
+
+    console.log("[INVOICE DEBUG]", {
+      database: mongoose.connection.name,
+      collection: BillingInvoice.collection.name,
+      requestedId: id,
+      adminId: admin.id,
+      foundById: !!invoiceById,
+      invoiceOwnerId: invoiceById?.ownerId?.toString(),
+    });
+
+    // Original ownership check
     const invoice = await BillingInvoice.findOne({
       _id: id,
       ownerId: admin.id,
     }).lean();
 
-    if (!invoice) {
-      return response(false, "Invoice not found.", null, 404);
-    }
+    
+if (!invoice) {
+  return response(false, "Invoice not found.", null, 404);
+}
 
-    return response(
-      true,
-      "Invoice fetched successfully.",
-      invoice
-    );
+// Preserve historical snapshot. Only fetch customer type
+// from BillingCustomer when the invoice snapshot lacks it.
+const customerSnapshot = (invoice.customerSnapshot || {}) as Record<
+  string,
+  any
+>;
+
+let customerType = customerSnapshot.customerType;
+
+if (!customerType && invoice.customerId) {
+  const customer = await BillingCustomer.findOne({
+    _id: invoice.customerId,
+    ownerId: admin.id,
+    businessProfileId: invoice.businessProfileId,
+  })
+    .select("customerType")
+    .lean();
+
+  customerType = customer?.customerType;
+}
+
+const enrichedInvoice = {
+  ...invoice,
+  customerSnapshot: {
+    ...customerSnapshot,
+    customerType:
+      customerType ||
+      (customerSnapshot.gstin ? "REGISTERED" : "UNREGISTERED"),
+  },
+};
+
+return response(
+  true,
+  "Invoice fetched successfully.",
+  enrichedInvoice
+);
+
   } catch (error) {
     console.error("GET SINGLE INVOICE ERROR:", error);
 

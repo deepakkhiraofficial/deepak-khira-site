@@ -13,6 +13,8 @@ const InvoiceItemSchema = new Schema(
     name: { type: String, required: true, trim: true },
     description: { type: String, default: "" },
     sku: { type: String, default: "" },
+    mrp: { type: Number, default: 0, min: 0 },
+    weight: { type: String, default: "" },
     hsnSacCode: { type: String, default: "" },
     productType: {
       type: String,

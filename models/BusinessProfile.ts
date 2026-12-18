@@ -138,6 +138,12 @@ const BusinessProfileSchema = new Schema(
         },
       },
       branch: { type: String, default: "" },
+      upiId: {
+        type: String,
+        trim: true,
+        lowercase: true,
+        default: "",
+      },
     },
 
     invoiceSettings: {

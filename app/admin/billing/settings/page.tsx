@@ -27,6 +27,7 @@ type BusinessProfile = {
   businessType: string;
   phone?: string;
   email?: string;
+  website?: string;
   address: string;
   city: string;
   district?: string;
@@ -39,6 +40,7 @@ type BusinessProfile = {
     accountNumber?: string;
     ifsc?: string;
     branch?: string;
+    upiId?: string;
   };
   invoiceSettings?: {
     prefix?: string;
@@ -72,6 +74,7 @@ const initialForm = {
     accountNumber: "",
     ifsc: "",
     branch: "",
+    upiId: "",
   },
   invoiceSettings: {
     prefix: "INV",
@@ -125,7 +128,6 @@ export default function BusinessProfileSettingsPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewingProfile, setViewingProfile] = useState<BusinessProfile | null>(
     null
@@ -158,110 +160,115 @@ export default function BusinessProfileSettingsPage() {
     }
   }, []);
 
+  function handleEdit(profile: BusinessProfile) {
+    setEditingId(profile._id);
+    setError("");
+    setSuccess("");
 
-function handleEdit(profile: BusinessProfile) {
-  setEditingId(profile._id);
-  setError("");
-  setSuccess("");
-
-  setForm({
-    legalName: profile.legalName || "",
-    tradeName: profile.tradeName || "",
-    registrationType: profile.registrationType || "REGULAR",
-    gstin: profile.gstin || "",
-    pan: profile.pan || "",
-    businessType: profile.businessType || "PROPRIETORSHIP",
-    phone: profile.phone || "",
-    email: profile.email || "",
-    website: (profile as any).website || "",
-    address: profile.address || "",
-    city: profile.city || "",
-    district: profile.district || "",
-    state: profile.state || "",
-    stateCode: profile.stateCode || "",
-    pincode: profile.pincode || "",
-    bankDetails: {
-      bankName: profile.bankDetails?.bankName || "",
-      accountHolder: profile.bankDetails?.accountHolder || "",
-      accountNumber: profile.bankDetails?.accountNumber || "",
-      ifsc: profile.bankDetails?.ifsc || "",
-      branch: profile.bankDetails?.branch || "",
-    },
-    invoiceSettings: {
-      prefix: profile.invoiceSettings?.prefix || "INV",
-      terms: profile.invoiceSettings?.terms || "",
-      footer: profile.invoiceSettings?.footer || "",
-      showBankDetails: profile.invoiceSettings?.showBankDetails !== false,
-    },
-    isDefault: profile.isDefault,
-    isActive: profile.isActive,
-  });
-
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-async function handleSetDefault(id: string) {
-  if (!window.confirm("Set this business as your default profile?")) return;
-
-  setError("");
-  setSuccess("");
-
-  try {
-    const response = await fetch(`/api/admin/billing/business-profile/${id}`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isDefault: true }),
+    setForm({
+      legalName: profile.legalName || "",
+      tradeName: profile.tradeName || "",
+      registrationType: profile.registrationType || "REGULAR",
+      gstin: profile.gstin || "",
+      pan: profile.pan || "",
+      businessType: profile.businessType || "PROPRIETORSHIP",
+      phone: profile.phone || "",
+      email: profile.email || "",
+      website: (profile as any).website || "",
+      address: profile.address || "",
+      city: profile.city || "",
+      district: profile.district || "",
+      state: profile.state || "",
+      stateCode: profile.stateCode || "",
+      pincode: profile.pincode || "",
+      bankDetails: {
+        bankName: profile.bankDetails?.bankName || "",
+        accountHolder: profile.bankDetails?.accountHolder || "",
+        accountNumber: profile.bankDetails?.accountNumber || "",
+        ifsc: profile.bankDetails?.ifsc || "",
+        branch: profile.bankDetails?.branch || "",
+        upiId: profile.bankDetails?.upiId || "",
+      },
+      invoiceSettings: {
+        prefix: profile.invoiceSettings?.prefix || "INV",
+        terms: profile.invoiceSettings?.terms || "",
+        footer: profile.invoiceSettings?.footer || "",
+        showBankDetails: profile.invoiceSettings?.showBankDetails !== false,
+      },
+      isDefault: profile.isDefault,
+      isActive: profile.isActive,
     });
 
-    const result = await response.json();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
-    if (!response.ok || !result.success) {
-      throw new Error(result.message || "Unable to set default profile.");
+  async function handleSetDefault(id: string) {
+    if (!window.confirm("Set this business as your default profile?")) return;
+
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(
+        `/api/admin/billing/business-profile/${id}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isDefault: true }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to set default profile.");
+      }
+
+      setSuccess("Default business profile updated successfully.");
+      await fetchProfiles();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to update default profile."
+      );
+    }
+  }
+
+  async function handleDeactivate(id: string) {
+    if (
+      !window.confirm(
+        "Are you sure you want to deactivate this business profile? Old records will be preserved."
+      )
+    ) {
+      return;
     }
 
-    setSuccess("Default business profile updated successfully.");
-    await fetchProfiles();
-  } catch (err) {
-    setError(
-      err instanceof Error ? err.message : "Unable to update default profile."
-    );
-  }
-}
+    setError("");
+    setSuccess("");
 
-async function handleDeactivate(id: string) {
-  if (
-    !window.confirm(
-      "Are you sure you want to deactivate this business profile? Old records will be preserved."
-    )
-  ) {
-    return;
-  }
+    try {
+      const response = await fetch(
+        `/api/admin/billing/business-profile/${id}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        }
+      );
 
-  setError("");
-  setSuccess("");
+      const result = await response.json();
 
-  try {
-    const response = await fetch(`/api/admin/billing/business-profile/${id}`, {
-      method: "DELETE",
-      credentials: "include",
-    });
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to deactivate profile.");
+      }
 
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      throw new Error(result.message || "Unable to deactivate profile.");
+      setSuccess("Business profile deactivated successfully.");
+      await fetchProfiles();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to deactivate profile."
+      );
     }
-
-    setSuccess("Business profile deactivated successfully.");
-    await fetchProfiles();
-  } catch (err) {
-    setError(
-      err instanceof Error ? err.message : "Unable to deactivate profile."
-    );
   }
-}
-  
 
   useEffect(() => {
     fetchProfiles();
@@ -310,29 +317,51 @@ async function handleDeactivate(id: string) {
       return;
     }
 
+    const normalizedUpiId = form.bankDetails.upiId.trim().toLowerCase();
+
+    if (
+      normalizedUpiId &&
+      !/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9.-]{2,64}$/.test(normalizedUpiId)
+    ) {
+      setError("Please enter a valid UPI ID, for example name@bank.");
+      return;
+    }
+
+    const normalizedIfsc = form.bankDetails.ifsc.trim().toUpperCase();
+
+    if (normalizedIfsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(normalizedIfsc)) {
+      setError("Please enter a valid 11-character IFSC code.");
+      return;
+    }
+
     setSaving(true);
 
     try {
-        const response = await fetch(
-          editingId
-            ? `/api/admin/billing/business-profile/${editingId}`
-            : "/api/admin/billing/business-profile",
-          {
-            method: editingId ? "PATCH" : "POST",
-            credentials: "include",
-            headers: {
-              "Content-Type": "application/json",
+      const response = await fetch(
+        editingId
+          ? `/api/admin/billing/business-profile/${editingId}`
+          : "/api/admin/billing/business-profile",
+        {
+          method: editingId ? "PATCH" : "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            ...form,
+            gstin:
+              form.registrationType === "UNREGISTERED"
+                ? ""
+                : form.gstin.toUpperCase().trim(),
+            pan: form.pan.toUpperCase().trim(),
+            bankDetails: {
+              ...form.bankDetails,
+              ifsc: normalizedIfsc,
+              upiId: normalizedUpiId,
             },
-            body: JSON.stringify({
-              ...form,
-              gstin:
-                form.registrationType === "UNREGISTERED"
-                  ? ""
-                  : form.gstin.toUpperCase().trim(),
-              pan: form.pan.toUpperCase().trim(),
-            }),
-          }
-        );
+          }),
+        }
+      );
 
       const result = await response.json();
 
@@ -349,7 +378,6 @@ async function handleDeactivate(id: string) {
       setEditingId(null);
       setForm(initialForm);
       await fetchProfiles();
-
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -532,10 +560,9 @@ async function handleDeactivate(id: string) {
               ? "Saving Profile..."
               : editingId
                 ? "Update Business Profile"
-                : "Save Business Profile"}
-                {/* {toast.success("Profile saved successfully!")} */}
-            </h2>
-          </div>
+                : "Create Business Profile"}
+          </h2>
+        </div>
 
         {/* Business Details */}
         <Section
@@ -810,6 +837,30 @@ async function handleDeactivate(id: string) {
               placeholder="Bank branch"
             />
           </div>
+
+          <div className="sm:col-span-2">
+            <label className={labelClass}>UPI ID</label>
+            <input
+              className={inputClass}
+              type="text"
+              inputMode="email"
+              autoComplete="off"
+              spellCheck={false}
+              value={form.bankDetails.upiId}
+              onChange={(e) =>
+                updateBank(
+                  "upiId",
+                  e.target.value.toLowerCase().replace(/\s/g, "")
+                )
+              }
+              placeholder="yourname@bank"
+              maxLength={320}
+            />
+            <p className="mt-1 text-[11px] text-slate-500">
+              UPI QR will be generated automatically on the invoice using this
+              ID. No QR image upload is required.
+            </p>
+          </div>
         </Section>
 
         {/* Invoice Settings */}
@@ -899,12 +950,13 @@ async function handleDeactivate(id: string) {
             onClick={() => {
               setForm(initialForm);
               setEditingId(null);
+              setShowAccount(false);
               setError("");
               setSuccess("");
             }}
             className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
           >
-            Reset Form
+            {editingId ? "Cancel Edit" : "Reset Form"}
           </button>
 
           <button
@@ -963,6 +1015,7 @@ async function handleDeactivate(id: string) {
                 ["Bank", viewingProfile.bankDetails?.bankName],
                 ["Account Holder", viewingProfile.bankDetails?.accountHolder],
                 ["IFSC", viewingProfile.bankDetails?.ifsc],
+                ["UPI ID", viewingProfile.bankDetails?.upiId],
                 ["Invoice Prefix", viewingProfile.invoiceSettings?.prefix],
               ].map(([label, value]) => (
                 <div
@@ -995,4 +1048,3 @@ async function handleDeactivate(id: string) {
     </div>
   );
 }
-

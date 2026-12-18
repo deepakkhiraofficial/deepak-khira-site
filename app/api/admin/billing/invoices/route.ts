@@ -119,6 +119,8 @@ function calculateItem(
     name: product.name,
     description: product.description || "",
     sku: product.sku || "",
+    mrp: Number(product.mrp || 0),
+    weight: String(product.size || "").trim(),
     hsnSacCode: product.hsnSacCode || "",
     productType: product.productType || "GOODS",
     quantity,
@@ -416,21 +418,32 @@ export async function POST(request: NextRequest) {
 
     const invoiceNumber = `INV-${year}-${String(counter.sequence).padStart(4, "0")}`;
 
+    // Take a point-in-time copy of the selected Business Profile's payment details.
+    // Explicitly map UPI ID so it is included in the invoice snapshot.
+    const profileBankDetails = business.bankDetails || {};
+
     const sellerSnapshot = {
-      legalName: business.legalName,
-      tradeName: business.tradeName,
-      gstin: business.gstin,
-      pan: business.pan,
-      phone: business.phone,
-      email: business.email,
-      address: business.address,
-      city: business.city,
-      district: business.district,
-      state: business.state,
-      stateCode: business.stateCode,
-      pincode: business.pincode,
-      country: business.country,
-      bankDetails: business.bankDetails,
+      legalName: business.legalName || "",
+      tradeName: business.tradeName || "",
+      gstin: business.gstin || "",
+      pan: business.pan || "",
+      phone: business.phone || "",
+      email: business.email || "",
+      address: business.address || "",
+      city: business.city || "",
+      district: business.district || "",
+      state: business.state || "",
+      stateCode: business.stateCode || "",
+      pincode: business.pincode || "",
+      country: business.country || "",
+      bankDetails: {
+        bankName: String(profileBankDetails.bankName || "").trim(),
+        accountHolder: String(profileBankDetails.accountHolder || "").trim(),
+        accountNumber: String(profileBankDetails.accountNumber || "").trim(),
+        ifsc: String(profileBankDetails.ifsc || "").trim().toUpperCase(),
+        branch: String(profileBankDetails.branch || "").trim(),
+        upiId: String(profileBankDetails.upiId || "").trim().toLowerCase(),
+      },
     };
 
     const customerSnapshot = {

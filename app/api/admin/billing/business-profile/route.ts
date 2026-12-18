@@ -21,7 +21,6 @@ function response(
   );
 }
 
-
 async function authorizeAdmin() {
   const admin = await getAuthUser("admin-token");
 
@@ -36,8 +35,7 @@ async function authorizeAdmin() {
   return admin;
 }
 
-
-function cleanString(value: unknown) {
+function cleanString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
@@ -106,13 +104,23 @@ function validatePayload(body: any) {
     return "Please enter a valid email address.";
   }
 
+  // Bank Details
   const bank = body.bankDetails || {};
   const invoice = body.invoiceSettings || {};
 
   const ifsc = cleanString(bank.ifsc).toUpperCase();
+  const upiId = cleanString(bank.upiId).toLowerCase();
 
   if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) {
     return "Please enter a valid IFSC code.";
+  }
+
+  // UPI ID validation
+  if (
+    upiId &&
+    !/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9.-]{2,64}$/.test(upiId)
+  ) {
+    return "Please enter a valid UPI ID.";
   }
 
   return {
@@ -132,13 +140,16 @@ function validatePayload(body: any) {
     stateCode,
     pincode,
     country: "India",
+
     bankDetails: {
       bankName: cleanString(bank.bankName),
       accountHolder: cleanString(bank.accountHolder),
       accountNumber: cleanString(bank.accountNumber),
       ifsc,
       branch: cleanString(bank.branch),
+      upiId,
     },
+
     invoiceSettings: {
       prefix: cleanString(invoice.prefix || "INV").toUpperCase(),
       terms: cleanString(invoice.terms),
@@ -147,12 +158,13 @@ function validatePayload(body: any) {
       ),
       showBankDetails: invoice.showBankDetails !== false,
     },
+
     isDefault: body.isDefault === true,
     isActive: body.isActive !== false,
   };
 }
 
-// GET: List business profiles
+// GET: List Business Profiles
 export async function GET() {
   try {
     const admin = await authorizeAdmin();
@@ -169,14 +181,24 @@ export async function GET() {
       .sort({ isDefault: -1, createdAt: -1 })
       .lean();
 
-    return response(true, "Business profiles fetched successfully.", profiles);
+    return response(
+      true,
+      "Business profiles fetched successfully.",
+      profiles
+    );
   } catch (error) {
     console.error("[BUSINESS PROFILE GET]", error);
-    return response(false, "Unable to fetch business profiles.", null, 500);
+
+    return response(
+      false,
+      "Unable to fetch business profiles.",
+      null,
+      500
+    );
   }
 }
 
-// POST: Create business profile
+// POST: Create Business Profile
 export async function POST(request: NextRequest) {
   try {
     const admin = await authorizeAdmin();
@@ -194,8 +216,7 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
-    
-    // Check duplicate GSTIN only for GST-registered businesses.
+    // Duplicate GSTIN check
     if (payload.gstin) {
       const existing = await BusinessProfile.findOne({
         ownerId: admin.id,
@@ -214,6 +235,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // First profile automatically becomes default
     const profileCount = await BusinessProfile.countDocuments({
       ownerId: admin.id,
     });
@@ -241,7 +263,12 @@ export async function POST(request: NextRequest) {
     );
   } catch (error: any) {
     if (error?.code === 11000) {
-      return response(false, "A profile with this GSTIN already exists.", null, 409);
+      return response(
+        false,
+        "A profile with this GSTIN already exists.",
+        null,
+        409
+      );
     }
 
     if (error?.name === "ValidationError") {
@@ -249,6 +276,12 @@ export async function POST(request: NextRequest) {
     }
 
     console.error("[BUSINESS PROFILE POST]", error);
-    return response(false, "Unable to create business profile.", null, 500);
+
+    return response(
+      false,
+      "Unable to create business profile.",
+      null,
+      500
+    );
   }
 }
