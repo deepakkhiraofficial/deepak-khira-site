@@ -11,6 +11,8 @@ import BillingInvoice from "@/models/BillingInvoice";
 import BillingProduct from "@/models/BillingProduct";
 import BillingStockLedger from "@/models/BillingStockLedger";
 
+import BillingCustomerPayment from "@/models/BillingCustomerPayment";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -217,6 +219,55 @@ export async function PATCH(
 
         if (action === "CANCEL" && invoice.status !== "ISSUED") {
           throw new Error("ONLY_ISSUED_CAN_BE_CANCELLED");
+        } 
+
+        // Additional checks for CANCEL action
+
+        if (action === "CANCEL") {
+          const amountPaid = Number(invoice.amountPaid || 0);
+        
+          if (!Number.isFinite(amountPaid) || amountPaid < 0) {
+            throw new Error("INVALID_INVOICE_PAYMENT_STATE");
+          }
+        
+          if (amountPaid > 0) {
+            throw new Error("INVOICE_HAS_PAYMENTS");
+          }
+        
+          const postedPayment = await BillingCustomerPayment.findOne({
+            ownerId: admin.id,
+            businessProfileId: invoice.businessProfileId,
+            customerId: invoice.customerId,
+            status: "POSTED",
+            allocations: {
+              $elemMatch: {
+                invoiceId: invoice._id,
+                amount: { $gt: 0 },
+              },
+            },
+          })
+            .select("_id paymentNumber")
+            .session(session);
+        
+          if (postedPayment) {
+            throw new Error("INVOICE_HAS_PAYMENT_ALLOCATION");
+          }
+        
+          const invalidPaymentState = await BillingInvoice.exists({
+            _id: invoice._id,
+            ownerId: admin.id,
+            businessProfileId: invoice.businessProfileId,
+            customerId: invoice.customerId,
+            status: "ISSUED",
+            $or: [
+              { amountPaid: { $gt: 0 } },
+              { balanceDue: { $lt: 0 } },
+            ],
+          }).session(session);
+        
+          if (invalidPaymentState) {
+            throw new Error("INVALID_INVOICE_PAYMENT_STATE");
+          }
         }
 
         // Group quantities by product to create one ledger entry
@@ -462,6 +513,111 @@ if (!existingSaleEntry) {
             );
           }
 
+
+
+            // Reverse the original customer SALE debit, if it exists.
+const customer = await BillingCustomer.findOne({
+  _id: invoice.customerId,
+  ownerId: admin.id,
+  businessProfileId: invoice.businessProfileId,
+}).session(session);
+
+if (!customer) {
+  throw new Error("CUSTOMER_NOT_FOUND");
+}
+
+const saleEntry = await BillingCustomerLedger.findOne({
+  ownerId: admin.id,
+  businessProfileId: invoice.businessProfileId,
+  customerId: customer._id,
+  referenceModel: "BillingInvoice",
+  referenceId: invoice._id,
+  transactionType: "SALE",
+}).session(session);
+
+if (saleEntry) {
+  const saleDebit = Number(saleEntry.debitAmount || 0);
+  const saleCredit = Number(saleEntry.creditAmount || 0);
+  const invoiceAmount = Number(invoice.grandTotal || 0);
+
+  if (
+    !Number.isFinite(saleDebit) ||
+    !Number.isFinite(saleCredit) ||
+    saleDebit <= 0 ||
+    saleCredit !== 0 ||
+    !Number.isFinite(invoiceAmount) ||
+    Math.abs(saleDebit - invoiceAmount) > 0.01
+  ) {
+    throw new Error("SALE_LEDGER_AMOUNT_MISMATCH");
+  }
+
+  const existingReversal = await BillingCustomerLedger.findOne({
+    ownerId: admin.id,
+    businessProfileId: invoice.businessProfileId,
+    customerId: customer._id,
+    referenceModel: "BillingInvoice",
+    referenceId: invoice._id,
+    transactionType: "ADJUSTMENT",
+  }).session(session);
+
+  if (existingReversal) {
+    throw new Error("INVOICE_LEDGER_ALREADY_REVERSED");
+  }
+
+  const openingEntry = await BillingCustomerLedger.findOne({
+    ownerId: admin.id,
+    businessProfileId: invoice.businessProfileId,
+    customerId: customer._id,
+    transactionType: "OPENING_BALANCE",
+  }).session(session);
+
+  const openingBalance = openingEntry
+    ? 0
+    : Number(customer.openingBalance || 0) *
+      (customer.balanceType === "PAYABLE" ? -1 : 1);
+
+  const ledgerEntries = await BillingCustomerLedger.find({
+    ownerId: admin.id,
+    businessProfileId: invoice.businessProfileId,
+    customerId: customer._id,
+  }).session(session);
+
+  const currentBalance =
+    openingBalance +
+    ledgerEntries.reduce(
+      (total, entry) =>
+        total +
+        Number(entry.debitAmount || 0) -
+        Number(entry.creditAmount || 0),
+      0
+    );
+
+  const balanceAfter = Math.round(
+    (currentBalance - saleDebit + Number.EPSILON) * 100
+  ) / 100;
+
+  await BillingCustomerLedger.create(
+    [
+      {
+        ownerId: admin.id,
+        businessProfileId: invoice.businessProfileId,
+        customerId: customer._id,
+        transactionType: "ADJUSTMENT",
+        entrySide: "CREDIT",
+        referenceModel: "BillingInvoice",
+        referenceId: invoice._id,
+        referenceNumber: invoice.invoiceNumber,
+        debitAmount: 0,
+        creditAmount: saleDebit,
+        balanceAfter,
+        transactionDate: new Date(),
+        notes: `Sale reversal after cancellation of invoice ${invoice.invoiceNumber}: ${cancellationReason}`,
+      },
+    ],
+    { session }
+  );
+}
+
           invoice.status = "CANCELLED";
           invoice.cancellationReason = cancellationReason;
         }
@@ -542,6 +698,55 @@ if (!existingSaleEntry) {
         null,
         409
       );
+    }
+
+    if (message === "INVOICE_HAS_PAYMENTS") {
+      return response(
+        false,
+        "This invoice has received payment. Reverse or cancel the payment first.",
+        null,
+        409
+      );
+    }
+    
+    if (message === "INVOICE_HAS_PAYMENT_ALLOCATION") {
+      return response(
+        false,
+        "This invoice has a posted payment allocation. Cancel or reverse the payment first.",
+        null,
+        409
+      );
+    }
+    
+    if (message === "INVALID_INVOICE_PAYMENT_STATE") {
+      return response(
+        false,
+        "Invoice payment data is inconsistent. Manual review is required.",
+        null,
+        409
+      );
+    }
+    
+    if (message === "SALE_LEDGER_AMOUNT_MISMATCH") {
+      return response(
+        false,
+        "Invoice and customer SALE ledger amounts do not match. Cancellation blocked.",
+        null,
+        409
+      );
+    }
+    
+    if (message === "INVOICE_LEDGER_ALREADY_REVERSED") {
+      return response(
+        false,
+        "A ledger reversal already exists for this invoice. Manual review is required.",
+        null,
+        409
+      );
+    }
+    
+    if (message === "CUSTOMER_NOT_FOUND") {
+      return response(false, "Invoice customer not found.", null, 404);
     }
 
     console.error("UPDATE INVOICE STATUS ERROR:", error);
