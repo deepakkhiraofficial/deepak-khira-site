@@ -88,49 +88,49 @@ const modules = [
   {
     title: "Customers",
     description: "Manage customer profiles and GSTIN",
-    href: "/admin/billing/customers",
+    href: "/admin/distributor/billing-customers",
     icon: Users,
   },
   {
     title: "Suppliers",
     description: "Manage suppliers, GSTIN and balances",
-    href: "/admin/billing/suppliers",
+    href: "/admin/distributor/suppliers",
     icon: Building2,
   },
   {
     title: "Products & HSN",
     description: "Manage products, HSN codes and GST rates",
-    href: "/admin/billing/products",
+    href: "/admin/distributor/products",
     icon: Package,
   },
   {
     title: "Sales Invoices",
     description: "Create and manage GST invoices",
-    href: "/admin/billing/invoices",
+    href: "/admin/distributor/invoices",
     icon: Receipt,
   },
   {
     title: "Purchase Bills",
     description: "Record purchases, payments and input tax",
-    href: "/admin/billing/purchases",
+    href: "/admin/distributor/purchases",
     icon: ShoppingCart,
   },
   {
     title: "Purchase Returns",
     description: "Manage supplier returns, stock and cancellations",
-    href: "/admin/billing/purchase-returns",
+    href: "/admin/distributor/purchase-returns",
     icon: RotateCcw,
   },
   {
     title: "GST Reports",
     description: "Review purchase tax summaries and reports",
-    href: "/admin/billing/gst-reports",
+    href: "/admin/gst/reports",
     icon: BarChart3,
   },
   {
     title: "Billing Settings",
     description: "Configure business and invoice details",
-    href: "/admin/billing/settings",
+    href: "/admin/gst/business-profiles",
     icon: Settings,
   },
 ];
@@ -353,7 +353,7 @@ export default function AdminBillingPage() {
           </button>
 
           <Link
-            href="/admin/billing/invoices"
+            href="/admin/distributor/invoices"
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700"
           >
             <Plus size={17} />
@@ -674,7 +674,7 @@ export default function AdminBillingPage() {
               </div>
 
               <Link
-                href="/admin/billing/invoices"
+                href="/admin/distributor/invoices"
                 className="inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-700"
               >
                 View All
@@ -692,7 +692,7 @@ export default function AdminBillingPage() {
                   Create your first invoice to see it here.
                 </p>
                 <Link
-                  href="/admin/billing/invoices"
+                  href="/admin/distributor/invoices"
                   className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
                 >
                   <Plus size={16} />
@@ -706,7 +706,7 @@ export default function AdminBillingPage() {
                   {recentInvoices.map((invoice) => (
                     <Link
                       key={invoice._id}
-                      href={`/admin/billing/invoices/${invoice._id}`}
+                      href={`/admin/distributor/invoices/${invoice._id}`}
                       className="block p-4 transition hover:bg-slate-50"
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -768,7 +768,7 @@ export default function AdminBillingPage() {
                         >
                           <td className="px-5 py-4">
                             <Link
-                              href={`/admin/billing/invoices/${invoice._id}`}
+                              href={`/admin/distributor/invoices/${invoice._id}`}
                               className="font-bold text-blue-600 hover:text-blue-700"
                             >
                               {invoice.invoiceNumber}
@@ -864,7 +864,7 @@ export default function AdminBillingPage() {
 
               <div className="flex flex-wrap gap-2">
                 <Link
-                  href="/admin/billing/customers/new"
+                  href="/admin/distributor/billing-customers/new"
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-xs font-bold text-slate-900 transition hover:bg-blue-50 sm:text-sm"
                 >
                   <Users size={16} />
@@ -872,7 +872,7 @@ export default function AdminBillingPage() {
                 </Link>
 
                 <Link
-                  href="/admin/billing/products/new"
+                  href="/admin/distributor/products/new"
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-xs font-bold text-slate-900 transition hover:bg-blue-50 sm:text-sm"
                 >
                   <Package size={16} />
@@ -880,7 +880,7 @@ export default function AdminBillingPage() {
                 </Link>
 
                 <Link
-                  href="/admin/billing/suppliers/new"
+                  href="/admin/distributor/suppliers/new"
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-xs font-bold text-slate-900 hover:bg-blue-50 sm:text-sm"
                 >
                   <Building2 size={16} />
@@ -888,7 +888,7 @@ export default function AdminBillingPage() {
                 </Link>
 
                 <Link
-                  href="/admin/billing/purchase-returns"
+                  href="/admin/distributor/purchase-returns"
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-xs font-bold text-slate-900 hover:bg-blue-50 sm:text-sm"
                 >
                   <RotateCcw size={16} />
@@ -896,7 +896,7 @@ export default function AdminBillingPage() {
                 </Link>
 
                 <Link
-                  href="/admin/billing/settings"
+                  href="/admin/gst/business-profiles"
                   className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-xs font-bold text-white transition hover:bg-blue-700 sm:text-sm"
                 >
                   <Settings size={16} />

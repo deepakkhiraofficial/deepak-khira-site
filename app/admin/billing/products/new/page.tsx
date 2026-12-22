@@ -153,7 +153,7 @@ export default function NewBillingProductPage() {
       setSuccess("Product successfully save ho gaya!");
 
       setTimeout(() => {
-        router.push("/admin/billing/products");
+        router.push("/admin/distributor/products");
         router.refresh();
       }, 700);
     } catch (err) {
@@ -172,7 +172,7 @@ export default function NewBillingProductPage() {
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
       <div className="flex items-center gap-3">
         <Link
-          href="/admin/billing/products"
+          href="/admin/distributor/products"
           className="rounded-lg border p-2 hover:bg-gray-50"
         >
           <ArrowLeft size={19} />
@@ -209,7 +209,7 @@ export default function NewBillingProductPage() {
             Business Profile nahi mila.
           </p>
           <Link
-            href="/admin/billing/settings"
+            href="/admin/gst/business-profiles"
             className="mt-3 inline-block text-sm text-blue-600 hover:underline"
           >
             Create Business Profile
@@ -556,7 +556,7 @@ export default function NewBillingProductPage() {
 
           <div className="flex flex-wrap justify-end gap-3">
             <Link
-              href="/admin/billing/products"
+              href="/admin/distributor/products"
               className="rounded-lg border px-5 py-2.5 text-sm font-medium hover:bg-gray-50"
             >
               Cancel

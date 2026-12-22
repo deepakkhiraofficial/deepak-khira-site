@@ -297,7 +297,7 @@ export default function BillingProductsPage() {
         </div>
 
         <Link
-          href="/admin/billing/products/new"
+          href="/admin/distributor/products/new"
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700"
         >
           <Plus size={17} />
@@ -492,7 +492,7 @@ export default function BillingProductsPage() {
                         )}
 
                         <Link
-                          href={`/admin/billing/products/${product._id}/edit`}
+                          href={`/admin/distributor/products/${product._id}/edit`}
                           title="Edit Product"
                           className="rounded-lg border border-blue-200 p-2 text-blue-600 hover:bg-blue-50"
                         >

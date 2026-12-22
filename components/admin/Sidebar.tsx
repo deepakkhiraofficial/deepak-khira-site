@@ -23,20 +23,25 @@ import {
   Boxes,
   ClipboardList,
   BarChart3,
-  CreditCard,
-  Settings2,
-  Tags,
-  Star,
   Truck,
   Wallet,
   RotateCcw,
-  Warehouse,
-  Route,
-  CalendarCheck,
   Building2,
+  Contact,
+  PackageMinus,
+  HandCoins,
 } from "lucide-react";
 
+import {
+  ADMIN_DASHBOARD_LINK,
+  ADMIN_NAVIGATION,
+} from "@/config/admin/navigation";
+
+import type { AdminNavigationItem } from "@/config/admin/navigation";
+import type { AdminModuleId } from "@/config/admin/modules";
+
 type NavLinkItem = {
+  id: string;
   href: string;
   label: string;
   description?: string;
@@ -44,154 +49,77 @@ type NavLinkItem = {
 };
 
 type NavSection = {
-  id: "ecommerce" | "distributor" | "gst";
+  id: AdminModuleId;
   label: string;
   description: string;
   icon: LucideIcon;
   links: NavLinkItem[];
-  routePrefixes: string[];
 };
+
+const ICON_REGISTRY: Record<string, LucideIcon> = {
+  "layout-dashboard": LayoutDashboard,
+  users: Users,
+  "user-cog": UserCog,
+  package: Package,
+  "shopping-bag": ShoppingBag,
+  settings: Settings,
+  truck: Truck,
+  receipt: Receipt,
+  "file-text": FileText,
+  boxes: Boxes,
+  "clipboard-list": ClipboardList,
+  "chart-bar": BarChart3,
+  wallet: Wallet,
+  "rotate-ccw": RotateCcw,
+  "building-2": Building2,
+  // Additional Distributor icons
+  contact: Contact,
+  "package-minus": PackageMinus,
+  "hand-coins": HandCoins,
+};
+
+function resolveIcon(iconName: string): LucideIcon {
+  return ICON_REGISTRY[iconName] ?? LayoutDashboard;
+}
 
 const dashboardLink: NavLinkItem = {
-  href: "/admin",
-  label: "Dashboard",
-  description: "Overall business overview",
-  icon: LayoutDashboard,
+  id: ADMIN_DASHBOARD_LINK.id,
+  href: ADMIN_DASHBOARD_LINK.href,
+  label: ADMIN_DASHBOARD_LINK.label,
+  description: ADMIN_DASHBOARD_LINK.description,
+  icon: resolveIcon(ADMIN_DASHBOARD_LINK.icon),
 };
 
-// Keep these URLs aligned with actual app routes. New module pages must be
-// created before their links are expected to work.
-const ecommerceLinks: NavLinkItem[] = [
-  {
-    href: "/admin/users",
-    label: "Customers / Users",
-    description: "Online store customers",
-    icon: Users,
-  },
-  {
-    href: "/admin/products",
-    label: "Products",
-    description: "Online product catalogue",
-    icon: Package,
-  },
-  { href: "/admin/categories", label: "Categories & Brands", icon: Boxes },
-  { href: "/admin/inventory", label: "Inventory", icon: Warehouse },
-  {
-    href: "/admin/orders",
-    label: "Orders",
-    description: "Customer orders",
-    icon: ShoppingBag,
-  },
-  { href: "/admin/returns", label: "Returns & Refunds", icon: RotateCcw },
-  { href: "/admin/coupons", label: "Coupons & Discounts", icon: Tags },
-  { href: "/admin/reviews", label: "Reviews & Ratings", icon: Star },
-  { href: "/admin/shipping", label: "Shipping & Delivery", icon: Truck },
-  { href: "/admin/payments", label: "Online Payments", icon: CreditCard },
-  { href: "/admin/settings", label: "Store Settings", icon: Settings },
-];
-
-const distributorLinks: NavLinkItem[] = [
-  {
-    href: "/admin/distributor",
-    label: "Distributor Dashboard",
-    icon: LayoutDashboard,
-  },
-  { href: "/admin/salesmen", label: "Salesmen", icon: UserCog },
-  {
-    href: "/admin/billing/customers",
-    label: "Customers / Retailers",
-    icon: Users,
-  },
-  { href: "/admin/billing/suppliers", label: "Suppliers", icon: Truck },
-  { href: "/admin/billing/products", label: "Products & Stock", icon: Package },
-  {
-    href: "/admin/billing/purchases",
-    label: "Purchase Management",
-    icon: ClipboardList,
-  },
-  {
-    href: "/admin/distributor/sales",
-    label: "Sales Orders",
-    icon: ShoppingBag,
-  },
-  { href: "/admin/billing/invoices", label: "Sales Invoices", icon: Receipt },
-  {
-    href: "/admin/billing/credit-notes",
-    label: "Sales Returns",
-    icon: RotateCcw,
-  },
-  {
-    href: "/admin/billing/debit-notes",
-    label: "Purchase Returns",
-    icon: FileText,
-  },
-  {
-    href: "/admin/distributor/stock-ledger",
-    label: "Stock Ledger",
-    icon: Boxes,
-  },
-  {
-    href: "/admin/distributor/stock-transfers",
-    label: "Stock Transfers",
-    icon: Warehouse,
-  },
-  {
-    href: "/admin/distributor/routes",
-    label: "Route & Beat Management",
-    icon: Route,
-  },
-  {
-    href: "/admin/distributor/visits",
-    label: "Customer Visits",
-    icon: CalendarCheck,
-  },
-  {
-    href: "/admin/billing/payments",
-    label: "Payment Collections",
-    icon: CreditCard,
-  },
-  {
-    href: "/admin/distributor/expenses",
-    label: "Salesman Expenses",
-    icon: Wallet,
-  },
-  { href: "/admin/distributor/schemes", label: "Schemes & Offers", icon: Tags },
-  {
-    href: "/admin/distributor/reports",
-    label: "Distributor Reports",
-    icon: BarChart3,
-  },
-];
-
-// Operational customer/product/invoice/purchase/payment pages live in the
-// Distributor section. This section contains tax filing and configuration.
-const gstLinks: NavLinkItem[] = [
-  { href: "/admin/billing", label: "GST Overview", icon: LayoutDashboard },
-  { href: "/admin/billing/gst-reports", label: "GST Reports", icon: BarChart3 },
-  { href: "/admin/billing/gstr-1", label: "GSTR-1", icon: FileText },
-  { href: "/admin/billing/gstr-3b", label: "GSTR-3B", icon: FileText },
-  {
-    href: "/admin/billing/settings",
-    label: "Business Profiles",
-    description: "Create & manage business profiles",
-    icon: Building2,
-  },
-];
+const ADMIN_SECTIONS: NavSection[] = ADMIN_NAVIGATION.map((section) => ({
+  id: section.moduleId,
+  label: section.label,
+  description: section.description,
+  icon: resolveIcon(section.icon),
+  links: section.items.map((item: AdminNavigationItem) => ({
+    id: item.id,
+    href: item.href,
+    label: item.label,
+    description: item.description,
+    icon: resolveIcon(item.icon),
+  })),
+}));
 
 function isPathActive(pathname: string, href: string): boolean {
-  if (href === "/admin") return pathname === href;
+  if (href === "/admin") {
+    return pathname === href;
+  }
+
+  // The billing dashboard is an exact route. Its nested pages are split
+  // between Distributor operations and GST management.
+  if (href === "/admin/billing" || href === "/admin/distributor") {
+    return pathname === href;
+  }
+
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 function sectionHasActiveRoute(pathname: string, section: NavSection): boolean {
-  return section.routePrefixes.some((prefix) => {
-    // /admin/billing is the GST overview only; do not mark every nested
-    // billing route as GST-active because operational pages are in Distributor.
-    if (section.id === "gst" && prefix === "/admin/billing") {
-      return pathname === prefix;
-    }
-    return isPathActive(pathname, prefix);
-  });
+  return section.links.some((item) => isPathActive(pathname, item.href));
 }
 
 function NavLink({
@@ -254,43 +182,12 @@ export default function Sidebar() {
   const pathname = usePathname() || "/admin";
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [openSections, setOpenSections] = useState<
-    Record<NavSection["id"], boolean>
-  >({
-    ecommerce: false,
-    distributor: false,
-    gst: false,
-  });
-
-  const sections = useMemo<NavSection[]>(
-    () => [
-      {
-        id: "ecommerce",
-        label: "E-Commerce Management",
-        description: "Online store operations",
-        icon: ShoppingBag,
-        links: ecommerceLinks,
-        routePrefixes: ecommerceLinks.map((item) => item.href),
-      },
-      {
-        id: "distributor",
-        label: "Distributor Management",
-        description: "Wholesale & distribution",
-        icon: Truck,
-        links: distributorLinks,
-        routePrefixes: distributorLinks.map((item) => item.href),
-      },
-      {
-        id: "gst",
-        label: "GST Billing",
-        description: "Tax, returns & compliance",
-        icon: Receipt,
-        links: gstLinks,
-        routePrefixes: gstLinks.map((item) => item.href),
-      },
-    ],
-    []
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(
+    () =>
+      Object.fromEntries(ADMIN_SECTIONS.map((section) => [section.id, false]))
   );
+
+  const sections = useMemo(() => ADMIN_SECTIONS, []);
 
   // Automatically reveal the section containing the current route.
   useEffect(() => {

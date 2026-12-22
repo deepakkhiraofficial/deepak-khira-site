@@ -256,7 +256,7 @@ export default function DebitNoteDetailsPage() {
             </button>
 
             <Link
-              href="/admin/billing/debit-notes"
+              href="/admin/distributor/debit-notes"
               className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700"
             >
               Back to List
@@ -295,7 +295,7 @@ export default function DebitNoteDetailsPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center print:hidden">
         <div>
           <Link
-            href="/admin/billing/debit-notes"
+            href="/admin/distributor/debit-notes"
             className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-blue-600"
           >
             <ArrowLeft size={16} />
@@ -467,7 +467,7 @@ export default function DebitNoteDetailsPage() {
           <div>
             <p className="text-xs text-slate-500">Original Invoice</p>
             <Link
-              href={`/admin/billing/invoices/${debitNote.invoiceId}`}
+              href={`/admin/distributor/invoices/${debitNote.invoiceId}`}
               className="mt-1 inline-block font-bold text-blue-600 hover:underline"
             >
               {debitNote.invoiceNumber}

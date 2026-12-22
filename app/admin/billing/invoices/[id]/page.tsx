@@ -443,7 +443,7 @@ export default function InvoiceDetailsPage() {
       <div className="no-print mx-auto mb-5 flex max-w-5xl flex-wrap items-center justify-between gap-3">
         <div>
           <button
-            onClick={() => router.push("/admin/billing/invoices")}
+            onClick={() => router.push("/admin/distributor/invoices")}
             className="mb-2 flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-blue-700"
           >
             <ArrowLeft size={16} />

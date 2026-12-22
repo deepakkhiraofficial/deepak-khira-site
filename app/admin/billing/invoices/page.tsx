@@ -310,7 +310,7 @@ export default function InvoicesPage() {
             </button>
 
             <Link
-              href="/admin/billing/invoices/new"
+              href="/admin/distributor/invoices/new"
               className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
             >
               <Plus size={18} />
@@ -489,7 +489,7 @@ export default function InvoicesPage() {
               </p>
 
               <Link
-                href="/admin/billing/invoices/new"
+                href="/admin/distributor/invoices/new"
                 className="mt-5 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 <Plus size={17} />
@@ -591,7 +591,7 @@ export default function InvoicesPage() {
                             <div className="flex items-center justify-center gap-2">
                               {/* View Invoice */}
                               <Link
-                                href={`/admin/billing/invoices/${invoice._id}`}
+                                href={`/admin/distributor/invoices/${invoice._id}`}
                                 title="View Invoice"
                                 className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-blue-600 transition hover:border-blue-200 hover:bg-blue-50"
                               >

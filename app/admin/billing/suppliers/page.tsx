@@ -383,7 +383,7 @@ export default function SuppliersPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="mb-2 flex items-center gap-2 text-sm text-gray-500">
-            <Link href="/admin/billing" className="hover:text-blue-600">
+            <Link href="/admin/distributor" className="hover:text-blue-600">
               Billing
             </Link>
             <span>/</span>
@@ -399,7 +399,7 @@ export default function SuppliersPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           <Link
-            href="/admin/billing/suppliers/new"
+            href="/admin/distributor/suppliers/new"
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
           >
             <Plus size={18} />

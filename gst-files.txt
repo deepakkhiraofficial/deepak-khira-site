@@ -1,0 +1,4440 @@
+
+
+========== app/admin/billing/gst-reports/page.tsx ==========
+
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  RefreshCw,
+  Download,
+  FileText,
+  IndianRupee,
+  ShoppingCart,
+  Wallet,
+  TrendingUp,
+} from "lucide-react";
+
+type Summary = {
+  totalBills: number;
+  totalPurchase: number;
+  totalDiscount: number;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalGst: number;
+  amountPaid: number;
+  outstanding: number;
+};
+
+type Monthly = {
+  month: string;
+  label: string;
+  bills: number;
+  purchaseAmount: number;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalGst: number;
+};
+
+type Supplier = {
+  supplierId: string;
+  supplierName: string;
+  gstin: string;
+  bills: number;
+  purchaseAmount: number;
+  gstAmount: number;
+  amountPaid: number;
+  balanceDue: number;
+};
+
+type ReportData = {
+  summary: Summary;
+  monthly: Monthly[];
+  supplierWise: Supplier[];
+};
+
+const money = (value: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+  }).format(Number(value) || 0);
+
+const dateValue = (date: Date) => {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+};
+
+const today = dateValue(new Date());
+
+const monthStart = dateValue(
+  new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+);
+
+const emptySummary: Summary = {
+  totalBills: 0,
+  totalPurchase: 0,
+  totalDiscount: 0,
+  taxableValue: 0,
+  cgst: 0,
+  sgst: 0,
+  igst: 0,
+  totalGst: 0,
+  amountPaid: 0,
+  outstanding: 0,
+};
+
+function downloadCSV(data: ReportData) {
+  const rows: string[][] = [
+    ["PURCHASE REPORT"],
+    ["Generated Date", today],
+    [],
+    ["SUMMARY"],
+    ["Total Bills", String(data.summary.totalBills)],
+    ["Total Purchase", String(data.summary.totalPurchase)],
+    ["Taxable Value", String(data.summary.taxableValue)],
+    ["CGST", String(data.summary.cgst)],
+    ["SGST", String(data.summary.sgst)],
+    ["IGST", String(data.summary.igst)],
+    ["Total GST", String(data.summary.totalGst)],
+    ["Amount Paid", String(data.summary.amountPaid)],
+    ["Outstanding", String(data.summary.outstanding)],
+    [],
+    ["MONTHLY PURCHASE"],
+    [
+      "Month",
+      "Bills",
+      "Purchase",
+      "Taxable",
+      "CGST",
+      "SGST",
+      "IGST",
+      "Total GST",
+    ],
+    ...data.monthly.map((m) => [
+      m.label,
+      String(m.bills),
+      String(m.purchaseAmount),
+      String(m.taxableValue),
+      String(m.cgst),
+      String(m.sgst),
+      String(m.igst),
+      String(m.totalGst),
+    ]),
+    [],
+    ["SUPPLIER WISE"],
+    ["Supplier", "GSTIN", "Bills", "Purchase", "GST", "Paid", "Balance"],
+    ...data.supplierWise.map((s) => [
+      s.supplierName,
+      s.gstin,
+      String(s.bills),
+      String(s.purchaseAmount),
+      String(s.gstAmount),
+      String(s.amountPaid),
+      String(s.balanceDue),
+    ]),
+  ];
+
+  const csv = rows
+    .map((row) =>
+      row.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(",")
+    )
+    .join("\r\n");
+
+  const blob = new Blob(["\uFEFF" + csv], {
+    type: "text/csv;charset=utf-8;",
+  });
+
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `purchase-report-${today}.csv`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function SummaryCard({
+  title,
+  value,
+  icon,
+  color = "blue",
+}: {
+  title: string;
+  value: string;
+  icon: React.ReactNode;
+  color?: string;
+}) {
+  const colors: Record<string, string> = {
+    blue: "bg-blue-50 text-blue-600",
+    green: "bg-green-50 text-green-600",
+    red: "bg-red-50 text-red-600",
+    purple: "bg-purple-50 text-purple-600",
+    amber: "bg-amber-50 text-amber-600",
+  };
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm text-gray-500">{title}</p>
+          <h3 className="mt-2 break-words text-xl font-bold text-gray-900">
+            {value}
+          </h3>
+        </div>
+        <div className={`rounded-xl p-3 ${colors[color] || colors.blue}`}>
+          {icon}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function PurchaseReportsPage() {
+  const [report, setReport] = useState<ReportData>({
+    summary: emptySummary,
+    monthly: [],
+    supplierWise: [],
+  });
+
+  const [from, setFrom] = useState(monthStart);
+  const [to, setTo] = useState(today);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const fetchReport = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const params = new URLSearchParams();
+
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
+
+      const response = await fetch(
+        `/api/admin/billing/purchase-reports?${params.toString()}`,
+        {
+          credentials: "include",
+          cache: "no-store",
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to load purchase reports.");
+      }
+
+      setReport({
+        summary: {
+          ...emptySummary,
+          ...(result.data?.summary || {}),
+        },
+        monthly: result.data?.monthly || [],
+        supplierWise: result.data?.supplierWise || [],
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Report loading failed.");
+    } finally {
+      setLoading(false);
+    }
+  }, [from, to]);
+
+  useEffect(() => {
+    void fetchReport();
+  }, [fetchReport]);
+
+  const maxPurchase = Math.max(
+    ...report.monthly.map((m) => m.purchaseAmount),
+    1
+  );
+
+  const s = report.summary;
+
+  return (
+    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+      {/* HEADER */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-sm text-gray-500">Billing / Purchases / Reports</p>
+          <h1 className="mt-2 text-2xl font-bold text-gray-900">
+            Purchase Reports
+          </h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Purchase performance, GST summary and supplier balances.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={fetchReport}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700"
+          >
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            Refresh
+          </button>
+
+          <button
+            onClick={() => downloadCSV(report)}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            <Download size={16} />
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      {/* DATE FILTER */}
+      <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              From Date
+            </label>
+            <input
+              type="date"
+              value={from}
+              max={to || undefined}
+              onChange={(e) => setFrom(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              To Date
+            </label>
+            <input
+              type="date"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => setTo(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              onClick={fetchReport}
+              disabled={loading}
+              className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              Apply Filter
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* PURCHASE SUMMARY */}
+      <div>
+        <h2 className="mb-3 font-semibold text-gray-900">Purchase Overview</h2>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <SummaryCard
+            title="Total Purchase"
+            value={money(s.totalPurchase)}
+            icon={<ShoppingCart size={22} />}
+            color="blue"
+          />
+          <SummaryCard
+            title="Total Bills"
+            value={String(s.totalBills)}
+            icon={<FileText size={22} />}
+            color="purple"
+          />
+          <SummaryCard
+            title="Taxable Value"
+            value={money(s.taxableValue)}
+            icon={<IndianRupee size={22} />}
+            color="green"
+          />
+          <SummaryCard
+            title="Total GST Recorded"
+            value={money(s.totalGst)}
+            icon={<TrendingUp size={22} />}
+            color="amber"
+          />
+          <SummaryCard
+            title="Amount Paid"
+            value={money(s.amountPaid)}
+            icon={<Wallet size={22} />}
+            color="green"
+          />
+          <SummaryCard
+            title="Outstanding"
+            value={money(s.outstanding)}
+            icon={<IndianRupee size={22} />}
+            color="red"
+          />
+          <SummaryCard
+            title="Total Discount"
+            value={money(s.totalDiscount)}
+            icon={<FileText size={22} />}
+            color="purple"
+          />
+        </div>
+      </div>
+
+      {/* GST BREAKDOWN */}
+      <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+        <h2 className="font-semibold text-gray-900">GST Input Summary</h2>
+        <p className="mt-1 text-xs text-gray-500">
+          GST amounts recorded on received purchase bills. This is not an ITC
+          eligibility or GSTR-2B reconciliation statement.
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {[
+            { label: "CGST", value: s.cgst },
+            { label: "SGST", value: s.sgst },
+            { label: "IGST", value: s.igst },
+          ].map((item) => (
+            <div key={item.label} className="rounded-lg bg-gray-50 p-4">
+              <p className="text-sm text-gray-500">{item.label}</p>
+              <p className="mt-2 text-xl font-bold text-gray-900">
+                {money(item.value)}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 flex justify-between border-t border-gray-200 pt-4 font-bold">
+          <span>Total GST</span>
+          <span className="text-blue-700">{money(s.totalGst)}</span>
+        </div>
+      </section>
+
+      {/* MONTHLY CHART */}
+      <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+        <h2 className="font-semibold text-gray-900">Monthly Purchase Trend</h2>
+
+        {report.monthly.length === 0 ? (
+          <p className="py-10 text-center text-sm text-gray-500">
+            No purchase data available for this period.
+          </p>
+        ) : (
+          <div className="mt-5 space-y-5">
+            {report.monthly.map((item) => (
+              <div key={item.month}>
+                <div className="mb-2 flex justify-between gap-3 text-sm">
+                  <span className="font-medium text-gray-700">
+                    {item.label} · {item.bills} bills
+                  </span>
+                  <span className="font-semibold text-gray-900">
+                    {money(item.purchaseAmount)}
+                  </span>
+                </div>
+
+                <div className="h-3 overflow-hidden rounded-full bg-gray-100">
+                  <div
+                    className="h-full rounded-full bg-blue-600"
+                    style={{
+                      width: `${(item.purchaseAmount / maxPurchase) * 100}%`,
+                    }}
+                  />
+                </div>
+
+                <p className="mt-1 text-xs text-gray-500">
+                  GST: {money(item.totalGst)}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* SUPPLIER WISE */}
+      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="border-b border-gray-200 px-5 py-4">
+          <h2 className="font-semibold text-gray-900">
+            Supplier-wise Purchase
+          </h2>
+          <p className="mt-1 text-xs text-gray-500">
+            Purchase amount, GST, paid amount and balance.
+          </p>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[850px] text-left text-sm">
+            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+              <tr>
+                <th className="px-5 py-3">Supplier</th>
+                <th className="px-5 py-3">GSTIN</th>
+                <th className="px-5 py-3 text-right">Bills</th>
+                <th className="px-5 py-3 text-right">Purchase</th>
+                <th className="px-5 py-3 text-right">GST</th>
+                <th className="px-5 py-3 text-right">Paid</th>
+                <th className="px-5 py-3 text-right">Balance</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-gray-100">
+              {report.supplierWise.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="px-5 py-12 text-center text-gray-500"
+                  >
+                    No supplier records found.
+                  </td>
+                </tr>
+              ) : (
+                report.supplierWise.map((supplier) => (
+                  <tr key={supplier.supplierId} className="hover:bg-gray-50">
+                    <td className="px-5 py-4 font-medium text-gray-900">
+                      {supplier.supplierName}
+                    </td>
+                    <td className="px-5 py-4 text-gray-500">
+                      {supplier.gstin || "-"}
+                    </td>
+                    <td className="px-5 py-4 text-right">{supplier.bills}</td>
+                    <td className="px-5 py-4 text-right font-semibold">
+                      {money(supplier.purchaseAmount)}
+                    </td>
+                    <td className="px-5 py-4 text-right">
+                      {money(supplier.gstAmount)}
+                    </td>
+                    <td className="px-5 py-4 text-right text-green-700">
+                      {money(supplier.amountPaid)}
+                    </td>
+                    <td className="px-5 py-4 text-right font-semibold text-red-600">
+                      {money(supplier.balanceDue)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {loading && (
+        <p className="text-center text-sm text-gray-500">
+          <RefreshCw size={16} className="mr-2 inline animate-spin" />
+          Updating report...
+        </p>
+      )}
+    </div>
+  );
+}
+
+
+
+========== app/admin/billing/gstr-1/page.tsx ==========
+
+"use client";
+
+import { useCallback, useState,useEffect } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  FileText,
+  RefreshCw,
+  Search,
+  Download,
+  AlertCircle,
+  Building2,
+  CalendarDays,
+  IndianRupee,
+  Receipt,
+  FileCheck2,
+} from "lucide-react";
+
+type TaxSummary = {
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalTax: number;
+  invoiceValue?: number;
+};
+
+type DocumentRow = {
+  id: string;
+  documentType: string;
+  documentNumber: string;
+  date: string;
+  customerName: string;
+  customerGstin: string;
+  placeOfSupply: string;
+  supplyType: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalTax: number;
+  invoiceValue: number;
+  reason?: string;
+  reasonDescription?: string;
+};
+
+type RateRow = TaxSummary & {
+  gstRate: number;
+};
+
+type HsnRow = TaxSummary & {
+  hsnSacCode: string;
+  description: string;
+  quantity: number;
+  unit: string;
+};
+
+type Gstr1Data = {
+  business: {
+    id: string;
+    legalName: string;
+    tradeName: string;
+    gstin: string;
+    state: string;
+    stateCode: string;
+  };
+  period: {
+    from: string;
+    to: string;
+    timezone: string;
+  };
+  summary: {
+    invoiceCount: number;
+    creditNoteCount: number;
+    debitNoteCount: number;
+    b2bCount: number;
+    b2clCount: number;
+    b2csCount: number;
+  } & TaxSummary;
+  b2b: DocumentRow[];
+  b2cl: DocumentRow[];
+  b2cs: DocumentRow[];
+  documents: {
+    invoices: DocumentRow[];
+    creditNotes: DocumentRow[];
+    debitNotes: DocumentRow[];
+  };
+  adjustments: {
+    invoices: TaxSummary;
+    creditNotes: TaxSummary;
+    debitNotes: TaxSummary;
+  };
+  rateSummary: RateRow[];
+  hsnSummary: HsnRow[];
+  reportInfo: {
+    generatedAt: string;
+    b2clThreshold: number;
+    source: string;
+    filingStatus: string;
+  };
+};
+
+type BusinessProfile = {
+  _id: string;
+  legalName: string;
+  tradeName?: string;
+  gstin?: string;
+  isDefault?: boolean;
+  isActive?: boolean;
+};
+
+type BusinessProfilesResponse = {
+  success: boolean;
+  message: string;
+  data: BusinessProfile[];
+};
+
+type ApiResponse = {
+  success: boolean;
+  message: string;
+  data: Gstr1Data | null;
+};
+
+type TabKey =
+  | "summary"
+  | "b2b"
+  | "b2cl"
+  | "b2cs"
+  | "invoices"
+  | "creditNotes"
+  | "debitNotes"
+  | "rates"
+  | "hsn";
+
+const tabs: { key: TabKey; label: string }[] = [
+  { key: "summary", label: "Summary" },
+  { key: "b2b", label: "B2B" },
+  { key: "b2cl", label: "B2CL" },
+  { key: "b2cs", label: "B2CS" },
+  { key: "invoices", label: "Invoices" },
+  { key: "creditNotes", label: "Credit Notes" },
+  { key: "debitNotes", label: "Debit Notes" },
+  { key: "rates", label: "Rate Summary" },
+  { key: "hsn", label: "HSN Summary" },
+];
+
+function getLocalDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function getMonthStart() {
+  const date = new Date();
+  date.setDate(1);
+  return getLocalDate(date);
+}
+
+function money(value: number | undefined) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value || 0));
+}
+
+function formatDate(value: string) {
+  if (!value) return "-";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "-";
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
+}
+
+function SummaryCard({
+  title,
+  value,
+  subtitle,
+  icon: Icon,
+}: {
+  title: string;
+  value: string;
+  subtitle: string;
+  icon: React.ElementType;
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-slate-500">{title}</p>
+          <h3 className="mt-3 break-words text-xl font-extrabold text-slate-900 sm:text-2xl">
+            {value}
+          </h3>
+          <p className="mt-1 text-xs text-slate-400">{subtitle}</p>
+        </div>
+
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+          <Icon size={21} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Gstr1Page() {
+  const [businessProfileId, setBusinessProfileId] = useState("");
+  const [from, setFrom] = useState(getMonthStart);
+  const [to, setTo] = useState(() => getLocalDate(new Date()));
+
+  const [report, setReport] = useState<Gstr1Data | null>(null);
+  const [activeTab, setActiveTab] = useState<TabKey>("summary");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const [businessProfiles, setBusinessProfiles] = useState<BusinessProfile[]>(
+    []
+  );
+  const [profilesLoading, setProfilesLoading] = useState(true);
+  const [profilesError, setProfilesError] = useState("");
+
+  const activeBusinessProfiles = businessProfiles.filter(
+    (profile) => profile.isActive !== false
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchBusinessProfiles() {
+      try {
+        setProfilesLoading(true);
+        setProfilesError("");
+
+        const response = await fetch("/api/admin/billing/business-profile", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+          headers: {
+            Accept: "application/json",
+          },
+        });
+
+        const result: BusinessProfilesResponse = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Unable to load Business Profiles."
+          );
+        }
+
+        const profiles = Array.isArray(result.data) ? result.data : [];
+
+        if (cancelled) return;
+
+        setBusinessProfiles(profiles);
+
+        const activeProfiles = profiles.filter(
+          (profile) => profile.isActive !== false
+        );
+
+        setBusinessProfileId((currentId) => {
+          if (
+            currentId &&
+            activeProfiles.some((profile) => profile._id === currentId)
+          ) {
+            return currentId;
+          }
+
+          const defaultProfile = activeProfiles.find(
+            (profile) => profile.isDefault
+          );
+
+          return defaultProfile?._id || activeProfiles[0]?._id || "";
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setProfilesError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load Business Profiles."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setProfilesLoading(false);
+        }
+      }
+    }
+
+    fetchBusinessProfiles();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+
+  const fetchReport = useCallback(async () => {
+    setError("");
+    setSuccess("");
+
+    if (!businessProfileId) {
+      setError("Please select a Business Profile.");
+      return;
+    }
+
+    if (!from || !to) {
+      setError("Please select the report date range.");
+      return;
+    }
+
+    if (from > to) {
+      setError("Start date cannot be after end date.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      const params = new URLSearchParams({
+        businessProfileId: businessProfileId.trim(),
+        from,
+        to,
+      });
+
+      const response = await fetch(
+        `/api/admin/billing/reports/gstr-1?${params.toString()}`,
+        {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+          headers: {
+            Accept: "application/json",
+          },
+        }
+      );
+
+      const result: ApiResponse = await response.json();
+
+      if (!response.ok || !result.success || !result.data) {
+        throw new Error(result.message || "Unable to generate GSTR-1 report.");
+      }
+
+      setReport(result.data);
+      setActiveTab("summary");
+      setSuccess("GSTR-1 preview generated successfully.");
+    } catch (err) {
+      console.error("[GSTR-1 PAGE]", err);
+
+      setReport(null);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while generating the report."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [businessProfileId, from, to]);
+
+  const exportCsv = (rows: Record<string, unknown>[], filename: string) => {
+    if (!rows.length) {
+      setError("There is no data available to export.");
+      return;
+    }
+
+    const headers = Object.keys(rows[0]);
+
+    const escapeCsv = (value: unknown) => {
+      const text = String(value ?? "");
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+
+    const csv = [
+      headers.map(escapeCsv).join(","),
+      ...rows.map((row) =>
+        headers.map((header) => escapeCsv(row[header])).join(",")
+      ),
+    ].join("\n");
+
+    const blob = new Blob(["\uFEFF" + csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+
+    URL.revokeObjectURL(url);
+  };
+
+  const exportCurrentTab = () => {
+    if (!report) return;
+
+    const exportMap: Partial<Record<TabKey, Record<string, unknown>[]>> = {
+      b2b: report.b2b,
+      b2cl: report.b2cl,
+      b2cs: report.b2cs,
+      invoices: report.documents.invoices,
+      creditNotes: report.documents.creditNotes,
+      debitNotes: report.documents.debitNotes,
+      rates: report.rateSummary,
+      hsn: report.hsnSummary,
+    };
+
+    const rows = exportMap[activeTab];
+
+    if (rows) {
+      exportCsv(rows, `GSTR1-${activeTab}-${from}-to-${to}.csv`);
+    }
+  };
+
+  const documentRows =
+    activeTab === "b2b"
+      ? report?.b2b || []
+      : activeTab === "b2cl"
+        ? report?.b2cl || []
+        : activeTab === "b2cs"
+          ? report?.b2cs || []
+          : activeTab === "invoices"
+            ? report?.documents.invoices || []
+            : activeTab === "creditNotes"
+              ? report?.documents.creditNotes || []
+              : report?.documents.debitNotes || [];
+
+  const showDocuments = [
+    "b2b",
+    "b2cl",
+    "b2cs",
+    "invoices",
+    "creditNotes",
+    "debitNotes",
+  ].includes(activeTab);
+
+  return (
+    <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-10">
+      {/* HEADER */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600">
+            <Link href="/admin/billing" className="hover:underline">
+              GST Billing
+            </Link>
+            <span>/</span>
+            <span>GSTR-1</span>
+          </div>
+
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            GSTR-1 Report
+          </h1>
+
+          <p className="mt-1 text-sm text-slate-500">
+            Review outward supplies, invoices, credit notes, debit notes and GST
+            summaries.
+          </p>
+        </div>
+
+        <Link
+          href="/admin/billing"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+        >
+          <ArrowLeft size={16} />
+          Back to Billing
+        </Link>
+      </div>
+
+      {/* PREVIEW NOTICE */}
+      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <AlertCircle className="mt-0.5 shrink-0 text-amber-600" size={20} />
+        <div>
+          <p className="text-sm font-bold text-amber-900">
+            Preview Only — Not Filed
+          </p>
+          <p className="mt-1 text-sm text-amber-800">
+            This report is generated from issued billing invoices and issued
+            credit/debit notes. Review the figures before using them for GST
+            return filing.
+          </p>
+        </div>
+      </div>
+
+      {/* FILTERS */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <div className="mb-5 flex items-center gap-2">
+          <Search size={19} className="text-blue-600" />
+          <h2 className="font-bold text-slate-900">Report Filters</h2>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
+          {/* BUSINESS PROFILE DROPDOWN */}
+          <div className="lg:col-span-2">
+            <label
+              htmlFor="businessProfileId"
+              className="mb-2 block text-sm font-semibold text-slate-700"
+            >
+              Select Business Profile
+            </label>
+
+            <div className="relative">
+              <Building2
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+
+              <select
+                id="businessProfileId"
+                value={businessProfileId}
+                onChange={(event) => setBusinessProfileId(event.target.value)}
+                disabled={
+                  profilesLoading || activeBusinessProfiles.length === 0
+                }
+                className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50"
+              >
+                <option value="">
+                  {profilesLoading
+                    ? "Loading Business Profiles..."
+                    : activeBusinessProfiles.length === 0
+                      ? "No Business Profile Available"
+                      : "Select Business Profile"}
+                </option>
+
+                {activeBusinessProfiles.map((profile) => (
+                  <option key={profile._id} value={profile._id}>
+                    {profile.tradeName || profile.legalName}
+                    {profile.gstin ? ` — ${profile.gstin}` : ""}
+                    {profile.isDefault ? " (Default)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {profilesError && (
+              <p className="mt-2 text-xs font-medium text-red-600">
+                {profilesError}
+              </p>
+            )}
+
+            {!profilesLoading &&
+              !profilesError &&
+              activeBusinessProfiles.length === 0 && (
+                <p className="mt-2 text-xs text-slate-500">
+                  No active Business Profile found.{" "}
+                  <Link
+                    href="/admin/billing/settings"
+                    className="font-semibold text-blue-600 hover:underline"
+                  >
+                    Create Business Profile
+                  </Link>
+                </p>
+              )}
+          </div>
+
+          {/* FROM DATE */}
+          <div>
+            <label
+              htmlFor="from"
+              className="mb-2 block text-sm font-semibold text-slate-700"
+            >
+              From Date
+            </label>
+
+            <div className="relative">
+              <CalendarDays
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                id="from"
+                type="date"
+                value={from}
+                onChange={(event) => setFrom(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-3 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              />
+            </div>
+          </div>
+
+          {/* TO DATE */}
+          <div>
+            <label
+              htmlFor="to"
+              className="mb-2 block text-sm font-semibold text-slate-700"
+            >
+              To Date
+            </label>
+
+            <div className="relative">
+              <CalendarDays
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                id="to"
+                type="date"
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-3 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* ACTION BUTTONS */}
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={fetchReport}
+            disabled={loading || profilesLoading || !businessProfileId}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading ? (
+              <RefreshCw size={17} className="animate-spin" />
+            ) : (
+              <Search size={17} />
+            )}
+            {loading ? "Generating..." : "Generate GSTR-1"}
+          </button>
+
+          {report && (
+            <button
+              type="button"
+              onClick={fetchReport}
+              disabled={loading || profilesLoading || !businessProfileId}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw size={16} />
+              Refresh Report
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* FEEDBACK */}
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          <AlertCircle size={19} className="mt-0.5 shrink-0" />
+          <p>{error}</p>
+        </div>
+      )}
+
+      {success && (
+        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm font-medium text-green-700">
+          {success}
+        </div>
+      )}
+
+      {/* REPORT */}
+      {report && (
+        <>
+          {/* BUSINESS DETAILS */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-600">
+                  Business Details
+                </p>
+
+                <h2 className="mt-2 text-xl font-bold text-slate-900">
+                  {report.business.tradeName ||
+                    report.business.legalName ||
+                    "Business"}
+                </h2>
+
+                <p className="mt-1 text-sm text-slate-500">
+                  {report.business.legalName}
+                </p>
+
+                <p className="mt-2 text-sm font-semibold text-slate-700">
+                  GSTIN: {report.business.gstin || "Not available"}
+                </p>
+
+                <p className="mt-1 text-sm text-slate-500">
+                  {report.business.state || "-"} (
+                  {report.business.stateCode || "-"})
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-4 sm:min-w-56">
+                <p className="text-xs font-semibold uppercase text-slate-500">
+                  Return Period
+                </p>
+                <p className="mt-2 font-bold text-slate-900">
+                  {formatDate(report.period.from)}
+                </p>
+                <p className="text-sm text-slate-500">
+                  To {formatDate(report.period.to)}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* SUMMARY CARDS */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <SummaryCard
+              title="Taxable Value"
+              value={money(report.summary.taxableValue)}
+              subtitle="Net taxable amount"
+              icon={IndianRupee}
+            />
+            <SummaryCard
+              title="Total GST"
+              value={money(report.summary.totalTax)}
+              subtitle="CGST + SGST + IGST"
+              icon={Receipt}
+            />
+            <SummaryCard
+              title="Invoice Value"
+              value={money(report.summary.invoiceValue)}
+              subtitle="Net document value"
+              icon={FileText}
+            />
+            <SummaryCard
+              title="Total Documents"
+              value={String(
+                report.summary.invoiceCount +
+                  report.summary.creditNoteCount +
+                  report.summary.debitNoteCount
+              )}
+              subtitle="Invoices and notes"
+              icon={FileCheck2}
+            />
+          </div>
+
+          {/* GST BREAKUP */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {[
+              {
+                title: "CGST",
+                value: report.summary.cgst,
+              },
+              {
+                title: "SGST",
+                value: report.summary.sgst,
+              },
+              {
+                title: "IGST",
+                value: report.summary.igst,
+              },
+            ].map((item) => (
+              <div
+                key={item.title}
+                className="rounded-2xl border border-slate-200 bg-white p-5"
+              >
+                <p className="text-sm font-medium text-slate-500">
+                  {item.title}
+                </p>
+                <p className="mt-2 text-2xl font-bold text-slate-900">
+                  {money(item.value)}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* TABS */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-200 p-4 sm:p-5">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    GSTR-1 Details
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Select a section to review its records.
+                  </p>
+                </div>
+
+                {activeTab !== "summary" && (
+                  <button
+                    type="button"
+                    onClick={exportCurrentTab}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Download size={16} />
+                    Export CSV
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
+                      activeTab === tab.key
+                        ? "bg-blue-600 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5">
+              {/* SUMMARY TAB */}
+              {activeTab === "summary" && (
+                <div className="space-y-6">
+                  <div>
+                    <h3 className="mb-3 font-bold text-slate-900">
+                      Document Summary
+                    </h3>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      {[
+                        {
+                          title: "Invoices",
+                          count: report.summary.invoiceCount,
+                          icon: FileText,
+                        },
+                        {
+                          title: "Credit Notes",
+                          count: report.summary.creditNoteCount,
+                          icon: Receipt,
+                        },
+                        {
+                          title: "Debit Notes",
+                          count: report.summary.debitNoteCount,
+                          icon: FileCheck2,
+                        },
+                      ].map((item) => (
+                        <div
+                          key={item.title}
+                          className="flex items-center justify-between rounded-xl border border-slate-200 p-4"
+                        >
+                          <div>
+                            <p className="text-sm text-slate-500">
+                              {item.title}
+                            </p>
+                            <p className="mt-1 text-xl font-bold text-slate-900">
+                              {item.count}
+                            </p>
+                          </div>
+                          <item.icon className="text-blue-600" size={22} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="mb-3 font-bold text-slate-900">
+                      Supply Classification
+                    </h3>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      {[
+                        {
+                          title: "B2B",
+                          count: report.summary.b2bCount,
+                        },
+                        {
+                          title: "B2CL",
+                          count: report.summary.b2clCount,
+                        },
+                        {
+                          title: "B2CS",
+                          count: report.summary.b2csCount,
+                        },
+                      ].map((item) => (
+                        <div
+                          key={item.title}
+                          className="rounded-xl border border-slate-200 p-4"
+                        >
+                          <p className="text-sm font-semibold text-slate-500">
+                            {item.title}
+                          </p>
+                          <p className="mt-2 text-2xl font-extrabold text-slate-900">
+                            {item.count}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="mb-3 font-bold text-slate-900">
+                      Tax Adjustments
+                    </h3>
+
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="w-full min-w-[650px] text-sm">
+                        <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                          <tr>
+                            <th className="p-3">Document Type</th>
+                            <th className="p-3 text-right">Taxable Value</th>
+                            <th className="p-3 text-right">CGST</th>
+                            <th className="p-3 text-right">SGST</th>
+                            <th className="p-3 text-right">IGST</th>
+                            <th className="p-3 text-right">Total GST</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {[
+                            {
+                              title: "Invoices",
+                              data: report.adjustments.invoices,
+                            },
+                            {
+                              title: "Credit Notes",
+                              data: report.adjustments.creditNotes,
+                            },
+                            {
+                              title: "Debit Notes",
+                              data: report.adjustments.debitNotes,
+                            },
+                          ].map((item) => (
+                            <tr key={item.title}>
+                              <td className="p-3 font-semibold text-slate-800">
+                                {item.title}
+                              </td>
+                              <td className="p-3 text-right">
+                                {money(item.data.taxableValue)}
+                              </td>
+                              <td className="p-3 text-right">
+                                {money(item.data.cgst)}
+                              </td>
+                              <td className="p-3 text-right">
+                                {money(item.data.sgst)}
+                              </td>
+                              <td className="p-3 text-right">
+                                {money(item.data.igst)}
+                              </td>
+                              <td className="p-3 text-right font-semibold">
+                                {money(item.data.totalTax)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* DOCUMENT TABLES */}
+              {showDocuments && (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1100px] text-sm">
+                    <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="p-3">Document No.</th>
+                        <th className="p-3">Date</th>
+                        <th className="p-3">Customer</th>
+                        <th className="p-3">GSTIN</th>
+                        <th className="p-3">POS</th>
+                        <th className="p-3 text-right">Taxable</th>
+                        <th className="p-3 text-right">CGST</th>
+                        <th className="p-3 text-right">SGST</th>
+                        <th className="p-3 text-right">IGST</th>
+                        <th className="p-3 text-right">Total</th>
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-slate-100">
+                      {documentRows.map((row) => (
+                        <tr key={row.id} className="hover:bg-slate-50">
+                          <td className="p-3 font-semibold text-slate-800">
+                            {row.documentNumber || "-"}
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            {formatDate(row.date)}
+                          </td>
+                          <td className="p-3">{row.customerName}</td>
+                          <td className="p-3">{row.customerGstin || "-"}</td>
+                          <td className="p-3">{row.placeOfSupply || "-"}</td>
+                          <td className="p-3 text-right">
+                            {money(row.taxableValue)}
+                          </td>
+                          <td className="p-3 text-right">{money(row.cgst)}</td>
+                          <td className="p-3 text-right">{money(row.sgst)}</td>
+                          <td className="p-3 text-right">{money(row.igst)}</td>
+                          <td className="p-3 text-right font-bold">
+                            {money(row.invoiceValue)}
+                          </td>
+                        </tr>
+                      ))}
+
+                      {documentRows.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={10}
+                            className="p-10 text-center text-slate-500"
+                          >
+                            No records found for this section.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* RATE SUMMARY */}
+              {activeTab === "rates" && (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[750px] text-sm">
+                    <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="p-3">GST Rate</th>
+                        <th className="p-3 text-right">Taxable Value</th>
+                        <th className="p-3 text-right">CGST</th>
+                        <th className="p-3 text-right">SGST</th>
+                        <th className="p-3 text-right">IGST</th>
+                        <th className="p-3 text-right">Total GST</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {report.rateSummary.map((row, index) => (
+                        <tr key={`${row.gstRate}-${index}`}>
+                          <td className="p-3 font-bold">{row.gstRate}%</td>
+                          <td className="p-3 text-right">
+                            {money(row.taxableValue)}
+                          </td>
+                          <td className="p-3 text-right">{money(row.cgst)}</td>
+                          <td className="p-3 text-right">{money(row.sgst)}</td>
+                          <td className="p-3 text-right">{money(row.igst)}</td>
+                          <td className="p-3 text-right font-bold">
+                            {money(row.totalTax)}
+                          </td>
+                        </tr>
+                      ))}
+
+                      {report.rateSummary.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="p-8 text-center text-slate-500"
+                          >
+                            No rate summary available.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* HSN SUMMARY */}
+              {activeTab === "hsn" && (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[850px] text-sm">
+                    <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="p-3">HSN/SAC</th>
+                        <th className="p-3">Description</th>
+                        <th className="p-3 text-right">Quantity</th>
+                        <th className="p-3">Unit</th>
+                        <th className="p-3 text-right">Taxable Value</th>
+                        <th className="p-3 text-right">Total GST</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {report.hsnSummary.map((row, index) => (
+                        <tr key={`${row.hsnSacCode}-${index}`}>
+                          <td className="p-3 font-bold">{row.hsnSacCode}</td>
+                          <td className="p-3">{row.description || "-"}</td>
+                          <td className="p-3 text-right">{row.quantity}</td>
+                          <td className="p-3">{row.unit}</td>
+                          <td className="p-3 text-right">
+                            {money(row.taxableValue)}
+                          </td>
+                          <td className="p-3 text-right font-bold">
+                            {money(row.totalTax)}
+                          </td>
+                        </tr>
+                      ))}
+
+                      {report.hsnSummary.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="p-8 text-center text-slate-500"
+                          >
+                            No HSN summary available.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* REPORT INFORMATION */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="text-sm font-bold text-slate-700">
+              Report Information
+            </p>
+            <div className="mt-2 space-y-1 text-xs text-slate-500">
+              <p>Source: {report.reportInfo.source}</p>
+              <p>Generated: {formatDate(report.reportInfo.generatedAt)}</p>
+              <p>Status: {report.reportInfo.filingStatus}</p>
+              <p>
+                B2CL threshold configured in API:{" "}
+                {money(report.reportInfo.b2clThreshold)}
+              </p>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* EMPTY STATE */}
+      {!report && !loading && !error && (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+            <FileText size={27} />
+          </div>
+          <h3 className="mt-4 text-lg font-bold text-slate-900">
+            Generate Your GSTR-1 Report
+          </h3>
+          <p className="mx-auto mt-2 max-w-lg text-sm text-slate-500">
+            Select your Business Profile, choose the return period and click
+            Generate GSTR-1 to review your outward supply details.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+
+========== app/admin/billing/gstr-3b/page.tsx ==========
+
+"use client";
+import ExcelJS from "exceljs";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Building2,
+  CalendarDays,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
+
+type ApiResponse<T> = {
+  success: boolean;
+  message: string;
+  data: T | null;
+};
+
+type BusinessProfile = {
+  _id: string;
+  legalName?: string;
+  tradeName?: string;
+  gstin?: string;
+  registrationType?: string;
+  state?: string;
+  stateCode?: string;
+  isActive?: boolean;
+  isDefault?: boolean;
+};
+
+type TaxBucket = {
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalTax: number;
+};
+
+type ReportRow = {
+  id: string;
+  documentType: string;
+  documentNumber: string;
+  date: string;
+  customerName?: string;
+  customerGstin?: string;
+  placeOfSupply?: string;
+  supplyType?: string;
+  supplierName?: string;
+  supplierGstin?: string;
+  supplierType?: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalTax: number;
+  invoiceValue: number;
+};
+
+type Gstr3bReport = {
+  business: {
+    id: string;
+    legalName: string;
+    tradeName: string;
+    gstin: string;
+    registrationType: string;
+    state: string;
+    stateCode: string;
+  };
+  period: {
+    from: string;
+    to: string;
+    timezone: string;
+  };
+  summary: {
+    invoiceCount: number;
+    creditNoteCount: number;
+    debitNoteCount: number;
+    purchaseCount: number;
+    purchaseReturnCount: number;
+    outwardTaxableValue: number;
+    outwardCgst: number;
+    outwardSgst: number;
+    outwardIgst: number;
+    outwardTotalTax: number;
+    potentialItc: number;
+    netTaxBeforeVerifiedItc: number;
+  };
+  table31: {
+    taxableOutwardSupplies: TaxBucket & {
+      label: string;
+      invoiceValue: number;
+    };
+    zeroRateItemsUnclassified: TaxBucket & {
+      label: string;
+    };
+    zeroRatedSupplies: { status: string };
+    nilRatedExemptSupplies: { status: string };
+    reverseChargeInwardSupplies: { status: string };
+    ecommerceSection9_5: { status: string };
+  };
+  table32: {
+    interStateSuppliesToUnregistered: Array<
+      {
+        placeOfSupply: string;
+      } & TaxBucket
+    >;
+    status: string;
+  };
+  table4: {
+    eligibleItc: {
+      status: string;
+      source: string;
+      purchases: TaxBucket;
+      purchaseReturns: TaxBucket;
+      netPotentialItc: TaxBucket;
+    };
+    unregisteredSupplierPurchases: TaxBucket & {
+      note: string;
+    };
+    importOfGoods: { status: string };
+    importOfServices: { status: string };
+    reverseChargeItc: { status: string };
+    itcReversals: { status: string };
+    ineligibleItc: { status: string };
+  };
+  table5: {
+    inwardExemptNilNonGstSupplies: { status: string };
+  };
+  table51: {
+    interest: { status: string };
+    lateFee: { status: string };
+  };
+  table61: {
+    taxPayable: TaxBucket;
+    itcUtilisation: { status: string };
+    cashPayment: { status: string };
+    cess: { status: string };
+  };
+  documents: {
+    outward: ReportRow[];
+    purchases: ReportRow[];
+  };
+  reportInfo: {
+    generatedAt: string;
+    source: string;
+    filingStatus: string;
+    itcStatus: string;
+    warnings: string[];
+  };
+};
+
+const today = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const firstDayOfMonth = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}-01`;
+};
+
+const money = (value: number | undefined) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value || 0));
+
+const number = (value: number | undefined) =>
+  new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value || 0));
+
+const dateLabel = (value?: string) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("en-IN");
+};
+
+function SectionHeading({
+  title,
+  subtitle,
+}: {
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <div className="mb-4">
+      <h2 className="text-base font-bold text-gray-900">{title}</h2>
+      {subtitle && <p className="mt-1 text-sm text-gray-500">{subtitle}</p>}
+    </div>
+  );
+}
+
+function StatusText({ status }: { status?: string }) {
+  if (!status) return <span className="text-gray-400">Not available</span>;
+
+  const isCaptured = status === "CAPTURED";
+  return (
+    <span
+      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+        isCaptured
+          ? "bg-green-100 text-green-700"
+          : "bg-amber-100 text-amber-800"
+      }`}
+    >
+      {status.replaceAll("_", " ")}
+    </span>
+  );
+}
+
+function TaxTable({
+  data,
+  showInvoiceValue = false,
+}: {
+  data: TaxBucket & { invoiceValue?: number };
+  showInvoiceValue?: boolean;
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="min-w-[650px] w-full text-sm">
+        <thead className="bg-gray-50 text-gray-600">
+          <tr>
+            <th className="px-4 py-3 text-left font-semibold">Particulars</th>
+            <th className="px-4 py-3 text-right font-semibold">
+              Taxable Value
+            </th>
+            <th className="px-4 py-3 text-right font-semibold">CGST</th>
+            <th className="px-4 py-3 text-right font-semibold">SGST</th>
+            <th className="px-4 py-3 text-right font-semibold">IGST</th>
+            <th className="px-4 py-3 text-right font-semibold">Total Tax</th>
+            {showInvoiceValue && (
+              <th className="px-4 py-3 text-right font-semibold">
+                Invoice Value
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="border-t border-gray-100">
+            <td className="px-4 py-3 font-medium text-gray-800">Total</td>
+            <td className="px-4 py-3 text-right">{money(data.taxableValue)}</td>
+            <td className="px-4 py-3 text-right">{money(data.cgst)}</td>
+            <td className="px-4 py-3 text-right">{money(data.sgst)}</td>
+            <td className="px-4 py-3 text-right">{money(data.igst)}</td>
+            <td className="px-4 py-3 text-right font-semibold">
+              {money(data.totalTax)}
+            </td>
+            {showInvoiceValue && (
+              <td className="px-4 py-3 text-right">
+                {money(data.invoiceValue)}
+              </td>
+            )}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DocumentTable({
+  rows,
+  type,
+}: {
+  rows: ReportRow[];
+  type: "outward" | "purchase";
+}) {
+  const isOutward = type === "outward";
+
+  if (!rows.length) {
+    return (
+      <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500">
+        इस अवधि में कोई document उपलब्ध नहीं है।
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-lg border border-gray-200">
+      <table className="min-w-[1050px] w-full text-sm">
+        <thead className="bg-gray-50 text-gray-600">
+          <tr>
+            <th className="px-3 py-3 text-left">Document No.</th>
+            <th className="px-3 py-3 text-left">Date</th>
+            <th className="px-3 py-3 text-left">
+              {isOutward ? "Customer" : "Supplier"}
+            </th>
+            <th className="px-3 py-3 text-left">GSTIN</th>
+            <th className="px-3 py-3 text-right">Taxable Value</th>
+            <th className="px-3 py-3 text-right">CGST</th>
+            <th className="px-3 py-3 text-right">SGST</th>
+            <th className="px-3 py-3 text-right">IGST</th>
+            <th className="px-3 py-3 text-right">Total Tax</th>
+            <th className="px-3 py-3 text-right">Invoice Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.id}
+              className="border-t border-gray-100 hover:bg-gray-50"
+            >
+              <td className="px-3 py-3 font-medium text-gray-800">
+                <div>{row.documentNumber || "-"}</div>
+                <div className="mt-1 text-xs text-gray-500">
+                  {row.documentType.replaceAll("_", " ")}
+                </div>
+              </td>
+              <td className="px-3 py-3">{dateLabel(row.date)}</td>
+              <td className="px-3 py-3">
+                {isOutward ? row.customerName : row.supplierName}
+              </td>
+              <td className="px-3 py-3">
+                {(isOutward ? row.customerGstin : row.supplierGstin) || "-"}
+              </td>
+              <td className="px-3 py-3 text-right">
+                {money(row.taxableValue)}
+              </td>
+              <td className="px-3 py-3 text-right">{money(row.cgst)}</td>
+              <td className="px-3 py-3 text-right">{money(row.sgst)}</td>
+              <td className="px-3 py-3 text-right">{money(row.igst)}</td>
+              <td className="px-3 py-3 text-right font-medium">
+                {money(row.totalTax)}
+              </td>
+              <td className="px-3 py-3 text-right font-semibold">
+                {money(row.invoiceValue)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function excelDate(value?: string) {
+  if (!value) return null;
+
+  // ISO date को local calendar date के रूप में पढ़ें,
+  // ताकि timezone के कारण एक दिन का अंतर न आए।
+  const datePart = value.split("T")[0];
+  const [year, month, day] = datePart.split("-").map(Number);
+
+  if (!year || !month || !day) return null;
+
+  return new Date(year, month - 1, day);
+}
+
+async function downloadExcel(report: Gstr3bReport) {
+  const workbook = new ExcelJS.Workbook();
+
+  workbook.creator = "DEEPAK KHIRA ENTERPRISES";
+  workbook.subject = "GSTR-3B Preview Report";
+  workbook.title = "GSTR-3B Report";
+  workbook.created = new Date();
+
+  const currencyFormat = "₹#,##0.00;[Red]-₹#,##0.00";
+  const dateFormat = "dd-mm-yyyy";
+
+  const headerFill = {
+    type: "pattern" as const,
+    pattern: "solid" as const,
+    fgColor: { argb: "FF1E40AF" },
+  };
+
+  const applySheetStyle = (
+    sheet: ExcelJS.Worksheet,
+    options: { filter?: boolean; freeze?: boolean } = {}
+  ) => {
+    const header = sheet.getRow(1);
+
+    header.height = 28;
+
+    header.eachCell((cell) => {
+      cell.fill = headerFill;
+      cell.font = {
+        bold: true,
+        color: { argb: "FFFFFFFF" },
+        size: 11,
+      };
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: "center",
+        wrapText: true,
+      };
+      cell.border = {
+        bottom: {
+          style: "medium",
+          color: { argb: "FF172554" },
+        },
+      };
+    });
+
+    if (options.freeze) {
+      sheet.views = [{ state: "frozen", ySplit: 1 }];
+    }
+
+    if (options.filter && sheet.rowCount > 1) {
+      const lastColumn = sheet.columnCount;
+      const lastRow = sheet.rowCount;
+
+      sheet.autoFilter = {
+        from: { row: 1, column: 1 },
+        to: { row: lastRow, column: lastColumn },
+      };
+    }
+
+    sheet.eachRow((row, rowNumber) => {
+      if (rowNumber === 1) return;
+
+      row.height = 22;
+
+      row.eachCell((cell) => {
+        cell.alignment = {
+          vertical: "middle",
+          wrapText: true,
+        };
+
+        if (rowNumber % 2 === 0) {
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: "FFF1F5F9" },
+          };
+        }
+      });
+    });
+
+    // Automatic column width with sensible limits.
+    sheet.columns.forEach((column) => {
+      let maxLength = 12;
+
+      column.eachCell?.({ includeEmpty: true }, (cell) => {
+        const value = cell.value;
+
+        const length =
+          value instanceof Date ? 12 : value == null ? 0 : String(value).length;
+
+        maxLength = Math.max(maxLength, length);
+      });
+
+      column.width = Math.min(Math.max(maxLength + 3, 14), 36);
+    });
+  };
+
+  const addTaxColumns = [
+    { header: "Document Type", key: "documentType", width: 18 },
+    { header: "Document Number", key: "documentNumber", width: 24 },
+    { header: "Date", key: "date", width: 16 },
+    { header: "Party Name", key: "partyName", width: 30 },
+    { header: "GSTIN", key: "gstin", width: 22 },
+    { header: "Taxable Value", key: "taxableValue", width: 18 },
+    { header: "CGST", key: "cgst", width: 16 },
+    { header: "SGST", key: "sgst", width: 16 },
+    { header: "IGST", key: "igst", width: 16 },
+    { header: "Total Tax", key: "totalTax", width: 18 },
+    { header: "Invoice Value", key: "invoiceValue", width: 18 },
+  ];
+
+  const addDocumentRows = (
+    sheet: ExcelJS.Worksheet,
+    rows: ReportRow[],
+    type: "outward" | "purchase"
+  ) => {
+    sheet.columns = addTaxColumns;
+
+    rows.forEach((row) => {
+      sheet.addRow({
+        documentType: row.documentType.replaceAll("_", " "),
+        documentNumber: row.documentNumber,
+        date: excelDate(row.date),
+        partyName:
+          type === "outward" ? row.customerName || "" : row.supplierName || "",
+        gstin:
+          type === "outward"
+            ? row.customerGstin || ""
+            : row.supplierGstin || "",
+        taxableValue: row.taxableValue,
+        cgst: row.cgst,
+        sgst: row.sgst,
+        igst: row.igst,
+        totalTax: row.totalTax,
+        invoiceValue: row.invoiceValue,
+      });
+    });
+
+    sheet.getColumn("date").numFmt = dateFormat;
+
+    [
+      "taxableValue",
+      "cgst",
+      "sgst",
+      "igst",
+      "totalTax",
+      "invoiceValue",
+    ].forEach((key) => {
+      sheet.getColumn(key).numFmt = currencyFormat;
+    });
+
+    applySheetStyle(sheet, { filter: true, freeze: true });
+  };
+
+  // --------------------------------------------------
+  // SHEET 1: SUMMARY
+  // --------------------------------------------------
+
+  const summary = workbook.addWorksheet("Summary");
+
+  summary.columns = [
+    { header: "Particulars", key: "particular", width: 34 },
+    { header: "Details", key: "details", width: 38 },
+  ];
+
+  summary.addRows([
+    { particular: "Report", details: "GSTR-3B PREVIEW REPORT" },
+    { particular: "Business Name", details: report.business.legalName },
+    { particular: "Trade Name", details: report.business.tradeName },
+    { particular: "GSTIN", details: report.business.gstin },
+    {
+      particular: "Registration Type",
+      details: report.business.registrationType,
+    },
+    { particular: "State", details: report.business.state },
+    { particular: "State Code", details: report.business.stateCode },
+    { particular: "Period From", details: excelDate(report.period.from) },
+    { particular: "Period To", details: excelDate(report.period.to) },
+    { particular: "Invoice Count", details: report.summary.invoiceCount },
+    {
+      particular: "Credit Note Count",
+      details: report.summary.creditNoteCount,
+    },
+    { particular: "Debit Note Count", details: report.summary.debitNoteCount },
+    { particular: "Purchase Count", details: report.summary.purchaseCount },
+    {
+      particular: "Purchase Return Count",
+      details: report.summary.purchaseReturnCount,
+    },
+    {
+      particular: "Outward Taxable Value",
+      details: report.summary.outwardTaxableValue,
+    },
+    { particular: "Outward CGST", details: report.summary.outwardCgst },
+    { particular: "Outward SGST", details: report.summary.outwardSgst },
+    { particular: "Outward IGST", details: report.summary.outwardIgst },
+    {
+      particular: "Outward Total Tax",
+      details: report.summary.outwardTotalTax,
+    },
+    { particular: "Potential ITC", details: report.summary.potentialItc },
+    {
+      particular: "Net Tax Before Verified ITC",
+      details: report.summary.netTaxBeforeVerifiedItc,
+    },
+    { particular: "Filing Status", details: report.reportInfo.filingStatus },
+    { particular: "ITC Status", details: report.reportInfo.itcStatus },
+    {
+      particular: "Generated At",
+      details: excelDate(report.reportInfo.generatedAt),
+    },
+  ]);
+
+
+  for (let row = 16; row <= 22; row++) {
+    summary.getCell(`B${row}`).numFmt = currencyFormat;
+  }
+
+  summary.getCell("B9").numFmt = dateFormat;
+  summary.getCell("B10").numFmt = dateFormat;
+  summary.getCell("B25").numFmt = dateFormat;
+
+  applySheetStyle(summary);
+
+  // --------------------------------------------------
+  // SHEET 2: OUTWARD SUPPLIES
+  // --------------------------------------------------
+
+  const outwardSheet = workbook.addWorksheet("Outward Supplies");
+
+  addDocumentRows(outwardSheet, report.documents.outward, "outward");
+
+  // --------------------------------------------------
+  // SHEET 3: PURCHASES
+  // --------------------------------------------------
+
+  const purchaseSheet = workbook.addWorksheet("Purchases");
+
+  addDocumentRows(purchaseSheet, report.documents.purchases, "purchase");
+
+  // --------------------------------------------------
+  // SHEET 4: ITC DETAILS
+  // --------------------------------------------------
+
+  const itcSheet = workbook.addWorksheet("ITC Details");
+
+  itcSheet.columns = [
+    { header: "Particulars", key: "particular", width: 34 },
+    { header: "Taxable Value", key: "taxableValue", width: 20 },
+    { header: "CGST", key: "cgst", width: 18 },
+    { header: "SGST", key: "sgst", width: 18 },
+    { header: "IGST", key: "igst", width: 18 },
+    { header: "Total Tax", key: "totalTax", width: 20 },
+  ];
+
+  const itc = report.table4.eligibleItc;
+
+  const addItcRow = (label: string, data: TaxBucket) => {
+    itcSheet.addRow({
+      particular: label,
+      taxableValue: data.taxableValue,
+      cgst: data.cgst,
+      sgst: data.sgst,
+      igst: data.igst,
+      totalTax: data.totalTax,
+    });
+  };
+
+  addItcRow("Registered Supplier Purchases", itc.purchases);
+  addItcRow("Purchase Returns", itc.purchaseReturns);
+  addItcRow("Net Potential ITC", itc.netPotentialItc);
+  addItcRow(
+    "Unregistered Supplier Purchases",
+    report.table4.unregisteredSupplierPurchases
+  );
+
+  ["taxableValue", "cgst", "sgst", "igst", "totalTax"].forEach((key) => {
+    itcSheet.getColumn(key).numFmt = currencyFormat;
+  });
+
+  itcSheet.addRow([]);
+  itcSheet.addRow({
+    particular: "ITC Status",
+    totalTax: itc.status,
+  });
+  itcSheet.addRow({
+    particular: "ITC Source",
+    totalTax: itc.source,
+  });
+
+  applySheetStyle(itcSheet, { freeze: true });
+
+  // --------------------------------------------------
+  // SHEET 5: WARNINGS
+  // --------------------------------------------------
+
+  const warningSheet = workbook.addWorksheet("Warnings");
+
+  warningSheet.columns = [
+    { header: "Sr. No.", key: "sr", width: 12 },
+    { header: "Warning / Limitation", key: "warning", width: 100 },
+  ];
+
+  report.reportInfo.warnings.forEach((warning, index) => {
+    warningSheet.addRow({
+      sr: index + 1,
+      warning,
+    });
+  });
+
+  applySheetStyle(warningSheet, { freeze: true, filter: true });
+
+  // --------------------------------------------------
+  // FINAL WORKBOOK DOWNLOAD
+  // --------------------------------------------------
+
+  const buffer = await workbook.xlsx.writeBuffer();
+
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = `GSTR-3B-${report.period.from}-to-${report.period.to}.xlsx`;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  URL.revokeObjectURL(url);
+}
+
+export default function Gstr3bPage() {
+  const [profiles, setProfiles] = useState<BusinessProfile[]>([]);
+  const [businessProfileId, setBusinessProfileId] = useState("");
+  const [from, setFrom] = useState(firstDayOfMonth());
+  const [to, setTo] = useState(today());
+
+  const [report, setReport] = useState<Gstr3bReport | null>(null);
+  const [profilesLoading, setProfilesLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const activeProfiles = useMemo(
+    () => profiles.filter((profile) => profile.isActive !== false),
+    [profiles]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProfiles() {
+      setProfilesLoading(true);
+      setError("");
+
+      try {
+        const response = await fetch("/api/admin/billing/business-profile", {
+          method: "GET",
+          cache: "no-store",
+        });
+
+        const result: ApiResponse<BusinessProfile[]> = await response.json();
+
+        if (!response.ok || !result.success || !result.data) {
+          throw new Error(
+            result.message || "Business Profiles load नहीं हो पाए।"
+          );
+        }
+
+        if (cancelled) return;
+
+        setProfiles(result.data);
+
+        const active = result.data.filter(
+          (profile) => profile.isActive !== false
+        );
+
+        const defaultProfile =
+          active.find((profile) => profile.isDefault) || active[0];
+
+        if (defaultProfile) {
+          setBusinessProfileId(defaultProfile._id);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Business Profiles load करने में समस्या हुई।"
+          );
+        }
+      } finally {
+        if (!cancelled) setProfilesLoading(false);
+      }
+    }
+
+    loadProfiles();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const generateReport = useCallback(async () => {
+    if (!businessProfileId) {
+      setError("कृपया Business Profile चुनें।");
+      return;
+    }
+
+    if (!from || !to || from > to) {
+      setError("कृपया सही From और To dates चुनें।");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setReport(null);
+
+    try {
+      const params = new URLSearchParams({
+        businessProfileId,
+        from,
+        to,
+      });
+
+      const response = await fetch(
+        `/api/admin/billing/reports/gstr-3b?${params.toString()}`,
+        {
+          method: "GET",
+          cache: "no-store",
+        }
+      );
+
+      const result: ApiResponse<Gstr3bReport> = await response.json();
+
+      if (!response.ok || !result.success || !result.data) {
+        throw new Error(result.message || "GSTR-3B report generate नहीं हुई।");
+      }
+
+      setReport(result.data);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Report generate करते समय समस्या हुई।"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [businessProfileId, from, to]);
+
+  const summaryCards = report
+    ? [
+        {
+          label: "Outward Taxable Value",
+          value: money(report.summary.outwardTaxableValue),
+        },
+        {
+          label: "Output GST",
+          value: money(report.summary.outwardTotalTax),
+        },
+        {
+          label: "Potential ITC",
+          value: money(report.summary.potentialItc),
+        },
+        {
+          label: "Net Tax Before Verified ITC",
+          value: money(report.summary.netTaxBeforeVerifiedItc),
+        },
+      ]
+    : [];
+
+  return (
+    <div className="space-y-6 p-4 md:p-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <FileSpreadsheet className="h-6 w-6 text-blue-600" />
+            <h1 className="text-2xl font-bold text-gray-900">GSTR-3B Report</h1>
+          </div>
+          <p className="mt-1 text-sm text-gray-500">
+            Monthly GST summary, outward supplies और input tax credit preview.
+          </p>
+        </div>
+
+        {report && (
+          <button
+            type="button"
+            onClick={() => void downloadExcel(report)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700"
+          >
+            <Download className="h-4 w-4" />
+            Export Excel
+          </button>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+        <div className="flex items-start gap-3">
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
+          <div>
+            <p className="font-semibold text-blue-900">
+              GSTR-3B Software Preview
+            </p>
+            <p className="mt-1 text-sm text-blue-800">
+              यह report आपके billing records से तैयार होती है। यह GST portal पर
+              filed return नहीं है। ITC केवल potential है; GSTR-2B matching,
+              eligibility और reversals verify नहीं किए गए हैं।
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+        <SectionHeading
+          title="Report Filters"
+          subtitle="Business Profile और return period चुनें।"
+        />
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+              <Building2 className="mr-1 inline h-4 w-4" />
+              Business Profile
+            </label>
+            <select
+              value={businessProfileId}
+              onChange={(event) => setBusinessProfileId(event.target.value)}
+              disabled={profilesLoading}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100"
+            >
+              <option value="">
+                {profilesLoading
+                  ? "Loading profiles..."
+                  : "Select Business Profile"}
+              </option>
+              {activeProfiles.map((profile) => (
+                <option key={profile._id} value={profile._id}>
+                  {profile.tradeName || profile.legalName || "Business"} —{" "}
+                  {profile.gstin || "No GSTIN"}
+                  {profile.isDefault ? " (Default)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+              <CalendarDays className="mr-1 inline h-4 w-4" />
+              From Date
+            </label>
+            <input
+              type="date"
+              value={from}
+              max={to || undefined}
+              onChange={(event) => setFrom(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+              <CalendarDays className="mr-1 inline h-4 w-4" />
+              To Date
+            </label>
+            <input
+              type="date"
+              value={to}
+              min={from || undefined}
+              max={today()}
+              onChange={(event) => setTo(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={generateReport}
+            disabled={loading || profilesLoading || !businessProfileId}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            {loading ? "Generating..." : "Generate Report"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFrom(firstDayOfMonth());
+              setTo(today());
+              setReport(null);
+              setError("");
+            }}
+            className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            Reset
+          </button>
+        </div>
+
+        {activeProfiles.length === 0 && !profilesLoading && (
+          <p className="mt-3 text-sm text-amber-700">
+            कोई active Business Profile नहीं मिला। पहले Billing Settings में
+            Business Profile बनाएं या activate करें।
+          </p>
+        )}
+      </section>
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {loading && (
+        <div className="flex items-center justify-center gap-3 rounded-xl border border-gray-200 bg-white p-12 text-sm text-gray-600">
+          <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+          GSTR-3B report तैयार हो रही है...
+        </div>
+      )}
+
+      {report && !loading && (
+        <>
+          <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">
+                  {report.business.tradeName || report.business.legalName}
+                </h2>
+                <p className="mt-1 text-sm text-gray-600">
+                  {report.business.legalName}
+                </p>
+                <p className="mt-1 text-sm text-gray-600">
+                  GSTIN: <strong>{report.business.gstin || "-"}</strong>
+                </p>
+                <p className="text-sm text-gray-600">
+                  State: {report.business.state || "-"} (
+                  {report.business.stateCode || "-"})
+                </p>
+              </div>
+              <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+                PREVIEW ONLY
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-gray-100 pt-4 md:grid-cols-5">
+              <div>
+                <p className="text-xs text-gray-500">Period From</p>
+                <p className="font-semibold">{report.period.from}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Period To</p>
+                <p className="font-semibold">{report.period.to}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Invoices</p>
+                <p className="font-semibold">{report.summary.invoiceCount}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Credit / Debit Notes</p>
+                <p className="font-semibold">
+                  {report.summary.creditNoteCount} /{" "}
+                  {report.summary.debitNoteCount}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Purchases / Returns</p>
+                <p className="font-semibold">
+                  {report.summary.purchaseCount} /{" "}
+                  {report.summary.purchaseReturnCount}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {summaryCards.map((card) => (
+              <div
+                key={card.label}
+                className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
+              >
+                <p className="text-sm text-gray-500">{card.label}</p>
+                <p className="mt-2 text-xl font-bold text-gray-900">
+                  {card.value}
+                </p>
+              </div>
+            ))}
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <SectionHeading
+              title="3.1 — Outward Supplies"
+              subtitle="Invoices + Debit Notes − Credit Notes"
+            />
+            <p className="mb-3 text-sm font-medium text-gray-700">
+              {report.table31.taxableOutwardSupplies.label}
+            </p>
+            <TaxTable
+              data={report.table31.taxableOutwardSupplies}
+              showInvoiceValue
+            />
+
+            <div className="mt-5 rounded-lg bg-amber-50 p-3">
+              <p className="text-sm font-semibold text-amber-900">
+                Zero GST Rate Items — Classification Required
+              </p>
+              <p className="mt-1 text-xs text-amber-800">
+                API nil-rated, exempt, zero-rated और non-GST supplies को अलग-अलग
+                पहचान नहीं सकती।
+              </p>
+              <div className="mt-3">
+                <TaxTable data={report.table31.zeroRateItemsUnclassified} />
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              {[
+                [
+                  "Zero-rated supplies",
+                  report.table31.zeroRatedSupplies.status,
+                ],
+                [
+                  "Nil-rated / Exempt supplies",
+                  report.table31.nilRatedExemptSupplies.status,
+                ],
+                [
+                  "Reverse charge inward supplies",
+                  report.table31.reverseChargeInwardSupplies.status,
+                ],
+                [
+                  "E-commerce Section 9(5)",
+                  report.table31.ecommerceSection9_5.status,
+                ],
+              ].map(([label, status]) => (
+                <div
+                  key={label}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3"
+                >
+                  <span className="text-sm text-gray-700">{label}</span>
+                  <StatusText status={status} />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <SectionHeading
+              title="3.2 — Inter-State Supplies"
+              subtitle="Customers without GSTIN, grouped by Place of Supply. This section is partial."
+            />
+
+            {report.table32.interStateSuppliesToUnregistered.length ? (
+              <div className="overflow-x-auto">
+                <table className="min-w-[650px] w-full text-sm">
+                  <thead className="bg-gray-50 text-gray-600">
+                    <tr>
+                      <th className="px-4 py-3 text-left">Place of Supply</th>
+                      <th className="px-4 py-3 text-right">Taxable Value</th>
+                      <th className="px-4 py-3 text-right">IGST</th>
+                      <th className="px-4 py-3 text-right">Total Tax</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.table32.interStateSuppliesToUnregistered.map(
+                      (row) => (
+                        <tr
+                          key={row.placeOfSupply}
+                          className="border-t border-gray-100"
+                        >
+                          <td className="px-4 py-3">{row.placeOfSupply}</td>
+                          <td className="px-4 py-3 text-right">
+                            {money(row.taxableValue)}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {money(row.igst)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold">
+                            {money(row.totalTax)}
+                          </td>
+                        </tr>
+                      )
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="rounded-lg bg-gray-50 p-5 text-center text-sm text-gray-500">
+                इस अवधि में matching inter-state unregistered supplies नहीं
+                मिलीं।
+              </p>
+            )}
+            <div className="mt-3">
+              <StatusText status={report.table32.status} />
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <SectionHeading
+              title="4 — Eligible Input Tax Credit (ITC)"
+              subtitle="Registered supplier purchases minus completed purchase returns. Potential ITC only."
+            />
+
+            <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <p className="font-semibold text-amber-900">
+                ITC Status:{" "}
+                {report.table4.eligibleItc.status.replaceAll("_", " ")}
+              </p>
+              <p className="mt-1 text-sm text-amber-800">
+                {report.table4.eligibleItc.source}
+              </p>
+              <p className="mt-1 text-xs text-amber-800">
+                GSTR-2B matching, ITC eligibility और reversals verify नहीं किए
+                गए हैं।
+              </p>
+            </div>
+
+            <h3 className="mb-2 text-sm font-semibold text-gray-800">
+              Registered Supplier Purchases
+            </h3>
+            <TaxTable data={report.table4.eligibleItc.purchases} />
+
+            <h3 className="mb-2 mt-5 text-sm font-semibold text-gray-800">
+              Less: Purchase Returns
+            </h3>
+            <TaxTable data={report.table4.eligibleItc.purchaseReturns} />
+
+            <h3 className="mb-2 mt-5 text-sm font-semibold text-gray-800">
+              Net Potential ITC
+            </h3>
+            <TaxTable data={report.table4.eligibleItc.netPotentialItc} />
+
+            <div className="mt-5 rounded-lg border border-gray-200 p-3">
+              <p className="mb-2 text-sm font-semibold text-gray-800">
+                Unregistered Supplier Purchases
+              </p>
+              <TaxTable data={report.table4.unregisteredSupplierPurchases} />
+              <p className="mt-2 text-xs text-gray-500">
+                {report.table4.unregisteredSupplierPurchases.note}
+              </p>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {[
+                ["Import of Goods", report.table4.importOfGoods.status],
+                ["Import of Services", report.table4.importOfServices.status],
+                ["Reverse Charge ITC", report.table4.reverseChargeItc.status],
+                ["ITC Reversals", report.table4.itcReversals.status],
+                ["Ineligible ITC", report.table4.ineligibleItc.status],
+              ].map(([label, status]) => (
+                <div
+                  key={label}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3"
+                >
+                  <span className="text-sm text-gray-700">{label}</span>
+                  <StatusText status={status} />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <SectionHeading title="5 — Exempt / Nil / Non-GST Inward Supplies" />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 p-3">
+              <span className="text-sm text-gray-700">
+                Inward exempt, nil-rated and non-GST supplies
+              </span>
+              <StatusText
+                status={report.table5.inwardExemptNilNonGstSupplies.status}
+              />
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <SectionHeading
+              title="5.1 — Interest and Late Fee"
+              subtitle="These amounts are not captured by the current billing models."
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex items-center justify-between rounded-lg border border-gray-200 p-3">
+                <span className="text-sm">Interest</span>
+                <StatusText status={report.table51.interest.status} />
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-gray-200 p-3">
+                <span className="text-sm">Late Fee</span>
+                <StatusText status={report.table51.lateFee.status} />
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <SectionHeading
+              title="6.1 — Payment of Tax"
+              subtitle="Tax payable summary. ITC utilisation and cash payment are not captured."
+            />
+            <TaxTable data={report.table61.taxPayable} />
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              {[
+                ["ITC Utilisation", report.table61.itcUtilisation.status],
+                ["Cash Payment", report.table61.cashPayment.status],
+                ["Cess", report.table61.cess.status],
+              ].map(([label, status]) => (
+                <div
+                  key={label}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3"
+                >
+                  <span className="text-sm text-gray-700">{label}</span>
+                  <StatusText status={status} />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <SectionHeading
+              title={`Outward Documents (${report.documents.outward.length})`}
+              subtitle="Invoices, credit notes और debit notes."
+            />
+            <DocumentTable rows={report.documents.outward} type="outward" />
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <SectionHeading
+              title={`Purchase Documents (${report.documents.purchases.length})`}
+              subtitle="Received purchases और completed purchase returns."
+            />
+            <DocumentTable rows={report.documents.purchases} type="purchase" />
+          </section>
+
+          <section className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-700" />
+              <h2 className="font-bold text-amber-900">Report Warnings</h2>
+            </div>
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-amber-900">
+              {report.reportInfo.warnings.map((warning, index) => (
+                <li key={`${index}-${warning}`}>{warning}</li>
+              ))}
+            </ul>
+          </section>
+
+          <div className="flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4 text-xs text-gray-500 sm:flex-row sm:items-center sm:justify-between">
+            <span>Source: {report.reportInfo.source}</span>
+            <span>Generated: {dateLabel(report.reportInfo.generatedAt)}</span>
+          </div>
+        </>
+      )}
+
+      {!report && !loading && !error && (
+        <div className="rounded-xl border border-dashed border-gray-300 bg-white p-10 text-center">
+          <FileText className="mx-auto h-10 w-10 text-gray-400" />
+          <h3 className="mt-3 font-semibold text-gray-800">
+            GSTR-3B Report तैयार करें
+          </h3>
+          <p className="mt-1 text-sm text-gray-500">
+            Business Profile और date range चुनकर Generate Report पर क्लिक करें।
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+
+========== app/api/admin/billing/reports/gstr-1/route.ts ==========
+
+
+import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
+
+import connectDB from "@/lib/db";
+import { getAuthUser } from "@/lib/auth";
+
+import BusinessProfile from "@/models/BusinessProfile";
+import BillingInvoice from "@/models/BillingInvoice";
+import BillingCreditNote from "@/models/BillingCreditNote";
+import BillingDebitNote from "@/models/BillingDebitNote";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+// Current B2CL classification threshold used by this report.
+// Verify applicable GST return instructions before filing.
+const B2CL_THRESHOLD = 100000;
+
+type AnyRecord = Record<string, any>;
+
+type TaxBucket = {
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalTax: number;
+};
+
+type DocumentTaxBucket = TaxBucket & {
+  invoiceValue: number;
+};
+
+type RateBucket = TaxBucket & {
+  gstRate: number;
+};
+
+type HsnBucket = TaxBucket & {
+  hsnSacCode: string;
+  description: string;
+  quantity: number;
+  unit: string;
+};
+
+function respond(
+  success: boolean,
+  message: string,
+  data: unknown = null,
+  status = 200
+) {
+  return NextResponse.json(
+    { success, message, data },
+    {
+      status,
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+      },
+    }
+  );
+}
+
+async function authorizeAdmin() {
+  const admin = await getAuthUser("admin-token");
+
+  if (
+    !admin ||
+    admin.role !== "admin" ||
+    !mongoose.Types.ObjectId.isValid(admin.id)
+  ) {
+    return null;
+  }
+
+  return admin;
+}
+
+function roundMoney(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function toNumber(value: unknown): number {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function parseDateRange(from: string, to: string) {
+    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  
+    if (!datePattern.test(from) || !datePattern.test(to)) {
+      return null;
+    }
+  
+    const isValidCalendarDate = (value: string) => {
+      const [year, month, day] = value.split("-").map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day));
+  
+      return (
+        date.getUTCFullYear() === year &&
+        date.getUTCMonth() === month - 1 &&
+        date.getUTCDate() === day
+      );
+    };
+  
+    if (!isValidCalendarDate(from) || !isValidCalendarDate(to)) {
+      return null;
+    }
+  
+    const start = new Date(`${from}T00:00:00.000+05:30`);
+    const end = new Date(`${to}T23:59:59.999+05:30`);
+  
+    if (start > end) return null;
+  
+    return { start, end };
+  }
+
+function getGstin(document: AnyRecord) {
+  const value = String(
+    document?.customerSnapshot?.gstin || ""
+  )
+    .trim()
+    .toUpperCase();
+
+  return GSTIN_REGEX.test(value) ? value : "";
+}
+
+function getCustomerName(document: AnyRecord) {
+  return (
+    document?.customerSnapshot?.businessName ||
+    document?.customerSnapshot?.customerName ||
+    "Unregistered Customer"
+  );
+}
+
+function getPlaceOfSupply(document: AnyRecord) {
+  return String(
+    document?.stateCode ||
+      document?.placeOfSupplyStateCode ||
+      document?.customerSnapshot?.billingAddress?.stateCode ||
+      ""
+  ).trim();
+}
+
+function getSupplyType(document: AnyRecord) {
+  return String(document?.supplyType || "").toUpperCase();
+}
+
+function getDocumentTax(document: AnyRecord) {
+  return {
+    taxableValue: toNumber(
+      document.taxableAmount ?? document.taxableValue
+    ),
+    cgst: toNumber(document.totalCgst),
+    sgst: toNumber(document.totalSgst),
+    igst: toNumber(document.totalIgst),
+    totalTax: roundMoney(
+      toNumber(document.totalCgst) +
+        toNumber(document.totalSgst) +
+        toNumber(document.totalIgst)
+    ),
+    invoiceValue: toNumber(document.grandTotal),
+  };
+}
+
+function getItemTax(item: AnyRecord) {
+  const cgst = toNumber(item.cgstAmount);
+  const sgst = toNumber(item.sgstAmount);
+  const igst = toNumber(item.igstAmount);
+
+  return {
+    taxableValue: toNumber(
+      item.taxableValue ?? item.taxableAmount
+    ),
+    cgst,
+    sgst,
+    igst,
+    totalTax: roundMoney(cgst + sgst + igst),
+    gstRate: toNumber(item.gstRate),
+  };
+}
+
+function createTaxBucket(): TaxBucket {
+  return {
+    taxableValue: 0,
+    cgst: 0,
+    sgst: 0,
+    igst: 0,
+    totalTax: 0,
+  };
+}
+
+function addTax(
+  target: TaxBucket,
+  source: AnyRecord,
+  multiplier = 1
+) {
+  target.taxableValue += toNumber(source.taxableValue) * multiplier;
+  target.cgst += toNumber(source.cgst) * multiplier;
+  target.sgst += toNumber(source.sgst) * multiplier;
+  target.igst += toNumber(source.igst) * multiplier;
+  target.totalTax += toNumber(source.totalTax) * multiplier;
+}
+
+function finalizeTaxBucket(bucket: TaxBucket) {
+  return {
+    taxableValue: roundMoney(bucket.taxableValue),
+    cgst: roundMoney(bucket.cgst),
+    sgst: roundMoney(bucket.sgst),
+    igst: roundMoney(bucket.igst),
+    totalTax: roundMoney(bucket.totalTax),
+  };
+}
+
+function buildDocumentRow(
+  document: AnyRecord,
+  documentType: "INVOICE" | "CREDIT_NOTE" | "DEBIT_NOTE"
+) {
+  const isInvoice = documentType === "INVOICE";
+  const isCreditNote = documentType === "CREDIT_NOTE";
+
+  const number = isInvoice
+    ? document.invoiceNumber
+    : isCreditNote
+      ? document.creditNoteNumber
+      : document.debitNoteNumber;
+
+  const date = isInvoice
+    ? document.invoiceDate
+    : isCreditNote
+      ? document.creditNoteDate
+      : document.debitNoteDate;
+
+  const tax = getDocumentTax(document);
+
+  return {
+    id: String(document._id),
+    documentType,
+    documentNumber: String(number || ""),
+    date,
+    customerName: getCustomerName(document),
+    customerGstin: getGstin(document),
+    placeOfSupply: getPlaceOfSupply(document),
+    supplyType: getSupplyType(document),
+    taxableValue: tax.taxableValue,
+    cgst: tax.cgst,
+    sgst: tax.sgst,
+    igst: tax.igst,
+    totalTax: tax.totalTax,
+    invoiceValue: tax.invoiceValue,
+    reason: document.reason || "",
+    reasonDescription: document.reasonDescription || "",
+  };
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const admin = await authorizeAdmin();
+
+    if (!admin) {
+      return respond(false, "Unauthorized admin access.", null, 401);
+    }
+
+    await connectDB();
+
+    const params = request.nextUrl.searchParams;
+
+    const businessProfileId =
+      params.get("businessProfileId") || "";
+
+    const from = params.get("from") || "";
+    const to = params.get("to") || "";
+
+    if (!mongoose.Types.ObjectId.isValid(businessProfileId)) {
+      return respond(
+        false,
+        "A valid business profile is required.",
+        null,
+        400
+      );
+    }
+
+    const dateRange = parseDateRange(from, to);
+
+    if (!dateRange) {
+      return respond(
+        false,
+        "Provide valid dates in YYYY-MM-DD format. The start date must not be after the end date.",
+        null,
+        400
+      );
+    }
+
+    const business = await BusinessProfile.findOne({
+      _id: businessProfileId,
+      ownerId: admin.id,
+      isActive: true,
+    }).lean();
+
+    if (!business) {
+      return respond(
+        false,
+        "Active business profile not found.",
+        null,
+        404
+      );
+    }
+
+    const ownerId = new mongoose.Types.ObjectId(admin.id);
+    const profileId = new mongoose.Types.ObjectId(businessProfileId);
+
+    const commonFilter = {
+      ownerId,
+      businessProfileId: profileId,
+    };
+
+    const [invoices, creditNotes, debitNotes] = await Promise.all([
+      BillingInvoice.find({
+        ...commonFilter,
+        status: "ISSUED",
+        invoiceDate: {
+          $gte: dateRange.start,
+          $lte: dateRange.end,
+        },
+      })
+        .select(
+          "invoiceNumber invoiceDate customerSnapshot placeOfSupply placeOfSupplyStateCode stateCode supplyType items taxableAmount totalCgst totalSgst totalIgst grandTotal"
+        )
+        .sort({ invoiceDate: 1, invoiceNumber: 1 })
+        .lean(),
+
+      BillingCreditNote.find({
+        ...commonFilter,
+        status: "ISSUED",
+        creditNoteDate: {
+          $gte: dateRange.start,
+          $lte: dateRange.end,
+        },
+      })
+        .select(
+          "creditNoteNumber creditNoteDate customerSnapshot stateCode placeOfSupply supplyType items taxableAmount totalCgst totalSgst totalIgst grandTotal reason reasonDescription"
+        )
+        .sort({ creditNoteDate: 1, creditNoteNumber: 1 })
+        .lean(),
+
+      BillingDebitNote.find({
+        ...commonFilter,
+        status: "ISSUED",
+        debitNoteDate: {
+          $gte: dateRange.start,
+          $lte: dateRange.end,
+        },
+      })
+        .select(
+          "debitNoteNumber debitNoteDate customerSnapshot stateCode placeOfSupply supplyType items taxableAmount totalCgst totalSgst totalIgst grandTotal reason reasonDescription"
+        )
+        .sort({ debitNoteDate: 1, debitNoteNumber: 1 })
+        .lean(),
+    ]);
+
+    const b2b: AnyRecord[] = [];
+    const b2cl: AnyRecord[] = [];
+    const b2cs: AnyRecord[] = [];
+
+    const invoiceRows = invoices.map((invoice: AnyRecord) =>
+      buildDocumentRow(invoice, "INVOICE")
+    );
+
+    const creditNoteRows = creditNotes.map((note: AnyRecord) =>
+      buildDocumentRow(note, "CREDIT_NOTE")
+    );
+
+    const debitNoteRows = debitNotes.map((note: AnyRecord) =>
+      buildDocumentRow(note, "DEBIT_NOTE")
+    );
+
+    for (const row of invoiceRows) {
+      if (row.customerGstin) {
+        b2b.push(row);
+      } else if (
+        row.supplyType === "INTER_STATE" &&
+        row.invoiceValue > B2CL_THRESHOLD
+      ) {
+        b2cl.push(row);
+      } else {
+        b2cs.push(row);
+      }
+    }
+
+    // Tax rate summary: invoices + debit notes - credit notes.
+    const rateMap = new Map<number, RateBucket>();
+
+    // HSN summary: invoices + debit notes - credit notes.
+    const hsnMap = new Map<string, HsnBucket>();
+
+    function updateItemSummaries(
+      document: AnyRecord,
+      multiplier: number
+    ) {
+      for (const item of document.items || []) {
+        const tax = getItemTax(item);
+        const rate = tax.gstRate;
+
+        let rateBucket = rateMap.get(rate);
+
+        if (!rateBucket) {
+          rateBucket = {
+            gstRate: rate,
+            ...createTaxBucket(),
+          };
+
+          rateMap.set(rate, rateBucket);
+        }
+
+        addTax(rateBucket, tax, multiplier);
+
+        const hsn = String(item.hsnSacCode || "").trim() || "NOT_PROVIDED";
+
+        let hsnBucket = hsnMap.get(hsn);
+
+        if (!hsnBucket) {
+          hsnBucket = {
+            hsnSacCode: hsn,
+            description:
+              String(item.name || item.productName || "").trim(),
+            quantity: 0,
+            unit: String(item.unit || "PCS"),
+            ...createTaxBucket(),
+          };
+
+          hsnMap.set(hsn, hsnBucket);
+        }
+
+        hsnBucket.quantity += toNumber(item.quantity) * multiplier;
+        addTax(hsnBucket, tax, multiplier);
+      }
+    }
+
+    for (const invoice of invoices as AnyRecord[]) {
+      updateItemSummaries(invoice, 1);
+    }
+
+    for (const note of debitNotes as AnyRecord[]) {
+      updateItemSummaries(note, 1);
+    }
+
+    for (const note of creditNotes as AnyRecord[]) {
+      updateItemSummaries(note, -1);
+    }
+
+    const rateSummary = Array.from(rateMap.values())
+      .map((bucket) => ({
+        gstRate: bucket.gstRate,
+        ...finalizeTaxBucket(bucket),
+      }))
+      .sort((a, b) => a.gstRate - b.gstRate);
+
+    const hsnSummary = Array.from(hsnMap.values())
+      .map((bucket) => ({
+        hsnSacCode: bucket.hsnSacCode,
+        description: bucket.description,
+        quantity: roundMoney(bucket.quantity),
+        unit: bucket.unit,
+        ...finalizeTaxBucket(bucket),
+      }))
+      .sort((a, b) =>
+        a.hsnSacCode.localeCompare(b.hsnSacCode)
+      );
+
+    const invoiceTax = invoices.reduce(
+      (sum: DocumentTaxBucket, invoice: AnyRecord) => {
+        addTax(sum, getDocumentTax(invoice));
+        sum.invoiceValue += toNumber(invoice.grandTotal);
+        return sum;
+      },
+      { ...createTaxBucket(), invoiceValue: 0 }
+    );
+
+    const creditNoteTax = creditNotes.reduce(
+      (sum: DocumentTaxBucket, note: AnyRecord) => {
+        addTax(sum, getDocumentTax(note));
+        sum.invoiceValue += toNumber(note.grandTotal);
+        return sum;
+      },
+      { ...createTaxBucket(), invoiceValue: 0 }
+    );
+
+    const debitNoteTax = debitNotes.reduce(
+      (sum: DocumentTaxBucket, note: AnyRecord) => {
+        addTax(sum, getDocumentTax(note));
+        sum.invoiceValue += toNumber(note.grandTotal);
+        return sum;
+      },
+      { ...createTaxBucket(), invoiceValue: 0 }
+    );
+
+    const netTax = {
+      taxableValue: roundMoney(
+        invoiceTax.taxableValue +
+          debitNoteTax.taxableValue -
+          creditNoteTax.taxableValue
+      ),
+      cgst: roundMoney(
+        invoiceTax.cgst + debitNoteTax.cgst - creditNoteTax.cgst
+      ),
+      sgst: roundMoney(
+        invoiceTax.sgst + debitNoteTax.sgst - creditNoteTax.sgst
+      ),
+      igst: roundMoney(
+        invoiceTax.igst + debitNoteTax.igst - creditNoteTax.igst
+      ),
+      totalTax: roundMoney(
+        invoiceTax.totalTax +
+          debitNoteTax.totalTax -
+          creditNoteTax.totalTax
+      ),
+      invoiceValue: roundMoney(
+        invoiceTax.invoiceValue +
+          debitNoteTax.invoiceValue -
+          creditNoteTax.invoiceValue
+      ),
+    };
+
+    const data = {
+      business: {
+        id: String(business._id),
+        legalName: business.legalName || "",
+        tradeName: business.tradeName || "",
+        gstin: business.gstin || "",
+        state: business.state || "",
+        stateCode: business.stateCode || "",
+      },
+
+      period: {
+        from,
+        to,
+        timezone: "Asia/Kolkata",
+      },
+
+      summary: {
+        invoiceCount: invoices.length,
+        creditNoteCount: creditNotes.length,
+        debitNoteCount: debitNotes.length,
+        b2bCount: b2b.length,
+        b2clCount: b2cl.length,
+        b2csCount: b2cs.length,
+        ...netTax,
+      },
+
+      b2b,
+      b2cl,
+      b2cs,
+
+      documents: {
+        invoices: invoiceRows,
+        creditNotes: creditNoteRows,
+        debitNotes: debitNoteRows,
+      },
+
+      adjustments: {
+        invoices: {
+          ...finalizeTaxBucket(invoiceTax),
+          invoiceValue: roundMoney(invoiceTax.invoiceValue),
+        },
+        creditNotes: {
+          ...finalizeTaxBucket(creditNoteTax),
+          invoiceValue: roundMoney(creditNoteTax.invoiceValue),
+        },
+        debitNotes: {
+          ...finalizeTaxBucket(debitNoteTax),
+          invoiceValue: roundMoney(debitNoteTax.invoiceValue),
+        },
+      },
+
+      rateSummary,
+      hsnSummary,
+
+      reportInfo: {
+        generatedAt: new Date().toISOString(),
+        b2clThreshold: B2CL_THRESHOLD,
+        source: "Issued billing invoices and issued credit/debit notes",
+        filingStatus: "PREVIEW_ONLY",
+      },
+    };
+
+    return respond(
+      true,
+      "GSTR-1 report generated successfully.",
+      data
+    );
+  } catch (error: any) {
+    console.error("[GSTR-1 REPORT GET]", error);
+
+    return respond(
+      false,
+      "Unable to generate GSTR-1 report.",
+      null,
+      500
+    );
+  }
+}
+
+
+
+========== app/api/admin/billing/reports/gstr-3b/route.ts ==========
+
+
+import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
+
+import connectDB from "@/lib/db";
+import { getAuthUser } from "@/lib/auth";
+
+import BusinessProfile from "@/models/BusinessProfile";
+import BillingInvoice from "@/models/BillingInvoice";
+import BillingCreditNote from "@/models/BillingCreditNote";
+import BillingDebitNote from "@/models/BillingDebitNote";
+import BillingPurchase from "@/models/BillingPurchase";
+import BillingPurchaseReturn from "@/models/BillingPurchaseReturn";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type AnyRecord = Record<string, any>;
+
+function respond(
+  success: boolean,
+  message: string,
+  data: unknown = null,
+  status = 200
+) {
+  return NextResponse.json(
+    { success, message, data },
+    {
+      status,
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+      },
+    }
+  );
+}
+
+async function authorizeAdmin() {
+  const admin = await getAuthUser("admin-token");
+
+  if (
+    !admin?.id ||
+    admin.role !== "admin" ||
+    !mongoose.Types.ObjectId.isValid(admin.id)
+  ) {
+    return null;
+  }
+
+  return admin;
+}
+
+function toNumber(value: unknown): number {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function parseDateRange(from: string, to: string) {
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+  if (!datePattern.test(from) || !datePattern.test(to)) {
+    return null;
+  }
+
+  const isValidDate = (value: string) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+
+    return (
+      date.getUTCFullYear() === year &&
+      date.getUTCMonth() === month - 1 &&
+      date.getUTCDate() === day
+    );
+  };
+
+  if (!isValidDate(from) || !isValidDate(to)) {
+    return null;
+  }
+
+  const start = new Date(`${from}T00:00:00.000+05:30`);
+  const end = new Date(`${to}T23:59:59.999+05:30`);
+
+  if (start > end) {
+    return null;
+  }
+
+  return { start, end };
+}
+
+function createTaxBucket() {
+  return {
+    taxableValue: 0,
+    cgst: 0,
+    sgst: 0,
+    igst: 0,
+    totalTax: 0,
+  };
+}
+
+function addTax(
+  target: AnyRecord,
+  source: AnyRecord,
+  multiplier = 1
+) {
+  target.taxableValue += toNumber(source.taxableValue) * multiplier;
+  target.cgst += toNumber(source.cgst) * multiplier;
+  target.sgst += toNumber(source.sgst) * multiplier;
+  target.igst += toNumber(source.igst) * multiplier;
+  target.totalTax += toNumber(source.totalTax) * multiplier;
+}
+
+function finalizeTax(bucket: AnyRecord) {
+  return {
+    taxableValue: roundMoney(bucket.taxableValue),
+    cgst: roundMoney(bucket.cgst),
+    sgst: roundMoney(bucket.sgst),
+    igst: roundMoney(bucket.igst),
+    totalTax: roundMoney(bucket.totalTax),
+  };
+}
+
+function getDocumentTax(document: AnyRecord) {
+  const cgst = toNumber(document.totalCgst);
+  const sgst = toNumber(document.totalSgst);
+  const igst = toNumber(document.totalIgst);
+
+  return {
+    taxableValue: toNumber(
+      document.taxableAmount ?? document.taxableValue
+    ),
+    cgst,
+    sgst,
+    igst,
+    totalTax: roundMoney(cgst + sgst + igst),
+    invoiceValue: toNumber(document.grandTotal),
+  };
+}
+
+// GST rate 0 is kept separate because the current models
+// do not distinguish nil-rated, exempt, zero-rated and non-GST.
+function getItemClassification(items: AnyRecord[] = []) {
+  const taxable = createTaxBucket();
+  const zeroRate = createTaxBucket();
+
+  for (const item of items) {
+    const rate = toNumber(item.gstRate);
+
+    const tax = {
+      taxableValue: toNumber(item.taxableValue),
+      cgst: toNumber(item.cgstAmount),
+      sgst: toNumber(item.sgstAmount),
+      igst: toNumber(item.igstAmount),
+      totalTax: roundMoney(
+        toNumber(item.cgstAmount) +
+          toNumber(item.sgstAmount) +
+          toNumber(item.igstAmount)
+      ),
+    };
+
+    if (rate > 0) {
+      addTax(taxable, tax);
+    } else {
+      addTax(zeroRate, tax);
+    }
+  }
+
+  return {
+    taxable: finalizeTax(taxable),
+    zeroRate: finalizeTax(zeroRate),
+  };
+}
+
+function getCustomerGstin(document: AnyRecord) {
+  return String(document?.customerSnapshot?.gstin || "")
+    .trim()
+    .toUpperCase();
+}
+
+function getCustomerName(document: AnyRecord) {
+  return (
+    document?.customerSnapshot?.businessName ||
+    document?.customerSnapshot?.customerName ||
+    "Unregistered Customer"
+  );
+}
+
+function getPlaceOfSupply(document: AnyRecord) {
+  return String(
+    document?.stateCode ||
+      document?.placeOfSupplyStateCode ||
+      document?.customerSnapshot?.billingAddress?.stateCode ||
+      ""
+  ).trim();
+}
+
+function buildOutwardRow(
+  document: AnyRecord,
+  type: "INVOICE" | "CREDIT_NOTE" | "DEBIT_NOTE"
+) {
+  const isInvoice = type === "INVOICE";
+  const isCreditNote = type === "CREDIT_NOTE";
+
+  return {
+    id: String(document._id),
+    documentType: type,
+    documentNumber: String(
+      isInvoice
+        ? document.invoiceNumber
+        : isCreditNote
+          ? document.creditNoteNumber
+          : document.debitNoteNumber
+    ),
+    date: isInvoice
+      ? document.invoiceDate
+      : isCreditNote
+        ? document.creditNoteDate
+        : document.debitNoteDate,
+    customerName: getCustomerName(document),
+    customerGstin: getCustomerGstin(document),
+    placeOfSupply: getPlaceOfSupply(document),
+    supplyType: document.supplyType || "",
+    taxableValue: getDocumentTax(document).taxableValue,
+    cgst: getDocumentTax(document).cgst,
+    sgst: getDocumentTax(document).sgst,
+    igst: getDocumentTax(document).igst,
+    totalTax: getDocumentTax(document).totalTax,
+    invoiceValue: getDocumentTax(document).invoiceValue,
+  };
+}
+
+function buildPurchaseRow(
+  document: AnyRecord,
+  type: "PURCHASE" | "PURCHASE_RETURN"
+) {
+  const isPurchase = type === "PURCHASE";
+
+  const supplier = document.supplier || {};
+
+  const tax = getDocumentTax({
+    taxableAmount: document.taxableValue,
+    totalCgst: document.totalCgst,
+    totalSgst: document.totalSgst,
+    totalIgst: document.totalIgst,
+    grandTotal: document.grandTotal,
+  });
+
+  return {
+    id: String(document._id),
+    documentType: type,
+
+    documentNumber: isPurchase
+      ? document.purchaseNumber
+      : document.returnNumber,
+
+    date: isPurchase
+      ? document.purchaseDate
+      : document.returnDate,
+
+    supplierName:
+      supplier.supplierName ||
+      supplier.companyName ||
+      document.supplierName ||
+      document.companyName ||
+      "",
+
+    supplierGstin:
+      supplier.gstin ||
+      document.gstin ||
+      "",
+
+    supplierType:
+      supplier.supplierType ||
+      document.supplierType ||
+      "",
+
+    taxableValue: tax.taxableValue,
+    cgst: tax.cgst,
+    sgst: tax.sgst,
+    igst: tax.igst,
+    totalTax: tax.totalTax,
+    invoiceValue: tax.invoiceValue,
+  };
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const admin = await authorizeAdmin();
+
+    if (!admin) {
+      return respond(false, "Unauthorized access.", null, 401);
+    }
+
+    await connectDB();
+
+    const params = request.nextUrl.searchParams;
+
+    const businessProfileId =
+      params.get("businessProfileId") || "";
+
+    const from = params.get("from") || "";
+    const to = params.get("to") || "";
+
+    if (!mongoose.Types.ObjectId.isValid(businessProfileId)) {
+      return respond(
+        false,
+        "A valid business profile is required.",
+        null,
+        400
+      );
+    }
+
+    const dateRange = parseDateRange(from, to);
+
+    if (!dateRange) {
+      return respond(
+        false,
+        "Provide valid dates in YYYY-MM-DD format.",
+        null,
+        400
+      );
+    }
+
+    const business = await BusinessProfile.findOne({
+      _id: businessProfileId,
+      ownerId: admin.id,
+      isActive: true,
+    }).lean();
+
+    if (!business) {
+      return respond(
+        false,
+        "Active business profile not found.",
+        null,
+        404
+      );
+    }
+
+    const ownerId = new mongoose.Types.ObjectId(admin.id);
+    const profileId = new mongoose.Types.ObjectId(businessProfileId);
+
+    const commonFilter = {
+      ownerId,
+      businessProfileId: profileId,
+    };
+
+    const [
+      invoices,
+      creditNotes,
+      debitNotes,
+      purchases,
+      purchaseReturns,
+    ] = await Promise.all([
+      BillingInvoice.find({
+        ...commonFilter,
+        status: "ISSUED",
+        invoiceDate: {
+          $gte: dateRange.start,
+          $lte: dateRange.end,
+        },
+      })
+        .select(
+          "invoiceNumber invoiceDate customerSnapshot placeOfSupply placeOfSupplyStateCode supplyType items taxableAmount totalCgst totalSgst totalIgst grandTotal"
+        )
+        .sort({ invoiceDate: 1 })
+        .lean(),
+
+      BillingCreditNote.find({
+        ...commonFilter,
+        status: "ISSUED",
+        creditNoteDate: {
+          $gte: dateRange.start,
+          $lte: dateRange.end,
+        },
+      })
+        .select(
+          "creditNoteNumber creditNoteDate customerSnapshot stateCode placeOfSupply supplyType items taxableAmount totalCgst totalSgst totalIgst grandTotal"
+        )
+        .sort({ creditNoteDate: 1 })
+        .lean(),
+
+      BillingDebitNote.find({
+        ...commonFilter,
+        status: "ISSUED",
+        debitNoteDate: {
+          $gte: dateRange.start,
+          $lte: dateRange.end,
+        },
+      })
+        .select(
+          "debitNoteNumber debitNoteDate customerSnapshot stateCode placeOfSupply supplyType items taxableAmount totalCgst totalSgst totalIgst grandTotal"
+        )
+        .sort({ debitNoteDate: 1 })
+        .lean(),
+
+      BillingPurchase.find({
+        ...commonFilter,
+        purchaseStatus: "RECEIVED",
+        purchaseDate: {
+          $gte: dateRange.start,
+          $lte: dateRange.end,
+        },
+      })
+        .select(
+          "purchaseNumber purchaseDate supplier items taxableValue totalCgst totalSgst totalIgst totalTax grandTotal"
+        )
+        .sort({ purchaseDate: 1 })
+        .lean(),
+
+      BillingPurchaseReturn.find({
+        ...commonFilter,
+        returnStatus: "COMPLETED",
+        returnDate: {
+          $gte: dateRange.start,
+          $lte: dateRange.end,
+        },
+      })
+        .select(
+          "returnNumber returnDate supplier items taxableValue totalCgst totalSgst totalIgst totalTax grandTotal"
+        )
+        .sort({ returnDate: 1 })
+        .lean(),
+    ]);
+
+    // --------------------------------------------------
+    // 3.1 OUTWARD SUPPLIES
+    // Invoices + Debit Notes - Credit Notes
+    // --------------------------------------------------
+
+    const outwardInvoices = invoices as AnyRecord[];
+    const outwardCreditNotes = creditNotes as AnyRecord[];
+    const outwardDebitNotes = debitNotes as AnyRecord[];
+
+    const outwardTax = createTaxBucket();
+    const zeroRateOutward = createTaxBucket();
+
+    let outwardInvoiceValue = 0;
+
+    const outwardRows = [
+      ...outwardInvoices.map((doc) =>
+        buildOutwardRow(doc, "INVOICE")
+      ),
+      ...outwardDebitNotes.map((doc) =>
+        buildOutwardRow(doc, "DEBIT_NOTE")
+      ),
+      ...outwardCreditNotes.map((doc) =>
+        buildOutwardRow(doc, "CREDIT_NOTE")
+      ),
+    ];
+
+    const addOutwardDocument = (
+      document: AnyRecord,
+      multiplier: number
+    ) => {
+      const classification = getItemClassification(
+        document.items || []
+      );
+
+      // Use stored document tax components as source of truth.
+      const documentTax = getDocumentTax(document);
+
+      const taxableDocumentTax = {
+        taxableValue: classification.taxable.taxableValue,
+        cgst: documentTax.cgst,
+        sgst: documentTax.sgst,
+        igst: documentTax.igst,
+        totalTax: documentTax.totalTax,
+      };
+
+      addTax(outwardTax, taxableDocumentTax, multiplier);
+      addTax(zeroRateOutward, classification.zeroRate, multiplier);
+
+      outwardInvoiceValue +=
+        documentTax.invoiceValue * multiplier;
+    };
+
+    for (const invoice of outwardInvoices) {
+      addOutwardDocument(invoice, 1);
+    }
+
+    for (const note of outwardDebitNotes) {
+      addOutwardDocument(note, 1);
+    }
+
+    for (const note of outwardCreditNotes) {
+      addOutwardDocument(note, -1);
+    }
+
+    // 3.1(a): taxable outward supplies
+    const section31a = finalizeTax(outwardTax);
+
+    // 3.2: Inter-state supplies to customers without GSTIN.
+    // Composition and UIN recipient classifications are not stored
+    // in the current customer snapshot, so this is a partial summary.
+    const interStateUnregisteredMap = new Map<
+      string,
+      AnyRecord
+    >();
+
+    for (const invoice of outwardInvoices) {
+      const gstin = getCustomerGstin(invoice);
+      const supplyType = String(invoice.supplyType || "").toUpperCase();
+
+      if (gstin || supplyType !== "INTER_STATE") continue;
+
+      const stateCode = getPlaceOfSupply(invoice) || "NOT_PROVIDED";
+
+      if (!interStateUnregisteredMap.has(stateCode)) {
+        interStateUnregisteredMap.set(stateCode, {
+          placeOfSupply: stateCode,
+          ...createTaxBucket(),
+        });
+      }
+
+      let bucket = interStateUnregisteredMap.get(stateCode);
+
+      // Keep the accumulator explicitly defined for TypeScript strict mode.
+      // The bucket is normally created above, but this guard also protects
+      // against future changes to the map initialization logic.
+      if (!bucket) {
+        bucket = {
+          placeOfSupply: stateCode,
+          ...createTaxBucket(),
+        };
+
+        interStateUnregisteredMap.set(stateCode, bucket);
+      }
+
+      const tax = getDocumentTax(invoice);
+
+      addTax(bucket, {
+        taxableValue: tax.taxableValue,
+        cgst: tax.cgst,
+        sgst: tax.sgst,
+        igst: tax.igst,
+        totalTax: tax.totalTax,
+      });
+    }
+
+    const interStateUnregistered = Array.from(
+      interStateUnregisteredMap.values()
+    ).map((bucket) => ({
+      placeOfSupply: bucket.placeOfSupply,
+      ...finalizeTax(bucket),
+    }));
+
+    // --------------------------------------------------
+    // 4. INPUT TAX CREDIT - POTENTIAL ONLY
+    // Registered supplier purchases - purchase returns
+    // --------------------------------------------------
+
+    const purchaseRows = [
+      ...(purchases as AnyRecord[]).map((doc) =>
+        buildPurchaseRow(doc, "PURCHASE")
+      ),
+      ...(purchaseReturns as AnyRecord[]).map((doc) =>
+        buildPurchaseRow(doc, "PURCHASE_RETURN")
+      ),
+    ];
+
+    const registeredPurchaseTax = createTaxBucket();
+    const registeredReturnTax = createTaxBucket();
+    const unregisteredPurchaseTax = createTaxBucket();
+
+    const addPurchaseTax = (
+      document: AnyRecord,
+      target: AnyRecord
+    ) => {
+      const classification = getItemClassification(
+        document.items || []
+      );
+
+      const tax = {
+        taxableValue: classification.taxable.taxableValue,
+        cgst: 0,
+        sgst: 0,
+        igst: 0,
+        totalTax: 0,
+      };
+
+      for (const item of document.items || []) {
+        if (toNumber(item.gstRate) <= 0) continue;
+
+        tax.cgst += toNumber(item.cgstAmount);
+        tax.sgst += toNumber(item.sgstAmount);
+        tax.igst += toNumber(item.igstAmount);
+      }
+
+      tax.totalTax = roundMoney(
+        tax.cgst + tax.sgst + tax.igst
+      );
+
+      addTax(target, tax);
+    };
+
+    const getSupplierType = (document: AnyRecord) =>
+      String(
+        document?.supplier?.supplierType ||
+          document?.supplierType ||
+          ""
+      )
+        .trim()
+        .toUpperCase();
+
+    for (const purchase of purchases as AnyRecord[]) {
+      if (getSupplierType(purchase) === "REGISTERED") {
+        addPurchaseTax(purchase, registeredPurchaseTax);
+      } else {
+        addPurchaseTax(purchase, unregisteredPurchaseTax);
+      }
+    }
+
+    for (const purchaseReturn of purchaseReturns as AnyRecord[]) {
+      if (getSupplierType(purchaseReturn) === "REGISTERED") {
+        addPurchaseTax(purchaseReturn, registeredReturnTax);
+      }
+    }
+
+    const potentialItc = {
+      taxableValue: roundMoney(
+        registeredPurchaseTax.taxableValue -
+          registeredReturnTax.taxableValue
+      ),
+      cgst: roundMoney(
+        registeredPurchaseTax.cgst - registeredReturnTax.cgst
+      ),
+      sgst: roundMoney(
+        registeredPurchaseTax.sgst - registeredReturnTax.sgst
+      ),
+      igst: roundMoney(
+        registeredPurchaseTax.igst - registeredReturnTax.igst
+      ),
+      totalTax: roundMoney(
+        registeredPurchaseTax.totalTax -
+          registeredReturnTax.totalTax
+      ),
+    };
+
+    // --------------------------------------------------
+    // REPORT DATA
+    // --------------------------------------------------
+
+    const warnings = [
+      "This report is a software preview and is not a filed GST return.",
+      "Purchase GST is shown as potential ITC only. GSTR-2B matching, eligibility and reversals are not verified.",
+      "RCM transactions are not separately captured in the current models.",
+      "Nil-rated, exempt, zero-rated and non-GST supplies cannot be distinguished using the current GST rate fields.",
+      "E-commerce Section 9(5), cess, interest, late fee and tax payment utilisation data are not captured.",
+      "Inter-state recipient summary only identifies customers without a GSTIN. Composition and UIN recipient data are not separately captured.",
+    ];
+
+    if (business.registrationType !== "REGULAR") {
+      warnings.push(
+        `Business registration type is ${business.registrationType}. Confirm the applicable return type before using this report.`
+      );
+    }
+
+    const data = {
+      business: {
+        id: String(business._id),
+        legalName: business.legalName || "",
+        tradeName: business.tradeName || "",
+        gstin: business.gstin || "",
+        registrationType: business.registrationType || "",
+        state: business.state || "",
+        stateCode: business.stateCode || "",
+      },
+
+      period: {
+        from,
+        to,
+        timezone: "Asia/Kolkata",
+      },
+
+      summary: {
+        invoiceCount: invoices.length,
+        creditNoteCount: creditNotes.length,
+        debitNoteCount: debitNotes.length,
+        purchaseCount: purchases.length,
+        purchaseReturnCount: purchaseReturns.length,
+
+        outwardTaxableValue: section31a.taxableValue,
+        outwardCgst: section31a.cgst,
+        outwardSgst: section31a.sgst,
+        outwardIgst: section31a.igst,
+        outwardTotalTax: section31a.totalTax,
+
+        potentialItc: potentialItc.totalTax,
+
+        netTaxBeforeVerifiedItc: section31a.totalTax,
+      },
+
+      table31: {
+        taxableOutwardSupplies: {
+          label: "3.1(a) Other than zero-rated, nil-rated and exempted",
+          ...section31a,
+          invoiceValue: roundMoney(outwardInvoiceValue),
+        },
+
+        zeroRateItemsUnclassified: {
+          label: "Zero GST rate items - classification required",
+          ...finalizeTax(zeroRateOutward),
+        },
+
+        zeroRatedSupplies: {
+          status: "NOT_CAPTURED",
+        },
+
+        nilRatedExemptSupplies: {
+          status: "NOT_CAPTURED",
+        },
+
+        reverseChargeInwardSupplies: {
+          status: "NOT_CAPTURED",
+        },
+
+        ecommerceSection9_5: {
+          status: "NOT_CAPTURED",
+        },
+      },
+
+      table32: {
+        interStateSuppliesToUnregistered: interStateUnregistered,
+        status: "PARTIAL",
+      },
+
+      table4: {
+        eligibleItc: {
+          status: "POTENTIAL_ONLY",
+          source: "Registered supplier purchases minus completed purchase returns",
+          purchases: finalizeTax(registeredPurchaseTax),
+          purchaseReturns: finalizeTax(registeredReturnTax),
+          netPotentialItc: potentialItc,
+        },
+
+        unregisteredSupplierPurchases: {
+          ...finalizeTax(unregisteredPurchaseTax),
+          note: "Shown separately; not included in potential ITC.",
+        },
+
+        importOfGoods: {
+          status: "NOT_CAPTURED",
+        },
+
+        importOfServices: {
+          status: "NOT_CAPTURED",
+        },
+
+        reverseChargeItc: {
+          status: "NOT_CAPTURED",
+        },
+
+        itcReversals: {
+          status: "NOT_CAPTURED",
+        },
+
+        ineligibleItc: {
+          status: "NOT_CAPTURED",
+        },
+      },
+
+      table5: {
+        inwardExemptNilNonGstSupplies: {
+          status: "NOT_CAPTURED",
+        },
+      },
+
+      table51: {
+        interest: {
+          status: "NOT_CAPTURED",
+        },
+        lateFee: {
+          status: "NOT_CAPTURED",
+        },
+      },
+
+      table61: {
+        taxPayable: {
+          ...section31a,
+        },
+        itcUtilisation: {
+          status: "NOT_CAPTURED",
+        },
+        cashPayment: {
+          status: "NOT_CAPTURED",
+        },
+        cess: {
+          status: "NOT_CAPTURED",
+        },
+      },
+
+      documents: {
+        outward: outwardRows,
+        purchases: purchaseRows,
+      },
+
+      reportInfo: {
+        generatedAt: new Date().toISOString(),
+        source:
+          "Issued invoices, issued credit/debit notes, received purchases and completed purchase returns",
+        filingStatus: "PREVIEW_ONLY",
+        itcStatus: "POTENTIAL_ONLY",
+        warnings,
+      },
+    };
+
+    return respond(
+      true,
+      "GSTR-3B preview generated successfully.",
+      data
+    );
+  } catch (error) {
+    console.error("[GSTR-3B REPORT ERROR]", error);
+
+    return respond(
+      false,
+      "Unable to generate GSTR-3B report.",
+      null,
+      500
+    );
+  }
+}
+

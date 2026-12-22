@@ -390,9 +390,9 @@ export default function NewPurchasePage() {
       const created = result.data?.purchase || result.data;
 
       if (created?._id) {
-        router.push(`/admin/billing/purchases/${created._id}`);
+        router.push(`/admin/distributor/purchases/${created._id}`);
       } else {
-        router.push("/admin/billing/purchases");
+        router.push("/admin/distributor/purchases");
       }
 
       router.refresh();
@@ -420,7 +420,7 @@ export default function NewPurchasePage() {
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <Link
-            href="/admin/billing/purchases"
+            href="/admin/distributor/purchases"
             className="mb-3 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-blue-600"
           >
             <ArrowLeft size={16} />
@@ -472,7 +472,7 @@ export default function NewPurchasePage() {
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           No active suppliers found.{" "}
           <Link
-            href="/admin/billing/suppliers/new"
+            href="/admin/distributor/suppliers/new"
             className="font-semibold underline"
           >
             Add Supplier
@@ -842,7 +842,7 @@ export default function NewPurchasePage() {
         {/* ACTIONS */}
         <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
           <Link
-            href="/admin/billing/purchases"
+            href="/admin/distributor/purchases"
             className="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-5 py-3 text-sm font-semibold text-gray-700"
           >
             Cancel

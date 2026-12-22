@@ -11,6 +11,20 @@ import {
   TrendingUp,
 } from "lucide-react";
 
+type BusinessProfile = {
+  _id: string;
+  legalName: string;
+  tradeName?: string;
+  isActive?: boolean;
+  isDefault?: boolean;
+};
+
+type ProfilesResponse = {
+  success: boolean;
+  message?: string;
+  data?: BusinessProfile[];
+};
+
 type Summary = {
   totalBills: number;
   totalPurchase: number;
@@ -190,6 +204,10 @@ function SummaryCard({
 }
 
 export default function PurchaseReportsPage() {
+  const [profiles, setProfiles] = useState<BusinessProfile[]>([]);
+  const [selectedProfileId, setSelectedProfileId] = useState("");
+  const [profilesLoading, setProfilesLoading] = useState(true);
+
   const [report, setReport] = useState<ReportData>({
     summary: emptySummary,
     monthly: [],
@@ -201,12 +219,90 @@ export default function PurchaseReportsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Load active Business Profiles and preserve the profile passed by GST Dashboard.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProfiles() {
+      setProfilesLoading(true);
+      setError("");
+
+      try {
+        const response = await fetch("/api/admin/billing/business-profile", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        });
+
+        const result: ProfilesResponse = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Unable to load Business Profiles."
+          );
+        }
+
+        const allProfiles = Array.isArray(result.data) ? result.data : [];
+        const activeProfiles = allProfiles.filter(
+          (profile) => profile.isActive !== false
+        );
+
+        if (cancelled) return;
+
+        setProfiles(activeProfiles);
+
+        const requestedProfileId = new URLSearchParams(
+          window.location.search
+        ).get("businessProfileId");
+
+        const requestedProfile = activeProfiles.find(
+          (profile) => profile._id === requestedProfileId
+        );
+        const defaultProfile = activeProfiles.find(
+          (profile) => profile.isDefault
+        );
+
+        setSelectedProfileId(
+          requestedProfile?._id ||
+            defaultProfile?._id ||
+            activeProfiles[0]?._id ||
+            ""
+        );
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load Business Profiles."
+          );
+        }
+      } finally {
+        if (!cancelled) setProfilesLoading(false);
+      }
+    }
+
+    void loadProfiles();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const fetchReport = useCallback(async () => {
+    if (!selectedProfileId) {
+      setReport({ summary: emptySummary, monthly: [], supplierWise: [] });
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({
+        businessProfileId: selectedProfileId,
+      });
 
       if (from) params.set("from", from);
       if (to) params.set("to", to);
@@ -216,6 +312,7 @@ export default function PurchaseReportsPage() {
         {
           credentials: "include",
           cache: "no-store",
+          headers: { Accept: "application/json" },
         }
       );
 
@@ -226,23 +323,36 @@ export default function PurchaseReportsPage() {
       }
 
       setReport({
-        summary: {
-          ...emptySummary,
-          ...(result.data?.summary || {}),
-        },
+        summary: { ...emptySummary, ...(result.data?.summary || {}) },
         monthly: result.data?.monthly || [],
         supplierWise: result.data?.supplierWise || [],
       });
     } catch (err) {
+      setReport({ summary: emptySummary, monthly: [], supplierWise: [] });
       setError(err instanceof Error ? err.message : "Report loading failed.");
     } finally {
       setLoading(false);
     }
-  }, [from, to]);
+  }, [selectedProfileId, from, to]);
 
   useEffect(() => {
-    void fetchReport();
-  }, [fetchReport]);
+    if (selectedProfileId) void fetchReport();
+  }, [fetchReport, selectedProfileId]);
+
+  const handleProfileChange = (profileId: string) => {
+    setSelectedProfileId(profileId);
+
+    const params = new URLSearchParams(window.location.search);
+    if (profileId) params.set("businessProfileId", profileId);
+    else params.delete("businessProfileId");
+
+    const query = params.toString();
+    const nextUrl = query
+      ? `${window.location.pathname}?${query}`
+      : window.location.pathname;
+
+    window.history.replaceState(null, "", nextUrl);
+  };
 
   const maxPurchase = Math.max(
     ...report.monthly.map((m) => m.purchaseAmount),
@@ -268,7 +378,7 @@ export default function PurchaseReportsPage() {
         <div className="flex flex-wrap gap-2">
           <button
             onClick={fetchReport}
-            disabled={loading}
+            disabled={loading || profilesLoading || !selectedProfileId}
             className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700"
           >
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
@@ -277,7 +387,7 @@ export default function PurchaseReportsPage() {
 
           <button
             onClick={() => downloadCSV(report)}
-            disabled={loading}
+            disabled={loading || profilesLoading || !selectedProfileId}
             className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
           >
             <Download size={16} />
@@ -285,6 +395,42 @@ export default function PurchaseReportsPage() {
           </button>
         </div>
       </div>
+
+      {/* BUSINESS PROFILE FILTER */}
+      <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+        <label
+          htmlFor="businessProfileId"
+          className="mb-2 block text-sm font-semibold text-gray-700"
+        >
+          Business Profile
+        </label>
+        <select
+          id="businessProfileId"
+          value={selectedProfileId}
+          onChange={(event) => handleProfileChange(event.target.value)}
+          disabled={profilesLoading || profiles.length === 0}
+          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:max-w-xl disabled:cursor-not-allowed disabled:bg-gray-100"
+        >
+          {profilesLoading ? (
+            <option value="">Loading Business Profiles...</option>
+          ) : profiles.length === 0 ? (
+            <option value="">No active Business Profile found</option>
+          ) : (
+            profiles.map((profile) => (
+              <option key={profile._id} value={profile._id}>
+                {profile.tradeName ||
+                  profile.legalName ||
+                  profile._id || "Business Profile"}
+                {profile.isDefault ? " (Default)" : ""}
+              </option>
+            ))
+          )}
+        </select>
+        <p className="mt-2 text-xs text-gray-500">
+          Reports below show received purchase bills for the selected Business
+          Profile only.
+        </p>
+      </section>
 
       {/* DATE FILTER */}
       <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -318,7 +464,7 @@ export default function PurchaseReportsPage() {
           <div className="flex items-end">
             <button
               onClick={fetchReport}
-              disabled={loading}
+              disabled={loading || profilesLoading || !selectedProfileId}
               className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
             >
               Apply Filter
@@ -330,6 +476,13 @@ export default function PurchaseReportsPage() {
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           {error}
+        </div>
+      )}
+
+      {!profilesLoading && profiles.length === 0 && !error && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          No active Business Profile is available. Activate or create a Business
+          Profile to view purchase reports.
         </div>
       )}
 

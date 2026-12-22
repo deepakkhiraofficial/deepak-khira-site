@@ -375,7 +375,7 @@ export default function SalesOrderDetailsPage() {
           {order.status === "INVOICED" && order.invoiceId && (
             <button
               onClick={() =>
-                router.push(`/admin/billing/invoices/${order.invoiceId}`)
+                router.push(`/admin/distributor/invoices/${order.invoiceId}`)
               }
               className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
             >

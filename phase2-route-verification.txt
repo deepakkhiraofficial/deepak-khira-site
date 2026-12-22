@@ -1,0 +1,117 @@
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\billing-customers\[id]\edit\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/customers/[id]/edit/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\billing-customers\[id]\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/customers/[id]/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\billing-customers\new\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/customers/new/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\billing-customers\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/customers/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\debit-notes\[id]\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/debit-notes/[id]/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\debit-notes\new\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/debit-notes/new/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\debit-notes\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/debit-notes/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\invoice-payments\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/payments/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\invoices\[id]\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/invoices/[id]/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\invoices\new\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/invoices/new/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\invoices\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/invoices/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\products\[id]\edit\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/products/[id]/edit/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\products\new\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/products/new/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\products\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/products/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\purchase-returns\[id]\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/purchase-returns/[id]/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\purchase-returns\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/purchase-returns/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\purchases\[id]\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/purchases/[id]/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\purchases\new\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/purchases/new/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\purchases\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/purchases/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\sales-returns\[id]\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/credit-notes/[id]/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\sales-returns\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/credit-notes/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\salesmen\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/salesmen/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\suppliers\new\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/suppliers/new/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\distributor\suppliers\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/suppliers/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\gst\business-profiles\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/settings/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\gst\gstr-1\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/gstr-1/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\gst\gstr-3b\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/gstr-3b/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\app\admin\gst\reports\page.tsx
+LineNumber : 1
+Line       : export { default } from "@/app/admin/billing/gst-reports/page";
+
+Path       : E:\Web development\projects\Business_website\deepak-khira-site\components\admin\Sidebar.tsx
+LineNumber : 107
+Line       :   if (href === "/admin/billing" || href === "/admin/distributor") {
+

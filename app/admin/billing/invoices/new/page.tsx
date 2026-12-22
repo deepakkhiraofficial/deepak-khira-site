@@ -321,7 +321,7 @@ export default function CreateInvoicePage() {
       if (!response.ok || !result.success)
         throw new Error(result.message || "Unable to create invoice.");
       alert(`Draft Invoice ${result.data.invoiceNumber} created successfully!`);
-      router.push(`/admin/billing/invoices/${result.data._id}`);
+      router.push(`/admin/distributor/invoices/${result.data._id}`);
       router.refresh();
     } catch (err) {
       setError(
@@ -343,7 +343,7 @@ export default function CreateInvoicePage() {
     <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
       <div className="flex items-center gap-3">
         <Link
-          href="/admin/billing/invoices"
+          href="/admin/distributor/invoices"
           className="rounded-xl border border-slate-200 bg-white p-2"
         >
           <ArrowLeft size={19} />
@@ -696,7 +696,7 @@ export default function CreateInvoicePage() {
 
         <div className="flex flex-wrap justify-end gap-3">
           <Link
-            href="/admin/billing/invoices"
+            href="/admin/distributor/invoices"
             className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-600"
           >
             Cancel

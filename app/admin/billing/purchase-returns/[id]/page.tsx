@@ -193,7 +193,7 @@ export default function PurchaseReturnDetailPage() {
               Try Again
             </button>
             <Link
-              href="/admin/billing/purchase-returns"
+              href="/admin/distributor/purchase-returns"
               className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700"
             >
               Back to Returns
@@ -261,7 +261,7 @@ export default function PurchaseReturnDetailPage() {
         {/* Header Actions */}
         <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
           <Link
-            href="/admin/billing/purchase-returns"
+            href="/admin/distributor/purchase-returns"
             className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
           >
             <ArrowLeft size={17} />
@@ -383,7 +383,7 @@ export default function PurchaseReturnDetailPage() {
               </div>
               {purchase?._id ? (
                 <Link
-                  href={`/admin/billing/purchases/${purchase._id}`}
+                  href={`/admin/distributor/purchases/${purchase._id}`}
                   className="font-semibold text-blue-600 hover:underline"
                 >
                   {purchase.purchaseNumber || "View Purchase"}

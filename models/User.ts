@@ -2,6 +2,14 @@
 import mongoose from "mongoose";
 
 // ============================================================
+// USER TYPES
+// ============================================================
+
+export type UserRole = "user" | "admin" | "salesman";
+
+export type AdminType = "PRIMARY" | "NORMAL";
+
+// ============================================================
 // USER INTERFACE
 // ============================================================
 
@@ -9,15 +17,35 @@ export interface IUser {
   name: string;
   email: string;
   password: string;
-  role: "user" | "admin" | "salesman";
+
+  role: UserRole;
   isActive: boolean;
 
-  // Salesman business assignment
+  // ==========================================================
+  // ADMIN ROLE & ACCESS CONTROL
+  // ==========================================================
+
+  adminType?: AdminType;
+
+  adminPermissions?: string[];
+
+  // ==========================================================
+  // SALESMAN BUSINESS ASSIGNMENT
+  // ==========================================================
+
   ownerId?: mongoose.Types.ObjectId;
+
   businessProfileId?: mongoose.Types.ObjectId;
 
-  // Multiple brand assignment for salesman
+  // ==========================================================
+  // SALESMAN MULTIPLE BRAND ASSIGNMENT
+  // ==========================================================
+
   assignedBrands?: string[];
+
+  // ==========================================================
+  // TIMESTAMPS
+  // ==========================================================
 
   createdAt?: Date;
   updatedAt?: Date;
@@ -29,7 +57,10 @@ export interface IUser {
 
 const UserSchema = new mongoose.Schema<IUser>(
   {
+    // ========================================================
     // NAME
+    // ========================================================
+
     name: {
       type: String,
       required: [true, "Name is required"],
@@ -38,7 +69,10 @@ const UserSchema = new mongoose.Schema<IUser>(
       maxlength: 100,
     },
 
+    // ========================================================
     // EMAIL
+    // ========================================================
+
     email: {
       type: String,
       required: [true, "Email is required"],
@@ -46,40 +80,86 @@ const UserSchema = new mongoose.Schema<IUser>(
       lowercase: true,
       trim: true,
       maxlength: 254,
+
       validate: {
         validator: (value: string) =>
           /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+
         message: "Please enter a valid email address.",
       },
     },
 
+    // ========================================================
     // PASSWORD
+    // ========================================================
+
     password: {
       type: String,
       required: [true, "Password is required"],
       select: false,
     },
 
-    // ROLE
+    // ========================================================
+    // USER ROLE
+    // ========================================================
+
     role: {
       type: String,
+
       enum: {
         values: ["user", "admin", "salesman"],
         message: "Invalid user role.",
       },
+
       default: "user",
       required: true,
       index: true,
     },
 
+    // ========================================================
     // ACCOUNT STATUS
+    // ========================================================
+
     isActive: {
       type: Boolean,
       default: true,
       required: true,
     },
 
+    // ========================================================
+    // ADMIN TYPE
+    // ========================================================
+
+    adminType: {
+      type: String,
+
+      enum: {
+        values: ["PRIMARY", "NORMAL"],
+        message: "Invalid admin type.",
+      },
+
+      default: undefined,
+    },
+
+    // ========================================================
+    // ADMIN PERMISSIONS
+    // ========================================================
+
+    adminPermissions: {
+      type: [
+        {
+          type: String,
+          trim: true,
+        },
+      ],
+
+      default: [],
+    },
+
+    // ========================================================
     // SALESMAN OWNER
+    // ========================================================
+
     ownerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -87,7 +167,10 @@ const UserSchema = new mongoose.Schema<IUser>(
       index: true,
     },
 
+    // ========================================================
     // SALESMAN BUSINESS PROFILE
+    // ========================================================
+
     businessProfileId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "BusinessProfile",
@@ -95,7 +178,10 @@ const UserSchema = new mongoose.Schema<IUser>(
       index: true,
     },
 
+    // ========================================================
     // SALESMAN ASSIGNED BRANDS
+    // ========================================================
+
     assignedBrands: {
       type: [
         {
@@ -104,9 +190,11 @@ const UserSchema = new mongoose.Schema<IUser>(
           maxlength: 100,
         },
       ],
+
       default: [],
     },
   },
+
   {
     timestamps: true,
     versionKey: false,

@@ -162,7 +162,7 @@ export default function NewSupplierPage() {
         throw new Error(result.message || "Supplier creation failed.");
       }
 
-      router.push("/admin/billing/suppliers");
+      router.push("/admin/distributor/suppliers");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -181,7 +181,7 @@ export default function NewSupplierPage() {
       {/* Header */}
       <div>
         <Link
-          href="/admin/billing/suppliers"
+          href="/admin/distributor/suppliers"
           className="mb-4 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-blue-600"
         >
           <ArrowLeft size={16} />
@@ -468,7 +468,7 @@ export default function NewSupplierPage() {
         {/* Actions */}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Link
-            href="/admin/billing/suppliers"
+            href="/admin/distributor/suppliers"
             className="rounded-lg border border-gray-300 px-5 py-2.5 text-center text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
             Cancel

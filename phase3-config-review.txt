@@ -1,0 +1,1037 @@
+
+
+============================================================
+FILE: config/admin/modules.ts
+============================================================
+
+/**
+ * KhiraMart Admin Module Registry
+ *
+ * Central source of truth for Admin modules.
+ * Add future modules here without redesigning the Admin Hub.
+ */
+
+export type AdminModuleId =
+  | "ecommerce"
+  | "distributor"
+  | "gst";
+
+export type AdminModuleStatus =
+  | "active"
+  | "coming-soon"
+  | "disabled";
+
+export type AdminModule = {
+  id: AdminModuleId;
+  name: string;
+  description: string;
+  shortDescription: string;
+  href: string;
+  icon: string;
+  status: AdminModuleStatus;
+  sortOrder: number;
+  permissionKey: string;
+};
+
+export const ADMIN_MODULES: readonly AdminModule[] = [
+  {
+    id: "ecommerce",
+    name: "E-Commerce",
+    description:
+      "Manage your online store, products, customers and orders.",
+    shortDescription: "Online Store Management",
+    href: "/admin/ecommerce",
+    icon: "shopping-bag",
+    status: "active",
+    sortOrder: 1,
+    permissionKey: "admin.ecommerce.access",
+  },
+  {
+    id: "distributor",
+    name: "Distributor",
+    description:
+      "Manage wholesale operations, purchases, sales and inventory.",
+    shortDescription: "Wholesale & Distribution",
+    href: "/admin/distributor",
+    icon: "truck",
+    status: "active",
+    sortOrder: 2,
+    permissionKey: "admin.distributor.access",
+  },
+  {
+    id: "gst",
+    name: "GST Billing",
+    description:
+      "Manage business profiles, GST reports and tax compliance.",
+    shortDescription: "GST & Tax Management",
+    href: "/admin/gst",
+    icon: "receipt",
+    status: "active",
+    sortOrder: 3,
+    permissionKey: "admin.gst.access",
+  },
+] as const;
+
+export const ACTIVE_ADMIN_MODULES =
+  ADMIN_MODULES.filter(
+    (module) => module.status === "active"
+  );
+
+export function getAdminModule(
+  id: AdminModuleId
+): AdminModule | undefined {
+  return ADMIN_MODULES.find(
+    (module) => module.id === id
+  );
+}
+
+
+
+============================================================
+FILE: config/admin/navigation.ts
+============================================================
+
+/**
+ * KhiraMart Admin Navigation Configuration
+ *
+ * Single source of truth for Admin Sidebar navigation.
+ * Distributor and GST modules use their own route namespaces.
+ * Backend API routes remain unchanged.
+ */
+
+import type { AdminModuleId } from "./modules";
+
+export type AdminNavigationItem = {
+  id: string;
+  label: string;
+  description?: string;
+  href: string;
+  icon: string;
+};
+
+export type AdminNavigationSection = {
+  moduleId: AdminModuleId;
+  label: string;
+  description: string;
+  icon: string;
+  items: AdminNavigationItem[];
+};
+
+export const ADMIN_DASHBOARD_LINK: AdminNavigationItem = {
+  id: "dashboard",
+  label: "Admin Hub",
+  description: "Overall business overview",
+  href: "/admin",
+  icon: "layout-dashboard",
+};
+
+export const ADMIN_NAVIGATION: readonly AdminNavigationSection[] = [
+  // ============================================================
+  // E-COMMERCE
+  // ============================================================
+  {
+    moduleId: "ecommerce",
+    label: "E-Commerce Management",
+    description: "Online store operations",
+    icon: "shopping-bag",
+    items: [
+      {
+        id: "customers",
+        label: "Customers / Users",
+        description: "Online store customers",
+        href: "/admin/users",
+        icon: "users",
+      },
+      {
+        id: "products",
+        label: "Products",
+        description: "Online product catalogue",
+        href: "/admin/products",
+        icon: "package",
+      },
+      {
+        id: "orders",
+        label: "Orders",
+        description: "Customer orders",
+        href: "/admin/orders",
+        icon: "shopping-bag",
+      },
+      {
+        id: "settings",
+        label: "Store Settings",
+        href: "/admin/settings",
+        icon: "settings",
+      },
+    ],
+  },
+
+  // ============================================================
+  // DISTRIBUTOR
+  // ============================================================
+  {
+    moduleId: "distributor",
+    label: "Distributor Management",
+    description: "Wholesale and distribution",
+    icon: "truck",
+    items: [
+      {
+        id: "dashboard",
+        label: "Distributor Dashboard",
+        description: "Wholesale business overview",
+        href: "/admin/distributor",
+        icon: "layout-dashboard",
+      },
+      {
+        id: "salesmen",
+        label: "Salesmen",
+        href: "/admin/distributor/salesmen",
+        icon: "user-cog",
+      },
+      {
+        id: "customers",
+        label: "Customers / Retailers",
+        description: "Distributor customer management",
+        href: "/admin/distributor/customers",
+        icon: "users",
+      },
+      {
+        id: "billing-customers",
+        label: "Billing Customers",
+        description: "Billing customer records",
+        href: "/admin/distributor/billing-customers",
+        icon: "contact",
+      },
+      {
+        id: "suppliers",
+        label: "Suppliers",
+        href: "/admin/distributor/suppliers",
+        icon: "truck",
+      },
+      {
+        id: "products",
+        label: "Products & Stock",
+        href: "/admin/distributor/products",
+        icon: "package",
+      },
+      {
+        id: "purchases",
+        label: "Purchase Management",
+        href: "/admin/distributor/purchases",
+        icon: "clipboard-list",
+      },
+      {
+        id: "sales",
+        label: "Sales Orders",
+        href: "/admin/distributor/sales",
+        icon: "shopping-bag",
+      },
+      {
+        id: "invoices",
+        label: "Sales Invoices",
+        href: "/admin/distributor/invoices",
+        icon: "receipt",
+      },
+      {
+        id: "sales-returns",
+        label: "Sales Returns",
+        href: "/admin/distributor/sales-returns",
+        icon: "rotate-ccw",
+      },
+      {
+        id: "debit-notes",
+        label: "Debit Notes",
+        description: "Debit note management",
+        href: "/admin/distributor/debit-notes",
+        icon: "file-text",
+      },
+      {
+        id: "purchase-returns",
+        label: "Purchase Returns",
+        href: "/admin/distributor/purchase-returns",
+        icon: "package-minus",
+      },
+      {
+        id: "stock-ledger",
+        label: "Stock Ledger",
+        href: "/admin/distributor/stock-ledger",
+        icon: "boxes",
+      },
+      {
+        id: "invoice-payments",
+        label: "Invoice Payments",
+        description: "Invoice payment allocation",
+        href: "/admin/distributor/invoice-payments",
+        icon: "wallet",
+      },
+      {
+        id: "customer-payments",
+        label: "Customer Payments",
+        description: "Distributor customer collections",
+        href: "/admin/distributor/customer-payments",
+        icon: "hand-coins",
+      },
+    ],
+  },
+
+  // ============================================================
+  // GST
+  // ============================================================
+  {
+    moduleId: "gst",
+    label: "GST & Tax Management",
+    description: "Tax reports, returns and compliance",
+    icon: "receipt",
+    items: [
+      {
+        id: "business-profiles",
+        label: "Business Profiles",
+        description: "Manage business registrations",
+        href: "/admin/gst/business-profiles",
+        icon: "building-2",
+      },
+      {
+        id: "gst-reports",
+        label: "GST Reports",
+        href: "/admin/gst/reports",
+        icon: "chart-bar",
+      },
+      {
+        id: "gstr-1",
+        label: "GSTR-1",
+        href: "/admin/gst/gstr-1",
+        icon: "file-text",
+      },
+      {
+        id: "gstr-3b",
+        label: "GSTR-3B",
+        href: "/admin/gst/gstr-3b",
+        icon: "file-text",
+      },
+    ],
+  },
+] as const;
+
+
+
+============================================================
+FILE: config/admin/permissions.ts
+============================================================
+
+/**
+ * KhiraMart Admin Permissions
+ *
+ * Central permission definitions for all Admin modules.
+ *
+ * IMPORTANT:
+ * This file defines permissions only.
+ * It does not grant access or replace server-side authorization.
+ */
+
+import type { AdminModuleId } from "./modules";
+
+export const ADMIN_PERMISSION_GROUPS = {
+  ecommerce: {
+    moduleAccess: "admin.ecommerce.access",
+    permissions: [
+      "admin.ecommerce.customers.view",
+      "admin.ecommerce.customers.manage",
+      "admin.ecommerce.products.view",
+      "admin.ecommerce.products.manage",
+      "admin.ecommerce.orders.view",
+      "admin.ecommerce.orders.manage",
+      "admin.ecommerce.settings.manage",
+    ],
+  },
+
+  distributor: {
+    moduleAccess: "admin.distributor.access",
+    permissions: [
+      "admin.distributor.customers.view",
+      "admin.distributor.customers.manage",
+      "admin.distributor.suppliers.view",
+      "admin.distributor.suppliers.manage",
+      "admin.distributor.products.view",
+      "admin.distributor.products.manage",
+      "admin.distributor.purchases.view",
+      "admin.distributor.purchases.manage",
+      "admin.distributor.sales.view",
+      "admin.distributor.sales.manage",
+      "admin.distributor.invoices.view",
+      "admin.distributor.invoices.manage",
+      "admin.distributor.payments.view",
+      "admin.distributor.payments.manage",
+      "admin.distributor.inventory.view",
+      "admin.distributor.inventory.manage",
+      "admin.distributor.reports.view",
+    ],
+  },
+
+  gst: {
+    moduleAccess: "admin.gst.access",
+    permissions: [
+      "admin.gst.business-profiles.view",
+      "admin.gst.business-profiles.manage",
+      "admin.gst.reports.view",
+      "admin.gst.gstr-1.view",
+      "admin.gst.gstr-1.manage",
+      "admin.gst.gstr-3b.view",
+      "admin.gst.gstr-3b.manage",
+      "admin.gst.settings.manage",
+    ],
+  },
+} as const;
+
+type PermissionGroup =
+  typeof ADMIN_PERMISSION_GROUPS;
+
+export type AdminPermission =
+  | PermissionGroup["ecommerce"]["moduleAccess"]
+  | PermissionGroup["ecommerce"]["permissions"][number]
+  | PermissionGroup["distributor"]["moduleAccess"]
+  | PermissionGroup["distributor"]["permissions"][number]
+  | PermissionGroup["gst"]["moduleAccess"]
+  | PermissionGroup["gst"]["permissions"][number];
+
+export type AdminPermissionSet =
+  readonly AdminPermission[];
+
+export const ADMIN_MODULE_PERMISSION: Record<
+  AdminModuleId,
+  AdminPermission
+> = {
+  ecommerce: "admin.ecommerce.access",
+  distributor: "admin.distributor.access",
+  gst: "admin.gst.access",
+};
+
+/**
+ * Checks whether a permission exists in a granted permission set.
+ */
+export function hasAdminPermission(
+  grantedPermissions: AdminPermissionSet,
+  requiredPermission: AdminPermission
+): boolean {
+  return grantedPermissions.includes(requiredPermission);
+}
+
+/**
+ * Checks whether a user can access a specific module.
+ */
+export function canAccessAdminModule(
+  grantedPermissions: AdminPermissionSet,
+  moduleId: AdminModuleId
+): boolean {
+  const requiredPermission =
+    ADMIN_MODULE_PERMISSION[moduleId];
+
+  return hasAdminPermission(
+    grantedPermissions,
+    requiredPermission
+  );
+}
+
+
+
+============================================================
+FILE: config/admin/validate.ts
+============================================================
+
+/**
+ * KhiraMart Admin Configuration Validator
+ *
+ * Validates consistency between:
+ * - Module Registry
+ * - Navigation Configuration
+ * - Permission Configuration
+ */
+
+import { ADMIN_MODULES } from "./modules";
+import { ADMIN_NAVIGATION } from "./navigation";
+import { ADMIN_MODULE_PERMISSION } from "./permissions";
+
+export function validateAdminConfiguration(): string[] {
+  const errors: string[] = [];
+
+  const moduleIds = new Set<string>();
+  const navigationModuleIds = new Set<string>();
+
+  // 1. Validate module registry
+  for (const module of ADMIN_MODULES) {
+    if (moduleIds.has(module.id)) {
+      errors.push(
+        `Duplicate module ID: ${module.id}`
+      );
+    }
+
+    moduleIds.add(module.id);
+
+    if (!module.name.trim()) {
+      errors.push(
+        `Module name is missing: ${module.id}`
+      );
+    }
+
+    if (!module.href.startsWith("/admin")) {
+      errors.push(
+        `Invalid module URL: ${module.id}`
+      );
+    }
+
+    if (
+      ADMIN_MODULE_PERMISSION[module.id] !==
+      module.permissionKey
+    ) {
+      errors.push(
+        `Permission mapping mismatch: ${module.id}`
+      );
+    }
+  }
+
+  // 2. Validate navigation sections
+  for (const section of ADMIN_NAVIGATION) {
+    if (navigationModuleIds.has(section.moduleId)) {
+      errors.push(
+        `Duplicate navigation section: ${section.moduleId}`
+      );
+    }
+
+    navigationModuleIds.add(section.moduleId);
+
+    if (!moduleIds.has(section.moduleId)) {
+      errors.push(
+        `Navigation references unknown module: ${section.moduleId}`
+      );
+    }
+
+    const itemIds = new Set<string>();
+
+    for (const item of section.items) {
+      if (itemIds.has(item.id)) {
+        errors.push(
+          `Duplicate navigation item ID "${item.id}" in ${section.moduleId}`
+        );
+      }
+
+      itemIds.add(item.id);
+
+      if (!item.label.trim()) {
+        errors.push(
+          `Navigation label is missing: ${section.moduleId}/${item.id}`
+        );
+      }
+
+      if (!item.href.startsWith("/admin/")) {
+        errors.push(
+          `Invalid navigation URL: ${section.moduleId}/${item.id}`
+        );
+      }
+    }
+  }
+
+  // 3. Ensure every module has a navigation section
+  for (const module of ADMIN_MODULES) {
+    if (!navigationModuleIds.has(module.id)) {
+      errors.push(
+        `Missing navigation section: ${module.id}`
+      );
+    }
+  }
+
+  return errors;
+}
+
+
+
+============================================================
+FILE: components/admin/Sidebar.tsx
+============================================================
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import type { LucideIcon } from "lucide-react";
+import {
+  LayoutDashboard,
+  Users,
+  UserCog,
+  Package,
+  ShoppingBag,
+  Settings,
+  Menu,
+  X,
+  LogOut,
+  ChevronDown,
+  Store,
+  ExternalLink,
+  ShieldCheck,
+  Receipt,
+  FileText,
+  Boxes,
+  ClipboardList,
+  BarChart3,
+  Truck,
+  Wallet,
+  RotateCcw,
+  Building2,
+} from "lucide-react";
+
+import {
+  ADMIN_DASHBOARD_LINK,
+  ADMIN_NAVIGATION,
+} from "@/config/admin/navigation";
+
+import type { AdminNavigationItem } from "@/config/admin/navigation";
+import type { AdminModuleId } from "@/config/admin/modules";
+
+type NavLinkItem = {
+  id: string;
+  href: string;
+  label: string;
+  description?: string;
+  icon: LucideIcon;
+};
+
+type NavSection = {
+  id: AdminModuleId;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+  links: NavLinkItem[];
+};
+
+const ICON_REGISTRY: Record<string, LucideIcon> = {
+  "layout-dashboard": LayoutDashboard,
+  users: Users,
+  "user-cog": UserCog,
+  package: Package,
+  "shopping-bag": ShoppingBag,
+  settings: Settings,
+  truck: Truck,
+  receipt: Receipt,
+  "file-text": FileText,
+  boxes: Boxes,
+  "clipboard-list": ClipboardList,
+  "chart-bar": BarChart3,
+  wallet: Wallet,
+  "rotate-ccw": RotateCcw,
+  "building-2": Building2,
+};
+
+function resolveIcon(iconName: string): LucideIcon {
+  return ICON_REGISTRY[iconName] ?? LayoutDashboard;
+}
+
+const dashboardLink: NavLinkItem = {
+  id: ADMIN_DASHBOARD_LINK.id,
+  href: ADMIN_DASHBOARD_LINK.href,
+  label: ADMIN_DASHBOARD_LINK.label,
+  description: ADMIN_DASHBOARD_LINK.description,
+  icon: resolveIcon(ADMIN_DASHBOARD_LINK.icon),
+};
+
+const ADMIN_SECTIONS: NavSection[] = ADMIN_NAVIGATION.map((section) => ({
+  id: section.moduleId,
+  label: section.label,
+  description: section.description,
+  icon: resolveIcon(section.icon),
+  links: section.items.map((item: AdminNavigationItem) => ({
+    id: item.id,
+    href: item.href,
+    label: item.label,
+    description: item.description,
+    icon: resolveIcon(item.icon),
+  })),
+}));
+
+function isPathActive(pathname: string, href: string): boolean {
+  if (href === "/admin") {
+    return pathname === href;
+  }
+
+  // The billing dashboard is an exact route. Its nested pages are split
+  // between Distributor operations and GST management.
+  if (href === "/admin/billing" || href === "/admin/distributor") {
+    return pathname === href;
+  }
+
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function sectionHasActiveRoute(pathname: string, section: NavSection): boolean {
+  return section.links.some((item) => isPathActive(pathname, item.href));
+}
+
+function NavLink({
+  item,
+  pathname,
+  onNavigate,
+  compact = false,
+}: {
+  item: NavLinkItem;
+  pathname: string;
+  onNavigate: () => void;
+  compact?: boolean;
+}) {
+  const active = isPathActive(pathname, item.href);
+  const Icon = item.icon;
+
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={[
+        "group flex min-h-10 items-center gap-3 rounded-xl px-3 transition-colors duration-150",
+        compact ? "py-2 text-xs" : "py-2.5 text-sm",
+        active
+          ? "bg-blue-600 text-white shadow-sm shadow-blue-950/20"
+          : "text-slate-400 hover:bg-white/[0.06] hover:text-white",
+      ].join(" ")}
+    >
+      <span
+        className={[
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+          active
+            ? "bg-white/10 text-white"
+            : "bg-white/[0.035] text-slate-500 group-hover:bg-white/[0.08] group-hover:text-slate-200",
+        ].join(" ")}
+      >
+        <Icon size={compact ? 16 : 17} strokeWidth={active ? 2.2 : 1.8} />
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{item.label}</span>
+        {!compact && item.description ? (
+          <span
+            className={`mt-0.5 block truncate text-[10px] ${active ? "text-blue-100/70" : "text-slate-600 group-hover:text-slate-500"}`}
+          >
+            {item.description}
+          </span>
+        ) : null}
+      </span>
+
+      {active ? (
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" />
+      ) : null}
+    </Link>
+  );
+}
+
+export default function Sidebar() {
+  const pathname = usePathname() || "/admin";
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(
+    () =>
+      Object.fromEntries(ADMIN_SECTIONS.map((section) => [section.id, false]))
+  );
+
+  const sections = useMemo(() => ADMIN_SECTIONS, []);
+
+  // Automatically reveal the section containing the current route.
+  useEffect(() => {
+    setOpenSections((current) => {
+      const next = { ...current };
+      for (const section of sections) {
+        if (sectionHasActiveRoute(pathname, section)) next[section.id] = true;
+      }
+      return next;
+    });
+  }, [pathname, sections]);
+
+  // Close the mobile drawer after navigation.
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  // Support Escape while the mobile drawer is open.
+  useEffect(() => {
+    if (!mobileOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileOpen(false);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileOpen]);
+
+  const closeMobile = () => setMobileOpen(false);
+
+  const toggleSection = (id: NavSection["id"]) => {
+    setOpenSections((current) => ({ ...current, [id]: !current[id] }));
+  };
+
+  async function handleLogout() {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        console.error(
+          "Logout request returned an unsuccessful status:",
+          response.status
+        );
+      }
+    } catch (error) {
+      console.error("Logout failed:", error);
+    } finally {
+      window.location.assign("/admin/login");
+    }
+  }
+
+  return (
+    <>
+      {/* Mobile top bar */}
+      <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 shadow-sm backdrop-blur lg:hidden">
+        <Link
+          href="/admin"
+          onClick={closeMobile}
+          className="flex min-w-0 items-center gap-3"
+          aria-label="Deepak Khira Admin Home"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/20">
+            <Store size={20} strokeWidth={2.2} />
+          </span>
+          <span className="min-w-0 leading-tight">
+            <span className="block truncate text-sm font-bold tracking-tight text-slate-900">
+              DEEPAK KHIRA
+            </span>
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Admin Panel
+            </span>
+          </span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => setMobileOpen((value) => !value)}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 active:scale-95"
+          aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={mobileOpen}
+          aria-controls="admin-sidebar"
+        >
+          {mobileOpen ? <X size={21} /> : <Menu size={21} />}
+        </button>
+      </header>
+
+      {/* Mobile backdrop */}
+      {mobileOpen ? (
+        <button
+          type="button"
+          aria-label="Close navigation overlay"
+          onClick={closeMobile}
+          className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] lg:hidden"
+        />
+      ) : null}
+
+      <aside
+        id="admin-sidebar"
+        aria-label="Admin navigation"
+        aria-hidden={!mobileOpen ? undefined : false}
+        className={[
+          "fixed left-0 top-0 z-50 flex h-dvh w-[288px] max-w-[88vw] flex-col",
+          "border-r border-slate-800 bg-slate-950 text-white shadow-2xl shadow-slate-950/25",
+          "transition-transform duration-200 ease-out motion-reduce:transition-none",
+          "lg:translate-x-0",
+          mobileOpen ? "translate-x-0" : "-translate-x-full",
+        ].join(" ")}
+      >
+        {/* Brand */}
+        <div className="flex h-[76px] shrink-0 items-center border-b border-white/[0.07] px-5">
+          <Link
+            href="/admin"
+            onClick={closeMobile}
+            className="flex min-w-0 items-center gap-3"
+          >
+            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/20">
+              <Store size={22} strokeWidth={2.2} />
+              <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-emerald-400" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-bold tracking-wide text-white">
+                DEEPAK KHIRA
+              </span>
+              <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">
+                Enterprises
+              </span>
+            </span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={closeMobile}
+            className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white lg:hidden"
+            aria-label="Close navigation"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Admin identity */}
+        <div className="mx-3 mt-4 shrink-0 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-400">
+              <ShieldCheck size={18} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-semibold text-slate-200">
+                Administrator
+              </span>
+              <span className="mt-1 flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span className="text-[10px] text-slate-500">Admin access</span>
+              </span>
+            </span>
+            <span className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-emerald-400">
+              Secure
+            </span>
+          </div>
+        </div>
+
+        {/* Navigation */}
+        <nav
+          aria-label="Main menu"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-5 [scrollbar-width:thin] [scrollbar-color:#334155_transparent]"
+        >
+          <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-600">
+            Main Menu
+          </p>
+
+          <NavLink
+            item={dashboardLink}
+            pathname={pathname}
+            onNavigate={closeMobile}
+          />
+
+          <div className="mt-3 space-y-2">
+            {sections.map((section) => {
+              const SectionIcon = section.icon;
+              const expanded = openSections[section.id];
+              const activeSection = sectionHasActiveRoute(pathname, section);
+              const panelId = `sidebar-section-${section.id}`;
+
+              return (
+                <section key={section.id} className="overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(section.id)}
+                    aria-expanded={expanded}
+                    aria-controls={panelId}
+                    className={[
+                      "group flex min-h-[58px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150",
+                      activeSection
+                        ? "bg-blue-600/10 text-blue-200"
+                        : "text-slate-400 hover:bg-white/[0.05] hover:text-white",
+                    ].join(" ")}
+                  >
+                    <span
+                      className={[
+                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors",
+                        activeSection
+                          ? "bg-blue-500/15 text-blue-300"
+                          : "bg-white/[0.035] text-slate-500 group-hover:bg-white/[0.07] group-hover:text-slate-200",
+                      ].join(" ")}
+                    >
+                      <SectionIcon size={18} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-semibold leading-5">
+                        {section.label}
+                      </span>
+                      <span className="block truncate text-[10px] text-slate-600 group-hover:text-slate-500">
+                        {section.description}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      size={16}
+                      className={[
+                        "shrink-0 transition-transform duration-200",
+                        expanded
+                          ? "rotate-180 text-blue-300"
+                          : "text-slate-600",
+                      ].join(" ")}
+                    />
+                  </button>
+
+                  <div
+                    id={panelId}
+                    aria-hidden={!expanded}
+                    className={[
+                      "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+                      expanded
+                        ? "grid-rows-[1fr] opacity-100"
+                        : "grid-rows-[0fr] opacity-70",
+                    ].join(" ")}
+                  >
+                    <div className="min-h-0 overflow-hidden">
+                      <div className="ml-[29px] mt-1.5 space-y-1 border-l border-slate-800 py-1 pl-3">
+                        {section.links.map((item) => (
+                          <NavLink
+                            key={item.href}
+                            item={item}
+                            pathname={pathname}
+                            onNavigate={closeMobile}
+                            compact
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        </nav>
+
+        {/* Footer actions */}
+        <div className="shrink-0 border-t border-white/[0.07] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <Link
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={closeMobile}
+            className="group mb-1.5 flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition hover:bg-white/[0.05] hover:text-white"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.035] text-slate-500 transition group-hover:bg-white/[0.07] group-hover:text-white">
+              <Store size={17} />
+            </span>
+            <span className="flex-1">View Website</span>
+            <ExternalLink
+              size={14}
+              className="text-slate-600 transition group-hover:text-slate-400"
+            />
+          </Link>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="group flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/[0.08] hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-500/[0.06] transition group-hover:bg-red-500/[0.12]">
+              {loggingOut ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-red-300/30 border-t-red-300" />
+              ) : (
+                <LogOut size={17} />
+              )}
+            </span>
+            <span>{loggingOut ? "Signing out..." : "Logout"}</span>
+          </button>
+
+          <p className="mt-3 text-center text-[9px] tracking-wide text-slate-700">
+            ADMIN PANEL • v1.2
+          </p>
+        </div>
+      </aside>
+    </>
+  );
+}
+

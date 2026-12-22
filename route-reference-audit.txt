@@ -1,0 +1,1216 @@
+
+Pattern : /admin/billing
+File    : app\admin\billing\credit-notes\[id]\page.tsx
+Line    : 119
+Code    : `/api/admin/billing/credit-notes/${creditNoteId}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\credit-notes\[id]\page.tsx
+Line    : 164
+Code    : `/api/admin/billing/credit-notes/${creditNoteId}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\credit-notes\[id]\page.tsx
+Line    : 251
+Code    : onClick={() => router.push("/admin/billing/credit-notes")}
+
+Pattern : /admin/billing
+File    : app\admin\billing\credit-notes\page.tsx
+Line    : 167
+Code    : fetch("/api/admin/billing/credit-notes?page=1&limit=100", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\credit-notes\page.tsx
+Line    : 171
+Code    : fetch("/api/admin/billing/invoices?page=1&limit=100", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\credit-notes\page.tsx
+Line    : 385
+Code    : const response = await fetch("/api/admin/billing/credit-notes", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\credit-notes\page.tsx
+Line    : 433
+Code    : `/api/admin/billing/credit-notes/${note._id}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\credit-notes\page.tsx
+Line    : 460
+Code    : window.location.href = `/admin/billing/credit-notes/${id}`;
+
+Pattern : /admin/billing
+File    : app\admin\billing\credit-notes\page.tsx
+Line    : 470
+Code    : <Link href="/admin/billing" className="hover:text-blue-600">
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\edit\page.tsx
+Line    : 62
+Code    : fetch(`/api/admin/billing/customers/${id}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\edit\page.tsx
+Line    : 66
+Code    : fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\edit\page.tsx
+Line    : 153
+Code    : const response = await fetch(`/api/admin/billing/customers/${id}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\edit\page.tsx
+Line    : 167
+Code    : router.push("/admin/billing/customers");
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\edit\page.tsx
+Line    : 191
+Code    : href="/admin/billing/customers"
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\edit\page.tsx
+Line    : 384
+Code    : href="/admin/billing/customers"
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\page.tsx
+Line    : 75
+Code    : fetch(`/api/admin/billing/customers/${id}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\page.tsx
+Line    : 79
+Code    : fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\page.tsx
+Line    : 151
+Code    : href="/admin/billing/customers"
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\page.tsx
+Line    : 188
+Code    : href="/admin/billing/customers"
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\page.tsx
+Line    : 208
+Code    : href={`/admin/billing/customers/${customer._id}/edit`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\page.tsx
+Line    : 374
+Code    : href="/admin/billing/customers"
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\[id]\page.tsx
+Line    : 382
+Code    : href={`/admin/billing/customers/${customer._id}/edit`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\new\page.tsx
+Line    : 64
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\new\page.tsx
+Line    : 181
+Code    : const response = await fetch("/api/admin/billing/customers", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\new\page.tsx
+Line    : 204
+Code    : router.push("/admin/billing/customers");
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\new\page.tsx
+Line    : 331
+Code    : href="/admin/billing/customers"
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\new\page.tsx
+Line    : 370
+Code    : href="/admin/billing/settings"
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\new\page.tsx
+Line    : 588
+Code    : href="/admin/billing/customers"
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\page.tsx
+Line    : 53
+Code    : const response = await fetch(`/api/admin/billing/customers?${params}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\page.tsx
+Line    : 90
+Code    : `/api/admin/billing/customers/${customer._id}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\page.tsx
+Line    : 138
+Code    : href="/admin/billing/customers/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\page.tsx
+Line    : 221
+Code    : href="/admin/billing/customers/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\page.tsx
+Line    : 312
+Code    : href={`/admin/billing/customers/${customer._id}`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\customers\page.tsx
+Line    : 320
+Code    : href={`/admin/billing/customers/${customer._id}/edit`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\[id]\page.tsx
+Line    : 146
+Code    : `/api/admin/billing/debit-notes/${debitNoteId}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\[id]\page.tsx
+Line    : 191
+Code    : `/api/admin/billing/debit-notes/${debitNoteId}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\[id]\page.tsx
+Line    : 259
+Code    : href="/admin/billing/debit-notes"
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\[id]\page.tsx
+Line    : 298
+Code    : href="/admin/billing/debit-notes"
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\[id]\page.tsx
+Line    : 470
+Code    : href={`/admin/billing/invoices/${debitNote.invoiceId}`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\new\page.tsx
+Line    : 146
+Code    : fetch("/api/admin/billing/invoices?page=1&limit=100", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\new\page.tsx
+Line    : 150
+Code    : fetch("/api/admin/billing/products?page=1&limit=100", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\new\page.tsx
+Line    : 199
+Code    : const response = await fetch(`/api/admin/billing/invoices/${id}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\new\page.tsx
+Line    : 435
+Code    : const response = await fetch("/api/admin/billing/debit-notes", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\new\page.tsx
+Line    : 456
+Code    : router.push(`/admin/billing/debit-notes/${createdId}`);
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\new\page.tsx
+Line    : 458
+Code    : router.push("/admin/billing/debit-notes");
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\new\page.tsx
+Line    : 484
+Code    : href="/admin/billing/debit-notes"
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\new\page.tsx
+Line    : 1003
+Code    : href="/admin/billing/debit-notes"
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\page.tsx
+Line    : 99
+Code    : `/api/admin/billing/debit-notes?${params.toString()}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\page.tsx
+Line    : 178
+Code    : onClick={() => router.push("/admin/billing/debit-notes/new")}
+
+Pattern : /admin/billing
+File    : app\admin\billing\debit-notes\page.tsx
+Line    : 338
+Code    : router.push(`/admin/billing/debit-notes/${note._id}`)
+
+Pattern : /admin/billing
+File    : app\admin\billing\gst-reports\page.tsx
+Line    : 231
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\gst-reports\page.tsx
+Line    : 311
+Code    : `/api/admin/billing/purchase-reports?${params.toString()}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\gstr-1\page.tsx
+Line    : 244
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\gstr-1\page.tsx
+Line    : 337
+Code    : `/api/admin/billing/reports/gstr-1?${params.toString()}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\gstr-1\page.tsx
+Line    : 454
+Code    : <Link href="/admin/billing" className="hover:underline">
+
+Pattern : /admin/billing
+File    : app\admin\billing\gstr-1\page.tsx
+Line    : 472
+Code    : href="/admin/billing"
+
+Pattern : /admin/billing
+File    : app\admin\billing\gstr-1\page.tsx
+Line    : 557
+Code    : href="/admin/billing/settings"
+
+Pattern : /admin/billing
+File    : app\admin\billing\gstr-3b\page.tsx
+Line    : 720
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\gstr-3b\page.tsx
+Line    : 790
+Code    : `/api/admin/billing/reports/gstr-3b?${params.toString()}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\[id]\page.tsx
+Line    : 200
+Code    : const response = await fetch(`/api/admin/billing/invoices/${invoiceId}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\[id]\page.tsx
+Line    : 250
+Code    : const response = await fetch(`/api/admin/billing/invoices/${invoiceId}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\[id]\page.tsx
+Line    : 446
+Code    : onClick={() => router.push("/admin/billing/invoices")}
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\new\page.tsx
+Line    : 86
+Code    : fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\new\page.tsx
+Line    : 90
+Code    : fetch("/api/admin/billing/customers?limit=100", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\new\page.tsx
+Line    : 94
+Code    : fetch("/api/admin/billing/products?limit=100", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\new\page.tsx
+Line    : 307
+Code    : const response = await fetch("/api/admin/billing/invoices", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\new\page.tsx
+Line    : 324
+Code    : router.push(`/admin/billing/invoices/${result.data._id}`);
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\new\page.tsx
+Line    : 346
+Code    : href="/admin/billing/invoices"
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\new\page.tsx
+Line    : 699
+Code    : href="/admin/billing/invoices"
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\page.tsx
+Line    : 97
+Code    : "/api/admin/billing/invoices?page=1&limit=100",
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\page.tsx
+Line    : 245
+Code    : const response = await fetch(`/api/admin/billing/invoices/${invoiceId}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\page.tsx
+Line    : 313
+Code    : href="/admin/billing/invoices/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\page.tsx
+Line    : 492
+Code    : href="/admin/billing/invoices/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\invoices\page.tsx
+Line    : 594
+Code    : href={`/admin/billing/invoices/${invoice._id}`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\payments\page.tsx
+Line    : 195
+Code    : fetch("/api/admin/billing/customers?page=1&limit=100", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\payments\page.tsx
+Line    : 199
+Code    : fetch("/api/admin/billing/invoices?page=1&limit=100", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\payments\page.tsx
+Line    : 203
+Code    : fetch("/api/admin/billing/customer-payments?page=1&limit=100", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\payments\page.tsx
+Line    : 407
+Code    : const response = await fetch("/api/admin/billing/customer-payments", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\payments\page.tsx
+Line    : 480
+Code    : `/api/admin/billing/customer-payments/${payment._id}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\payments\page.tsx
+Line    : 535
+Code    : href="/admin/billing"
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\[id]\edit\page.tsx
+Line    : 76
+Code    : `/api/admin/billing/products/${productId}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\[id]\edit\page.tsx
+Line    : 180
+Code    : const response = await fetch(`/api/admin/billing/products/${productId}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\[id]\edit\page.tsx
+Line    : 221
+Code    : router.push("/admin/billing/products");
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\[id]\edit\page.tsx
+Line    : 251
+Code    : href="/admin/billing/products"
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\[id]\edit\page.tsx
+Line    : 569
+Code    : href="/admin/billing/products"
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\new\page.tsx
+Line    : 55
+Code    : const response = await fetch("/api/admin/billing/business-profile");
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\new\page.tsx
+Line    : 126
+Code    : const response = await fetch("/api/admin/billing/products", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\new\page.tsx
+Line    : 156
+Code    : router.push("/admin/billing/products");
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\new\page.tsx
+Line    : 175
+Code    : href="/admin/billing/products"
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\new\page.tsx
+Line    : 212
+Code    : href="/admin/billing/settings"
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\new\page.tsx
+Line    : 559
+Code    : href="/admin/billing/products"
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\page.tsx
+Line    : 72
+Code    : const response = await fetch(`/api/admin/billing/products?${params}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\page.tsx
+Line    : 108
+Code    : `/api/admin/billing/products/${product._id}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\page.tsx
+Line    : 200
+Code    : `/api/admin/billing/products/${adjustmentProduct._id}/stock-adjustment`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\page.tsx
+Line    : 300
+Code    : href="/admin/billing/products/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\products\page.tsx
+Line    : 495
+Code    : href={`/admin/billing/products/${product._id}/edit`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchase-returns\[id]\page.tsx
+Line    : 99
+Code    : `/api/admin/billing/purchase-returns/${id}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchase-returns\[id]\page.tsx
+Line    : 136
+Code    : `/api/admin/billing/purchase-returns/${id}/cancel`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchase-returns\[id]\page.tsx
+Line    : 196
+Code    : href="/admin/billing/purchase-returns"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchase-returns\[id]\page.tsx
+Line    : 264
+Code    : href="/admin/billing/purchase-returns"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchase-returns\[id]\page.tsx
+Line    : 386
+Code    : href={`/admin/billing/purchases/${purchase._id}`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchase-returns\page.tsx
+Line    : 128
+Code    : `/api/admin/billing/purchase-returns?${params.toString()}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchase-returns\page.tsx
+Line    : 197
+Code    : <Link href="/admin/billing" className="hover:text-blue-600">
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchase-returns\page.tsx
+Line    : 202
+Code    : href="/admin/billing/purchases"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchase-returns\page.tsx
+Line    : 402
+Code    : href="/admin/billing/purchases"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchase-returns\page.tsx
+Line    : 462
+Code    : href={`/admin/billing/purchase-returns/${item._id}`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\[id]\page.tsx
+Line    : 289
+Code    : fetch(`/api/admin/billing/purchases/${purchaseId}`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\[id]\page.tsx
+Line    : 293
+Code    : fetch(`/api/admin/billing/purchases/${purchaseId}/payments`, {
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\[id]\page.tsx
+Line    : 349
+Code    : `/api/admin/billing/purchases/${purchaseId}/receive`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\[id]\page.tsx
+Line    : 398
+Code    : `/api/admin/billing/purchases/${purchaseId}/payments`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\[id]\page.tsx
+Line    : 460
+Code    : `/api/admin/billing/purchases/${purchaseId}/payments/${paymentId}/cancel`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\[id]\page.tsx
+Line    : 526
+Code    : href="/admin/billing/purchases"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\[id]\page.tsx
+Line    : 576
+Code    : href="/admin/billing/purchases"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\import-test\page.tsx
+Line    : 293
+Code    : const response = await fetch("/api/admin/billing/business-profile");
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\import-test\page.tsx
+Line    : 351
+Code    : fetch(`/api/admin/billing/suppliers?${query}`),
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\import-test\page.tsx
+Line    : 352
+Code    : fetch(`/api/admin/billing/products?${query}`),
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\import-test\page.tsx
+Line    : 388
+Code    : `/api/admin/billing/suppliers?${query.replace("page=1", `page=${i + 2}`)}`
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\import-test\page.tsx
+Line    : 395
+Code    : `/api/admin/billing/products?${query.replace("page=1", `page=${i + 2}`)}`
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\import-test\page.tsx
+Line    : 691
+Code    : const response = await fetch("/api/admin/billing/products", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\import-test\page.tsx
+Line    : 913
+Code    : const response = await fetch("/api/admin/billing/purchases", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\new\page.tsx
+Line    : 127
+Code    : fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\new\page.tsx
+Line    : 131
+Code    : fetch("/api/admin/billing/suppliers?limit=100&page=1", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\new\page.tsx
+Line    : 135
+Code    : fetch("/api/admin/billing/products?limit=100&page=1", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\new\page.tsx
+Line    : 361
+Code    : const response = await fetch("/api/admin/billing/purchases", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\new\page.tsx
+Line    : 393
+Code    : router.push(`/admin/billing/purchases/${created._id}`);
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\new\page.tsx
+Line    : 395
+Code    : router.push("/admin/billing/purchases");
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\new\page.tsx
+Line    : 423
+Code    : href="/admin/billing/purchases"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\new\page.tsx
+Line    : 475
+Code    : href="/admin/billing/suppliers/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\new\page.tsx
+Line    : 845
+Code    : href="/admin/billing/purchases"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\page.tsx
+Line    : 159
+Code    : `/api/admin/billing/purchases?${params.toString()}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\page.tsx
+Line    : 208
+Code    : `/api/admin/billing/purchases/${purchase._id}/delete`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\page.tsx
+Line    : 283
+Code    : <Link href="/admin/billing" className="hover:text-blue-600">
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\page.tsx
+Line    : 311
+Code    : href="/admin/billing/purchases/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\page.tsx
+Line    : 512
+Code    : href="/admin/billing/purchases/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\purchases\page.tsx
+Line    : 598
+Code    : href={`/admin/billing/purchases/${purchase._id}`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\settings\page.tsx
+Line    : 143
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\settings\page.tsx
+Line    : 213
+Code    : `/api/admin/billing/business-profile/${id}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\settings\page.tsx
+Line    : 251
+Code    : `/api/admin/billing/business-profile/${id}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\settings\page.tsx
+Line    : 342
+Code    : ? `/api/admin/billing/business-profile/${editingId}`
+
+Pattern : /admin/billing
+File    : app\admin\billing\settings\page.tsx
+Line    : 343
+Code    : : "/api/admin/billing/business-profile",
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\new\page.tsx
+Line    : 46
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\new\page.tsx
+Line    : 150
+Code    : const response = await fetch("/api/admin/billing/suppliers", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\new\page.tsx
+Line    : 165
+Code    : router.push("/admin/billing/suppliers");
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\new\page.tsx
+Line    : 184
+Code    : href="/admin/billing/suppliers"
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\new\page.tsx
+Line    : 471
+Code    : href="/admin/billing/suppliers"
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\page.tsx
+Line    : 143
+Code    : `/api/admin/billing/suppliers?${params.toString()}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\page.tsx
+Line    : 196
+Code    : `/api/admin/billing/suppliers/${supplier._id}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\page.tsx
+Line    : 304
+Code    : `/api/admin/billing/suppliers/${selectedSupplier._id}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\page.tsx
+Line    : 352
+Code    : `/api/admin/billing/suppliers/${supplier._id}`,
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\page.tsx
+Line    : 386
+Code    : <Link href="/admin/billing" className="hover:text-blue-600">
+
+Pattern : /admin/billing
+File    : app\admin\billing\suppliers\page.tsx
+Line    : 402
+Code    : href="/admin/billing/suppliers/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 91
+Code    : href: "/admin/billing/customers",
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 97
+Code    : href: "/admin/billing/suppliers",
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 103
+Code    : href: "/admin/billing/products",
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 109
+Code    : href: "/admin/billing/invoices",
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 115
+Code    : href: "/admin/billing/purchases",
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 121
+Code    : href: "/admin/billing/purchase-returns",
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 127
+Code    : href: "/admin/billing/gst-reports",
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 133
+Code    : href: "/admin/billing/settings",
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 275
+Code    : const response = await fetch("/api/admin/billing/dashboard", {
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 356
+Code    : href="/admin/billing/invoices"
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 677
+Code    : href="/admin/billing/invoices"
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 695
+Code    : href="/admin/billing/invoices"
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 709
+Code    : href={`/admin/billing/invoices/${invoice._id}`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 771
+Code    : href={`/admin/billing/invoices/${invoice._id}`}
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 867
+Code    : href="/admin/billing/customers/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 875
+Code    : href="/admin/billing/products/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 883
+Code    : href="/admin/billing/suppliers/new"
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 891
+Code    : href="/admin/billing/purchase-returns"
+
+Pattern : /admin/billing
+File    : app\admin\billing\page.tsx
+Line    : 899
+Code    : href="/admin/billing/settings"
+
+Pattern : /admin/billing
+File    : app\admin\distributor\billing-customers\[id]\edit\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/customers/[id]/edit/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\billing-customers\[id]\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/customers/[id]/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\billing-customers\new\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/customers/new/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\billing-customers\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/customers/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\customer-payments\create\page.tsx
+Line    : 144
+Code    : "/api/admin/billing/business-profile",
+
+Pattern : /admin/billing
+File    : app\admin\distributor\customer-payments\page.tsx
+Line    : 166
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\distributor\customers\[id]\page.tsx
+Line    : 191
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\distributor\customers\create\page.tsx
+Line    : 101
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\distributor\customers\page.tsx
+Line    : 117
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\distributor\debit-notes\[id]\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/debit-notes/[id]/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\debit-notes\new\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/debit-notes/new/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\debit-notes\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/debit-notes/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\invoice-payments\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/payments/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\invoices\[id]\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/invoices/[id]/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\invoices\new\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/invoices/new/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\invoices\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/invoices/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\products\[id]\edit\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/products/[id]/edit/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\products\new\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/products/new/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\products\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/products/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\purchase-returns\[id]\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/purchase-returns/[id]/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\purchase-returns\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/purchase-returns/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\purchases\[id]\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/purchases/[id]/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\purchases\new\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/purchases/new/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\purchases\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/purchases/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\sales\[id]\page.tsx
+Line    : 378
+Code    : router.push(`/admin/billing/invoices/${order.invoiceId}`)
+
+Pattern : /admin/billing
+File    : app\admin\distributor\sales-returns\[id]\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/credit-notes/[id]/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\sales-returns\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/credit-notes/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\stock-ledger\reports\page.tsx
+Line    : 241
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\distributor\stock-ledger\page.tsx
+Line    : 151
+Code    : return `/admin/billing/purchases/${record.referenceId}`;
+
+Pattern : /admin/billing
+File    : app\admin\distributor\stock-ledger\page.tsx
+Line    : 154
+Code    : return `/admin/billing/invoices/${record.referenceId}`;
+
+Pattern : /admin/billing
+File    : app\admin\distributor\stock-ledger\page.tsx
+Line    : 157
+Code    : return `/admin/billing/purchase-returns/${record.referenceId}`;
+
+Pattern : /admin/billing
+File    : app\admin\distributor\stock-ledger\page.tsx
+Line    : 160
+Code    : return `/admin/billing/credit-notes/${record.referenceId}`;
+
+Pattern : /admin/billing
+File    : app\admin\distributor\stock-ledger\page.tsx
+Line    : 210
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\distributor\stock-ledger\page.tsx
+Line    : 268
+Code    : `/api/admin/billing/products?${params.toString()}`,
+
+Pattern : /admin/billing
+File    : app\admin\distributor\suppliers\new\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/suppliers/new/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\suppliers\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/suppliers/page";
+
+Pattern : /admin/billing
+File    : app\admin\distributor\page.tsx
+Line    : 321
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\ecommerce\page.tsx
+Line    : 724
+Code    : href="/admin/billing"
+
+Pattern : /admin/billing
+File    : app\admin\gst\business-profiles\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/settings/page";
+
+Pattern : /admin/billing
+File    : app\admin\gst\gstr-1\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/gstr-1/page";
+
+Pattern : /admin/billing
+File    : app\admin\gst\gstr-3b\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/gstr-3b/page";
+
+Pattern : /admin/billing
+File    : app\admin\gst\reports\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/billing/gst-reports/page";
+
+Pattern : /admin/billing
+File    : app\admin\gst\page.tsx
+Line    : 48
+Code    : href: "/admin/billing/gst-reports",
+
+Pattern : /admin/billing
+File    : app\admin\gst\page.tsx
+Line    : 55
+Code    : href: "/admin/billing/gstr-1",
+
+Pattern : /admin/billing
+File    : app\admin\gst\page.tsx
+Line    : 62
+Code    : href: "/admin/billing/gstr-3b",
+
+Pattern : /admin/billing
+File    : app\admin\gst\page.tsx
+Line    : 69
+Code    : href: "/admin/billing/settings",
+
+Pattern : /admin/billing
+File    : app\admin\gst\page.tsx
+Line    : 116
+Code    : const response = await fetch("/api/admin/billing/business-profile", {
+
+Pattern : /admin/billing
+File    : app\admin\gst\page.tsx
+Line    : 309
+Code    : href="/admin/billing/settings"
+
+Pattern : /admin/billing
+File    : app\admin\gst\page.tsx
+Line    : 331
+Code    : href="/admin/billing/settings"
+
+Pattern : /admin/billing
+File    : app\admin\page.backup.tsx
+Line    : 724
+Code    : href="/admin/billing"
+
+Pattern : /admin/billing
+File    : components\admin\Sidebar.tsx
+Line    : 107
+Code    : if (href === "/admin/billing" || href === "/admin/distributor") {
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 94
+Code    : href: "/admin/billing/customers",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 100
+Code    : href: "/admin/billing/suppliers",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 106
+Code    : href: "/admin/billing/products",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 112
+Code    : href: "/admin/billing/purchases",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 124
+Code    : href: "/admin/billing/invoices",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 130
+Code    : href: "/admin/billing/credit-notes",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 136
+Code    : href: "/admin/billing/debit-notes",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 154
+Code    : href: "/admin/billing/payments",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 168
+Code    : href: "/admin/billing",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 175
+Code    : href: "/admin/billing/settings",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 181
+Code    : href: "/admin/billing/gst-reports",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 187
+Code    : href: "/admin/billing/gstr-1",
+
+Pattern : /admin/billing
+File    : config\admin\navigation.backup.ts
+Line    : 193
+Code    : href: "/admin/billing/gstr-3b",
+
+Pattern : /admin/salesmen
+File    : app\admin\distributor\salesmen\page.tsx
+Line    : 1
+Code    : export { default } from "@/app/admin/salesmen/page";
+
+Pattern : /admin/salesmen
+File    : app\admin\ecommerce\page.tsx
+Line    : 731
+Code    : href="/admin/salesmen"
+
+Pattern : /admin/salesmen
+File    : app\admin\salesmen\page.tsx
+Line    : 130
+Code    : const response = await fetch("/api/admin/salesmen", {
+
+Pattern : /admin/salesmen
+File    : app\admin\salesmen\page.tsx
+Line    : 211
+Code    : const response = await fetch("/api/admin/salesmen", {
+
+Pattern : /admin/salesmen
+File    : app\admin\salesmen\page.tsx
+Line    : 282
+Code    : const response = await fetch("/api/admin/salesmen", {
+
+Pattern : /admin/salesmen
+File    : app\admin\salesmen\page.tsx
+Line    : 352
+Code    : const response = await fetch("/api/admin/salesmen", {
+
+Pattern : /admin/salesmen
+File    : app\admin\salesmen\page.tsx
+Line    : 404
+Code    : const response = await fetch("/api/admin/salesmen", {
+
+Pattern : /admin/salesmen
+File    : app\admin\page.backup.tsx
+Line    : 731
+Code    : href="/admin/salesmen"
+
+Pattern : /admin/salesmen
+File    : config\admin\navigation.backup.ts
+Line    : 88
+Code    : href: "/admin/salesmen",
+

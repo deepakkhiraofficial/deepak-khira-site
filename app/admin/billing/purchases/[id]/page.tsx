@@ -523,7 +523,7 @@ export default function PurchaseDetailsPage() {
           {error || "This purchase could not be found."}
         </p>
         <Link
-          href="/admin/billing/purchases"
+          href="/admin/distributor/purchases"
           className="mt-5 inline-flex rounded-lg bg-blue-600 px-4 py-2 text-white"
         >
           Back to Purchases
@@ -573,7 +573,7 @@ export default function PurchaseDetailsPage() {
       <div className="no-print mx-auto mb-4 flex max-w-5xl flex-wrap items-center justify-between gap-3">
         <div>
           <Link
-            href="/admin/billing/purchases"
+            href="/admin/distributor/purchases"
             className="mb-2 inline-flex items-center gap-2 text-sm text-slate-500 hover:text-blue-600"
           >
             <ArrowLeft size={16} />

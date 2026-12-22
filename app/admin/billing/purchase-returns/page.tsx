@@ -194,12 +194,12 @@ export default function PurchaseReturnsPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-sm text-gray-500">
-            <Link href="/admin/billing" className="hover:text-blue-600">
+            <Link href="/admin/distributor" className="hover:text-blue-600">
               Billing
             </Link>
             <span>/</span>
             <Link
-              href="/admin/billing/purchases"
+              href="/admin/distributor/purchases"
               className="hover:text-blue-600"
             >
               Purchases
@@ -399,7 +399,7 @@ export default function PurchaseReturnsPage() {
                       Purchase returns will appear here after they are created.
                     </p>
                     <Link
-                      href="/admin/billing/purchases"
+                      href="/admin/distributor/purchases"
                       className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
                     >
                       <Package size={16} />
@@ -459,7 +459,7 @@ export default function PurchaseReturnsPage() {
 
                     <td className="px-5 py-4 text-right">
                       <Link
-                        href={`/admin/billing/purchase-returns/${item._id}`}
+                        href={`/admin/distributor/purchase-returns/${item._id}`}
                         className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-xs font-medium text-gray-700 hover:border-blue-500 hover:text-blue-600"
                       >
                         <Eye size={15} />

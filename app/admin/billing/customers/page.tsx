@@ -135,7 +135,7 @@ export default function BillingCustomersPage() {
         </div>
 
         <Link
-          href="/admin/billing/customers/new"
+          href="/admin/distributor/billing-customers/new"
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700"
         >
           <Plus size={17} />
@@ -218,7 +218,7 @@ export default function BillingCustomersPage() {
               Add your first customer to start GST billing.
             </p>
             <Link
-              href="/admin/billing/customers/new"
+              href="/admin/distributor/billing-customers/new"
               className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
             >
               <Plus size={16} />
@@ -309,7 +309,7 @@ export default function BillingCustomersPage() {
                     <td className="px-5 py-4">
                       <div className="flex items-center justify-center gap-2">
                         <Link
-                          href={`/admin/billing/customers/${customer._id}`}
+                          href={`/admin/distributor/billing-customers/${customer._id}`}
                           title="View Customer"
                           className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600"
                         >
@@ -317,7 +317,7 @@ export default function BillingCustomersPage() {
                         </Link>
 
                         <Link
-                          href={`/admin/billing/customers/${customer._id}/edit`}
+                          href={`/admin/distributor/billing-customers/${customer._id}/edit`}
                           title="Edit Customer"
                           className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-600"
                         >

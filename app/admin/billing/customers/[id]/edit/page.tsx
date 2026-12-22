@@ -164,7 +164,7 @@ export default function EditCustomerPage() {
       }
 
       alert("Customer updated successfully.");
-      router.push("/admin/billing/customers");
+      router.push("/admin/distributor/billing-customers");
       router.refresh();
     } catch (err) {
       setError(
@@ -188,7 +188,7 @@ export default function EditCustomerPage() {
     <div className="mx-auto max-w-5xl space-y-6">
       <div className="flex items-center gap-3">
         <Link
-          href="/admin/billing/customers"
+          href="/admin/distributor/billing-customers"
           className="rounded-xl border border-slate-200 p-2 hover:bg-slate-50"
         >
           <ArrowLeft size={19} />
@@ -381,7 +381,7 @@ export default function EditCustomerPage() {
 
         <div className="flex flex-wrap justify-end gap-3">
           <Link
-            href="/admin/billing/customers"
+            href="/admin/distributor/billing-customers"
             className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
           >
             Cancel

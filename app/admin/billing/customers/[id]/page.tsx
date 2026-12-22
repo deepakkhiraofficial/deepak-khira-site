@@ -148,7 +148,7 @@ export default function CustomerDetailsPage() {
           {error || "Customer not found."}
         </p>
         <Link
-          href="/admin/billing/customers"
+          href="/admin/distributor/billing-customers"
           className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-600"
         >
           <ArrowLeft size={16} />
@@ -185,7 +185,7 @@ export default function CustomerDetailsPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex items-start gap-3">
           <Link
-            href="/admin/billing/customers"
+            href="/admin/distributor/billing-customers"
             className="mt-1 rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
           >
             <ArrowLeft size={19} />
@@ -205,7 +205,7 @@ export default function CustomerDetailsPage() {
         </div>
 
         <Link
-          href={`/admin/billing/customers/${customer._id}/edit`}
+          href={`/admin/distributor/billing-customers/${customer._id}/edit`}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700"
         >
           <Pencil size={17} />
@@ -371,7 +371,7 @@ export default function CustomerDetailsPage() {
       {/* Footer */}
       <div className="flex justify-between gap-3">
         <Link
-          href="/admin/billing/customers"
+          href="/admin/distributor/billing-customers"
           className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
         >
           <ArrowLeft size={16} />
@@ -379,7 +379,7 @@ export default function CustomerDetailsPage() {
         </Link>
 
         <Link
-          href={`/admin/billing/customers/${customer._id}/edit`}
+          href={`/admin/distributor/billing-customers/${customer._id}/edit`}
           className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700"
         >
           <Pencil size={16} />

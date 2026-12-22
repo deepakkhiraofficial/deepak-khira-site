@@ -218,7 +218,7 @@ export default function EditBillingProductPage() {
       setSuccess("Product updated successfully!");
 
       setTimeout(() => {
-        router.push("/admin/billing/products");
+        router.push("/admin/distributor/products");
         router.refresh();
       }, 700);
     } catch (err) {
@@ -248,7 +248,7 @@ export default function EditBillingProductPage() {
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
       <div className="flex items-center gap-3">
         <Link
-          href="/admin/billing/products"
+          href="/admin/distributor/products"
           className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"
         >
           <ArrowLeft size={19} />
@@ -566,7 +566,7 @@ export default function EditBillingProductPage() {
 
         <div className="flex flex-wrap justify-end gap-3">
           <Link
-            href="/admin/billing/products"
+            href="/admin/distributor/products"
             className="rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-medium hover:bg-slate-50"
           >
             Cancel

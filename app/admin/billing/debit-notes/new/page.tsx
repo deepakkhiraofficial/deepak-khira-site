@@ -453,9 +453,9 @@ export default function CreateDebitNotePage() {
 
       setTimeout(() => {
         if (createdId) {
-          router.push(`/admin/billing/debit-notes/${createdId}`);
+          router.push(`/admin/distributor/debit-notes/${createdId}`);
         } else {
-          router.push("/admin/billing/debit-notes");
+          router.push("/admin/distributor/debit-notes");
         }
 
         router.refresh();
@@ -481,7 +481,7 @@ export default function CreateDebitNotePage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <Link
-            href="/admin/billing/debit-notes"
+            href="/admin/distributor/debit-notes"
             className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-blue-600"
           >
             <ArrowLeft size={16} />
@@ -1000,7 +1000,7 @@ export default function CreateDebitNotePage() {
 
             <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
               <Link
-                href="/admin/billing/debit-notes"
+                href="/admin/distributor/debit-notes"
                 className="rounded-xl border border-slate-300 px-6 py-3 text-center text-sm font-bold text-slate-700 hover:bg-slate-50"
               >
                 Cancel

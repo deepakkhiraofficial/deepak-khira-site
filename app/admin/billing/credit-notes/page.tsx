@@ -457,7 +457,7 @@ export default function CreditNotesPage() {
   };
 
   const openDetails = (id: string) => {
-    window.location.href = `/admin/billing/credit-notes/${id}`;
+    window.location.href = `/admin/distributor/sales-returns/${id}`;
   };
 
   return (
@@ -467,7 +467,7 @@ export default function CreditNotesPage() {
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <div className="mb-2 flex items-center gap-2 text-sm text-slate-500">
-              <Link href="/admin/billing" className="hover:text-blue-600">
+              <Link href="/admin/distributor" className="hover:text-blue-600">
                 Billing
               </Link>
               <span>/</span>

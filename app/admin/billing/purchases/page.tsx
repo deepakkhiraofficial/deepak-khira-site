@@ -280,7 +280,7 @@ export default function PurchasesPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-sm text-gray-500">
-            <Link href="/admin/billing" className="hover:text-blue-600">
+            <Link href="/admin/distributor" className="hover:text-blue-600">
               Billing
             </Link>
 
@@ -308,7 +308,7 @@ export default function PurchasesPage() {
           </button>
 
           <Link
-            href="/admin/billing/purchases/new"
+            href="/admin/distributor/purchases/new"
             className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
           >
             <Plus size={18} />
@@ -509,7 +509,7 @@ export default function PurchasesPage() {
                     </p>
 
                     <Link
-                      href="/admin/billing/purchases/new"
+                      href="/admin/distributor/purchases/new"
                       className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
                     >
                       <Plus size={16} />
@@ -595,7 +595,7 @@ export default function PurchasesPage() {
                     <td className="px-5 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <Link
-                          href={`/admin/billing/purchases/${purchase._id}`}
+                          href={`/admin/distributor/purchases/${purchase._id}`}
                           className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-xs font-medium text-gray-700 hover:border-blue-500 hover:text-blue-600"
                         >
                           <Eye size={15} />

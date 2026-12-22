@@ -201,7 +201,7 @@ export default function NewBillingCustomerPage() {
       setSuccess("Customer created successfully!");
 
       setTimeout(() => {
-        router.push("/admin/billing/customers");
+        router.push("/admin/distributor/billing-customers");
         router.refresh();
       }, 700);
     } catch (err) {
@@ -328,7 +328,7 @@ export default function NewBillingCustomerPage() {
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
       <div className="flex items-center gap-3">
         <Link
-          href="/admin/billing/customers"
+          href="/admin/distributor/billing-customers"
           className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"
         >
           <ArrowLeft size={19} />
@@ -367,7 +367,7 @@ export default function NewBillingCustomerPage() {
             No Business Profile found.
           </p>
           <Link
-            href="/admin/billing/settings"
+            href="/admin/gst/business-profiles"
             className="mt-3 inline-block text-sm text-blue-600 hover:underline"
           >
             Create Business Profile
@@ -585,7 +585,7 @@ export default function NewBillingCustomerPage() {
 
           <div className="flex flex-wrap justify-end gap-3">
             <Link
-              href="/admin/billing/customers"
+              href="/admin/distributor/billing-customers"
               className="rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-medium hover:bg-slate-50"
             >
               Cancel

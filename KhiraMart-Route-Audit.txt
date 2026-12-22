@@ -1,0 +1,5088 @@
+
+
+====================================================
+FILE: app/admin/distributor/customers/page.tsx
+====================================================
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Search,
+  Plus,
+  Users,
+  RefreshCw,
+  Eye,
+  Pencil,
+  Phone,
+  Mail,
+  MapPin,
+  ChevronLeft,
+  ChevronRight,
+  Building2,
+  Wallet,
+  Filter,
+  AlertCircle,
+} from "lucide-react";
+
+type BusinessProfile = {
+  _id: string;
+  legalName: string;
+  tradeName?: string;
+  registrationType: string;
+  isDefault?: boolean;
+  isActive: boolean;
+};
+
+type Customer = {
+  _id: string;
+  customerName: string;
+  businessName?: string;
+  customerType: "REGISTERED" | "UNREGISTERED";
+  gstin?: string;
+  phone: string;
+  alternatePhone?: string;
+  email?: string;
+  billingAddress?: {
+    city?: string;
+    district?: string;
+    state?: string;
+    pincode?: string;
+  };
+  openingBalance: number;
+  balanceType: "RECEIVABLE" | "PAYABLE";
+  creditLimit: number;
+  currentBalance: number;
+  balanceStatus: "RECEIVABLE" | "ADVANCE" | "SETTLED";
+  isActive: boolean;
+  createdAt: string;
+};
+
+type ApiResponse = {
+  success: boolean;
+  message: string;
+  data: {
+    businessProfile?: {
+      id: string;
+      legalName: string;
+      tradeName?: string;
+      registrationType: string;
+    };
+    customers: Customer[];
+    pagination: {
+      page: number;
+      limit: number;
+      totalRecords: number;
+      totalPages: number;
+      hasNextPage: boolean;
+      hasPreviousPage: boolean;
+    };
+    summary: {
+      recordsOnPage: number;
+    };
+  };
+};
+
+const formatCurrency = (value: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(value || 0);
+
+export default function DistributorCustomersPage() {
+  const [profiles, setProfiles] = useState<BusinessProfile[]>([]);
+  const [profileId, setProfileId] = useState("");
+
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [page, setPage] = useState(1);
+  const [limit] = useState(20);
+
+  const [search, setSearch] = useState("");
+  const [customerType, setCustomerType] = useState("all");
+  const [status, setStatus] = useState("active");
+
+  const [totalRecords, setTotalRecords] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+
+  const [loadingProfiles, setLoadingProfiles] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [profileError, setProfileError] = useState("");
+
+  // Load business profiles
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadProfiles = async () => {
+      try {
+        setLoadingProfiles(true);
+        setProfileError("");
+
+        const response = await fetch("/api/admin/billing/business-profile", {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Unable to load business profiles."
+          );
+        }
+
+        const profileList: BusinessProfile[] = Array.isArray(result.data)
+          ? result.data.filter((item: BusinessProfile) => item.isActive)
+          : [];
+
+        setProfiles(profileList);
+
+        setProfileId((current) => {
+          if (current && profileList.some((p) => p._id === current)) {
+            return current;
+          }
+
+          return (
+            profileList.find((p) => p.isDefault)?._id ||
+            profileList[0]?._id ||
+            ""
+          );
+        });
+
+        if (!profileList.length) {
+          setProfileError("No active business profile found.");
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+
+        setProfileError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load business profiles."
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingProfiles(false);
+        }
+      }
+    };
+
+    loadProfiles();
+
+    return () => controller.abort();
+  }, []);
+
+  // Fetch customers
+  const fetchCustomers = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!profileId) {
+        setCustomers([]);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setError("");
+
+        const params = new URLSearchParams({
+          businessProfileId: profileId,
+          page: String(page),
+          limit: String(limit),
+          status,
+        });
+
+        if (search.trim()) {
+          params.set("search", search.trim());
+        }
+
+        if (customerType !== "all") {
+          params.set("customerType", customerType);
+        }
+
+        const response = await fetch(
+          `/api/admin/distributor/customers?${params.toString()}`,
+          {
+            credentials: "include",
+            cache: "no-store",
+            signal,
+          }
+        );
+
+        const result: ApiResponse = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Unable to fetch customers.");
+        }
+
+        setCustomers(result.data.customers || []);
+        setTotalRecords(result.data.pagination.totalRecords || 0);
+        setTotalPages(result.data.pagination.totalPages || 0);
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+
+        setCustomers([]);
+        setTotalRecords(0);
+        setTotalPages(0);
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Something went wrong while loading customers."
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [profileId, page, limit, search, customerType, status]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const timer = setTimeout(() => {
+      fetchCustomers(controller.signal);
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [fetchCustomers]);
+
+  const handleSearch = (value: string) => {
+    setSearch(value);
+    setPage(1);
+  };
+
+  const handleProfileChange = (value: string) => {
+    setProfileId(value);
+    setPage(1);
+  };
+
+  const activeProfile = profiles.find((p) => p._id === profileId);
+
+  const totalReceivable = customers.reduce(
+    (sum, customer) => sum + Math.max(0, customer.currentBalance || 0),
+    0
+  );
+
+  const totalAdvance = customers.reduce(
+    (sum, customer) =>
+      sum + Math.abs(Math.min(0, customer.currentBalance || 0)),
+    0
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 px-4 py-5 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6">
+        {/* Header */}
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex items-center gap-2 text-sm text-slate-500">
+              <Users size={16} />
+              <span>Distributor Management</span>
+              <span>/</span>
+              <span className="text-blue-600">Customers</span>
+            </div>
+
+            <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              Customer Management
+            </h1>
+
+            <p className="mt-1 text-sm text-slate-500">
+              Manage customers, outstanding balances and account details.
+            </p>
+          </div>
+
+          <Link
+            href="/admin/distributor/customers/create"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+          >
+            <Plus size={18} />
+            Add Customer
+          </Link>
+        </div>
+
+        {/* Business Profile */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
+                <Building2 size={22} />
+              </div>
+
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                  Selected Business Profile
+                </p>
+                <p className="font-semibold text-slate-900">
+                  {activeProfile?.tradeName ||
+                    activeProfile?.legalName ||
+                    "Select business profile"}
+                </p>
+              </div>
+            </div>
+
+            <select
+              value={profileId}
+              onChange={(e) => handleProfileChange(e.target.value)}
+              disabled={loadingProfiles || profiles.length === 0}
+              className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:max-w-xs"
+            >
+              {profiles.map((profile) => (
+                <option key={profile._id} value={profile._id}>
+                  {profile.tradeName || profile.legalName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {profileError && (
+            <p className="mt-3 text-sm text-red-600">{profileError}</p>
+          )}
+        </div>
+
+        {/* Summary Cards */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-slate-500">Total Customers</p>
+              <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600">
+                <Users size={20} />
+              </div>
+            </div>
+            <p className="mt-3 text-2xl font-bold text-slate-900">
+              {totalRecords}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              Matching customer records
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-slate-500">Receivable on Page</p>
+              <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-600">
+                <Wallet size={20} />
+              </div>
+            </div>
+            <p className="mt-3 text-2xl font-bold text-emerald-700">
+              {formatCurrency(totalReceivable)}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              Positive customer balances
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-slate-500">
+                Customer Advances on Page
+              </p>
+              <div className="rounded-xl bg-amber-50 p-2.5 text-amber-600">
+                <Wallet size={20} />
+              </div>
+            </div>
+            <p className="mt-3 text-2xl font-bold text-amber-700">
+              {formatCurrency(totalAdvance)}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              Negative customer balances
+            </p>
+          </div>
+        </div>
+
+        {/* Search and Filters */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+            <div className="relative lg:col-span-6">
+              <Search
+                size={19}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => handleSearch(e.target.value)}
+                placeholder="Search name, business, phone, GSTIN..."
+                className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 lg:col-span-6">
+              <Filter size={18} className="shrink-0 text-slate-400" />
+
+              <select
+                value={customerType}
+                onChange={(e) => {
+                  setCustomerType(e.target.value);
+                  setPage(1);
+                }}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
+              >
+                <option value="all">All Customer Types</option>
+                <option value="REGISTERED">GST Registered</option>
+                <option value="UNREGISTERED">Unregistered</option>
+              </select>
+
+              <select
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  setPage(1);
+                }}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="all">All Status</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => fetchCustomers()}
+                disabled={loading}
+                title="Refresh customers"
+                className="rounded-xl border border-slate-200 p-3 text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RefreshCw
+                  size={18}
+                  className={loading ? "animate-spin" : ""}
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Error */}
+        {error && (
+          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <AlertCircle size={19} className="mt-0.5 shrink-0" />
+            <div>
+              <p className="font-semibold">Unable to load customers</p>
+              <p className="mt-1">{error}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Customer List */}
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-semibold text-slate-900">
+                Customer Directory
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {totalRecords} matching records
+              </p>
+            </div>
+
+            <span className="text-xs text-slate-400">
+              Page {page} of {Math.max(totalPages, 1)}
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="flex min-h-64 items-center justify-center gap-3 text-sm text-slate-500">
+              <RefreshCw size={19} className="animate-spin text-blue-600" />
+              Loading customers...
+            </div>
+          ) : customers.length === 0 ? (
+            <div className="flex min-h-72 flex-col items-center justify-center px-4 text-center">
+              <div className="rounded-2xl bg-slate-100 p-4 text-slate-400">
+                <Users size={30} />
+              </div>
+              <h3 className="mt-4 font-semibold text-slate-800">
+                No customers found
+              </h3>
+              <p className="mt-1 max-w-sm text-sm text-slate-500">
+                Try changing your search or filters, or create a new customer.
+              </p>
+              <Link
+                href="/admin/distributor/customers/create"
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
+              >
+                <Plus size={17} />
+                Add Customer
+              </Link>
+            </div>
+          ) : (
+            <>
+              {/* Desktop Table */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[900px] text-left">
+                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-5 py-4 font-semibold">Customer</th>
+                      <th className="px-5 py-4 font-semibold">Contact</th>
+                      <th className="px-5 py-4 font-semibold">Type</th>
+                      <th className="px-5 py-4 font-semibold">Location</th>
+                      <th className="px-5 py-4 text-right font-semibold">
+                        Current Balance
+                      </th>
+                      <th className="px-5 py-4 text-center font-semibold">
+                        Status
+                      </th>
+                      <th className="px-5 py-4 text-right font-semibold">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {customers.map((customer) => (
+                      <tr
+                        key={customer._id}
+                        className="transition hover:bg-slate-50/70"
+                      >
+                        <td className="px-5 py-4">
+                          <p className="font-semibold text-slate-900">
+                            {customer.customerName}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {customer.businessName || "Individual customer"}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-2 text-sm text-slate-700">
+                            <Phone size={14} className="text-slate-400" />
+                            {customer.phone}
+                          </div>
+                          {customer.email && (
+                            <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+                              <Mail size={13} />
+                              {customer.email}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                              customer.customerType === "REGISTERED"
+                                ? "bg-blue-50 text-blue-700"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {customer.customerType === "REGISTERED"
+                              ? "GST Registered"
+                              : "Unregistered"}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-1.5 text-sm text-slate-600">
+                            <MapPin size={14} className="text-slate-400" />
+                            {customer.billingAddress?.city || "-"}
+                          </div>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {customer.billingAddress?.state || ""}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4 text-right">
+                          <p
+                            className={`font-semibold tabular-nums ${
+                              customer.currentBalance > 0
+                                ? "text-emerald-700"
+                                : customer.currentBalance < 0
+                                  ? "text-amber-700"
+                                  : "text-slate-600"
+                            }`}
+                          >
+                            {formatCurrency(Math.abs(customer.currentBalance))}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {customer.balanceStatus}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4 text-center">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                              customer.isActive
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-red-50 text-red-700"
+                            }`}
+                          >
+                            {customer.isActive ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <div className="flex items-center justify-end gap-2">
+                            <Link
+                              href={`/admin/distributor/customers/${customer._id}`}
+                              title="View customer"
+                              className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+                            >
+                              <Eye size={17} />
+                            </Link>
+                            <Link
+                              href={`/admin/distributor/customers/${customer._id}?edit=true`}
+                              title="Edit customer"
+                              className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+                            >
+                              <Pencil size={17} />
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Cards */}
+              <div className="divide-y divide-slate-100 md:hidden">
+                {customers.map((customer) => (
+                  <div key={customer._id} className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900">
+                          {customer.customerName}
+                        </p>
+                        <p className="mt-1 text-sm text-slate-500">
+                          {customer.businessName || "Individual customer"}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          customer.isActive
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-red-50 text-red-700"
+                        }`}
+                      >
+                        {customer.isActive ? "Active" : "Inactive"}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-500">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Phone size={14} />
+                        {customer.phone}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPin size={14} />
+                        {customer.billingAddress?.city || "-"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-xl bg-slate-50 p-3">
+                      <div>
+                        <p className="text-xs text-slate-500">
+                          {customer.balanceStatus}
+                        </p>
+                        <p className="mt-1 font-bold text-slate-900">
+                          {formatCurrency(Math.abs(customer.currentBalance))}
+                        </p>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <Link
+                          href={`/admin/distributor/customers/${customer._id}`}
+                          className="rounded-lg border border-slate-200 bg-white p-2.5 text-slate-600"
+                          aria-label="View customer"
+                        >
+                          <Eye size={17} />
+                        </Link>
+                        <Link
+                          href={`/admin/distributor/customers/${customer._id}?edit=true`}
+                          className="rounded-lg border border-slate-200 bg-white p-2.5 text-slate-600"
+                          aria-label="Edit customer"
+                        >
+                          <Pencil size={17} />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {/* Pagination */}
+          <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <p className="text-xs text-slate-500">
+              Showing {customers.length} of {totalRecords} customers
+            </p>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft size={17} />
+                Previous
+              </button>
+
+              <span className="min-w-16 text-center text-sm font-medium text-slate-700">
+                {page} / {Math.max(totalPages, 1)}
+              </span>
+
+              <button
+                type="button"
+                disabled={page >= totalPages || loading}
+                onClick={() => setPage((p) => p + 1)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+                <ChevronRight size={17} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+
+====================================================
+FILE: app/admin/distributor/customers/create/page.tsx
+====================================================
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  Building2,
+  UserRound,
+  MapPin,
+  Wallet,
+  Save,
+  RefreshCw,
+  AlertCircle,
+  CheckCircle2,
+  Copy,
+} from "lucide-react";
+
+type BusinessProfile = {
+  _id: string;
+  legalName: string;
+  tradeName?: string;
+  registrationType: string;
+  isDefault?: boolean;
+  isActive: boolean;
+};
+
+type Address = {
+  addressLine1: string;
+  addressLine2: string;
+  city: string;
+  district: string;
+  state: string;
+  stateCode: string;
+  pincode: string;
+  country: string;
+};
+
+const initialAddress: Address = {
+  addressLine1: "",
+  addressLine2: "",
+  city: "",
+  district: "",
+  state: "Madhya Pradesh",
+  stateCode: "23",
+  pincode: "",
+  country: "India",
+};
+
+const initialForm = {
+  customerName: "",
+  businessName: "",
+  customerType: "UNREGISTERED" as "REGISTERED" | "UNREGISTERED",
+  gstin: "",
+  phone: "",
+  alternatePhone: "",
+  email: "",
+  billingAddress: { ...initialAddress },
+  shippingAddress: { ...initialAddress },
+  sameAsBilling: true,
+  openingBalance: "0",
+  balanceType: "RECEIVABLE" as "RECEIVABLE" | "PAYABLE",
+  creditLimit: "0",
+  notes: "",
+};
+
+const inputClass =
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100";
+
+const labelClass = "mb-1.5 block text-sm font-medium text-slate-700";
+
+const formatCurrency = (value: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(value || 0);
+
+export default function CreateDistributorCustomerPage() {
+  const router = useRouter();
+
+  const [profiles, setProfiles] = useState<BusinessProfile[]>([]);
+  const [profileId, setProfileId] = useState("");
+  const [form, setForm] = useState(initialForm);
+
+  const [loadingProfiles, setLoadingProfiles] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  // Load active business profiles
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadProfiles = async () => {
+      try {
+        setLoadingProfiles(true);
+        setProfileError("");
+
+        const response = await fetch("/api/admin/billing/business-profile", {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Failed to load business profiles."
+          );
+        }
+
+        const list: BusinessProfile[] = Array.isArray(result.data)
+          ? result.data.filter((p: BusinessProfile) => p.isActive)
+          : [];
+
+        setProfiles(list);
+
+        const defaultProfile = list.find((p) => p.isDefault) || list[0];
+
+        if (defaultProfile) {
+          setProfileId(defaultProfile._id);
+        } else {
+          setProfileError("No active business profile available.");
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+
+        setProfileError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load business profiles."
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingProfiles(false);
+        }
+      }
+    };
+
+    loadProfiles();
+
+    return () => controller.abort();
+  }, []);
+
+  const updateField = <K extends keyof typeof form>(
+    field: K,
+    value: (typeof form)[K]
+  ) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const updateAddress = (
+    type: "billingAddress" | "shippingAddress",
+    field: keyof Address,
+    value: string
+  ) => {
+    setForm((prev) => {
+      const updatedAddress = {
+        ...prev[type],
+        [field]: value,
+      };
+
+      if (type === "billingAddress" && prev.sameAsBilling) {
+        return {
+          ...prev,
+          billingAddress: updatedAddress,
+          shippingAddress: { ...updatedAddress },
+        };
+      }
+
+      return {
+        ...prev,
+        [type]: updatedAddress,
+      };
+    });
+  };
+
+  const handleSameAsBilling = (checked: boolean) => {
+    setForm((prev) => ({
+      ...prev,
+      sameAsBilling: checked,
+      shippingAddress: checked
+        ? { ...prev.billingAddress }
+        : { ...prev.shippingAddress },
+    }));
+  };
+
+  const handleCustomerType = (value: "REGISTERED" | "UNREGISTERED") => {
+    setForm((prev) => ({
+      ...prev,
+      customerType: value,
+      gstin: value === "UNREGISTERED" ? "" : prev.gstin,
+    }));
+  };
+
+  const validateForm = () => {
+    if (!profileId) return "Please select a business profile.";
+
+    if (!form.customerName.trim()) {
+      return "Customer name is required.";
+    }
+
+    const normalizedPhone = form.phone.replace(/[\s()+-]/g, "");
+
+    if (!/^\d{7,15}$/.test(normalizedPhone)) {
+      return "Please enter a valid phone number (7–15 digits).";
+    }
+
+    if (form.alternatePhone.trim()) {
+      const alternatePhone = form.alternatePhone.replace(/[\s()+-]/g, "");
+
+      if (!/^\d{7,15}$/.test(alternatePhone)) {
+        return "Please enter a valid alternate phone number.";
+      }
+    }
+
+    if (
+      form.email.trim() &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
+    ) {
+      return "Please enter a valid email address.";
+    }
+
+    if (form.customerType === "REGISTERED") {
+      const gstin = form.gstin.trim().toUpperCase();
+
+      if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) {
+        return "Please enter a valid GSTIN.";
+      }
+    }
+
+    if (
+      form.billingAddress.pincode.trim() &&
+      !/^\d{6}$/.test(form.billingAddress.pincode.trim())
+    ) {
+      return "Billing pincode must contain 6 digits.";
+    }
+
+    if (
+      !form.sameAsBilling &&
+      form.shippingAddress.pincode.trim() &&
+      !/^\d{6}$/.test(form.shippingAddress.pincode.trim())
+    ) {
+      return "Shipping pincode must contain 6 digits.";
+    }
+
+    const openingBalance = Number(form.openingBalance);
+    const creditLimit = Number(form.creditLimit);
+
+    if (
+      !Number.isFinite(openingBalance) ||
+      openingBalance < 0 ||
+      !Number.isFinite(creditLimit) ||
+      creditLimit < 0
+    ) {
+      return "Opening balance and credit limit must be valid non-negative amounts.";
+    }
+
+    if (
+      !/^\d+(\.\d{1,2})?$/.test(form.openingBalance.trim()) ||
+      !/^\d+(\.\d{1,2})?$/.test(form.creditLimit.trim())
+    ) {
+      return "Please enter amounts with a maximum of 2 decimal places.";
+    }
+
+    return "";
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    setError("");
+    setSuccess("");
+
+    const validationError = validateForm();
+
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+
+      const payload = {
+        ...form,
+        businessProfileId: profileId,
+        customerName: form.customerName.trim(),
+        businessName: form.businessName.trim(),
+        customerType: form.customerType,
+        gstin:
+          form.customerType === "REGISTERED"
+            ? form.gstin.trim().toUpperCase()
+            : "",
+        phone: form.phone.trim(),
+        alternatePhone: form.alternatePhone.trim(),
+        email: form.email.trim().toLowerCase(),
+        openingBalance: Number(form.openingBalance),
+        creditLimit: Number(form.creditLimit),
+        notes: form.notes.trim(),
+        billingAddress: form.billingAddress,
+        shippingAddress: form.sameAsBilling
+          ? form.billingAddress
+          : form.shippingAddress,
+      };
+
+      const response = await fetch("/api/admin/distributor/customers", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to create customer.");
+      }
+
+      setSuccess("Customer created successfully.");
+
+      const createdId = result.data?.customer?._id;
+
+      if (createdId) {
+        router.push(`/admin/distributor/customers/${createdId}`);
+      } else {
+        router.push("/admin/distributor/customers");
+      }
+
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const selectedProfile = profiles.find((profile) => profile._id === profileId);
+
+  const renderAddressFields = (
+    type: "billingAddress" | "shippingAddress",
+    disabled = false
+  ) => {
+    const address = form[type];
+
+    const fields: {
+      key: keyof Address;
+      label: string;
+      placeholder: string;
+      required?: boolean;
+    }[] = [
+      {
+        key: "addressLine1",
+        label: "Address Line 1",
+        placeholder: "House number, street, landmark",
+      },
+      {
+        key: "addressLine2",
+        label: "Address Line 2",
+        placeholder: "Area, locality",
+      },
+      {
+        key: "city",
+        label: "City",
+        placeholder: "Enter city",
+      },
+      {
+        key: "district",
+        label: "District",
+        placeholder: "Enter district",
+      },
+      {
+        key: "state",
+        label: "State",
+        placeholder: "Enter state",
+      },
+      {
+        key: "stateCode",
+        label: "State Code",
+        placeholder: "23",
+      },
+      {
+        key: "pincode",
+        label: "Pincode",
+        placeholder: "6-digit pincode",
+      },
+      {
+        key: "country",
+        label: "Country",
+        placeholder: "India",
+      },
+    ];
+
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {fields.map((field) => (
+          <div
+            key={field.key}
+            className={
+              field.key === "addressLine1" || field.key === "addressLine2"
+                ? "sm:col-span-2"
+                : ""
+            }
+          >
+            <label className={labelClass}>{field.label}</label>
+            <input
+              className={inputClass}
+              value={address[field.key]}
+              disabled={disabled}
+              placeholder={field.placeholder}
+              onChange={(e) => updateAddress(type, field.key, e.target.value)}
+            />
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 px-4 py-5 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        {/* Header */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Link
+            href="/admin/distributor/customers"
+            className="inline-flex w-fit items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+          >
+            <ArrowLeft size={17} />
+            Back to Customers
+          </Link>
+
+          <div className="sm:ml-2">
+            <h1 className="text-2xl font-bold text-slate-900">
+              Create Customer
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Add a new distributor customer to your business profile.
+            </p>
+          </div>
+        </div>
+
+        {/* Business Profile */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
+              <Building2 size={21} />
+            </div>
+            <div>
+              <h2 className="font-semibold text-slate-900">Business Profile</h2>
+              <p className="text-xs text-slate-500">
+                Customer will be created under this profile.
+              </p>
+            </div>
+          </div>
+
+          <label className={labelClass}>Select Business Profile</label>
+
+          <select
+            className={inputClass}
+            value={profileId}
+            onChange={(e) => setProfileId(e.target.value)}
+            disabled={loadingProfiles || profiles.length === 0}
+          >
+            <option value="">Select profile</option>
+            {profiles.map((profile) => (
+              <option key={profile._id} value={profile._id}>
+                {profile.tradeName || profile.legalName}
+              </option>
+            ))}
+          </select>
+
+          {selectedProfile && (
+            <p className="mt-2 text-xs text-slate-500">
+              Registration: {selectedProfile.registrationType}
+            </p>
+          )}
+
+          {profileError && (
+            <p className="mt-2 text-sm text-red-600">{profileError}</p>
+          )}
+        </section>
+
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Customer Information */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5 flex items-center gap-3">
+              <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
+                <UserRound size={21} />
+              </div>
+              <div>
+                <h2 className="font-semibold text-slate-900">
+                  Customer Information
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Basic identity and contact information.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelClass}>
+                  Customer Name <span className="text-red-500">*</span>
+                </label>
+                <input
+                  className={inputClass}
+                  required
+                  value={form.customerName}
+                  onChange={(e) => updateField("customerName", e.target.value)}
+                  placeholder="Enter customer name"
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Business / Shop Name</label>
+                <input
+                  className={inputClass}
+                  value={form.businessName}
+                  onChange={(e) => updateField("businessName", e.target.value)}
+                  placeholder="Enter business name"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className={labelClass}>
+                  Customer Type <span className="text-red-500">*</span>
+                </label>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCustomerType("REGISTERED")}
+                    className={`rounded-xl border p-4 text-left transition ${
+                      form.customerType === "REGISTERED"
+                        ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                        : "border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <p className="font-semibold text-slate-900">
+                      GST Registered
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Customer has a valid GSTIN.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCustomerType("UNREGISTERED")}
+                    className={`rounded-xl border p-4 text-left transition ${
+                      form.customerType === "UNREGISTERED"
+                        ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                        : "border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <p className="font-semibold text-slate-900">Unregistered</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Customer does not have GST registration.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              {form.customerType === "REGISTERED" && (
+                <div className="sm:col-span-2">
+                  <label className={labelClass}>
+                    GSTIN <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    className={inputClass}
+                    required
+                    maxLength={15}
+                    value={form.gstin}
+                    onChange={(e) =>
+                      updateField("gstin", e.target.value.toUpperCase())
+                    }
+                    placeholder="Enter 15-character GSTIN"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className={labelClass}>
+                  Phone Number <span className="text-red-500">*</span>
+                </label>
+                <input
+                  className={inputClass}
+                  required
+                  type="tel"
+                  value={form.phone}
+                  onChange={(e) => updateField("phone", e.target.value)}
+                  placeholder="Enter phone number"
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Alternate Phone</label>
+                <input
+                  className={inputClass}
+                  type="tel"
+                  value={form.alternatePhone}
+                  onChange={(e) =>
+                    updateField("alternatePhone", e.target.value)
+                  }
+                  placeholder="Optional alternate number"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className={labelClass}>Email Address</label>
+                <input
+                  className={inputClass}
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => updateField("email", e.target.value)}
+                  placeholder="customer@example.com"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Billing Address */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5 flex items-center gap-3">
+              <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
+                <MapPin size={21} />
+              </div>
+              <div>
+                <h2 className="font-semibold text-slate-900">
+                  Billing Address
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Customer's billing address.
+                </p>
+              </div>
+            </div>
+
+            {renderAddressFields("billingAddress")}
+          </section>
+
+          {/* Shipping Address */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5 flex items-center gap-3">
+              <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
+                <MapPin size={21} />
+              </div>
+              <div>
+                <h2 className="font-semibold text-slate-900">
+                  Shipping Address
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Delivery address for this customer.
+                </p>
+              </div>
+            </div>
+
+            <label className="mb-5 flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <input
+                type="checkbox"
+                checked={form.sameAsBilling}
+                onChange={(e) => handleSameAsBilling(e.target.checked)}
+                className="h-4 w-4 accent-blue-600"
+              />
+              <span className="text-sm font-medium text-slate-700">
+                Same as billing address
+              </span>
+              <Copy size={16} className="ml-auto text-slate-400" />
+            </label>
+
+            {renderAddressFields("shippingAddress", form.sameAsBilling)}
+          </section>
+
+          {/* Financial Details */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5 flex items-center gap-3">
+              <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
+                <Wallet size={21} />
+              </div>
+              <div>
+                <h2 className="font-semibold text-slate-900">
+                  Financial Details
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Opening balance and credit limit.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelClass}>Opening Balance (₹)</label>
+                <input
+                  className={inputClass}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.openingBalance}
+                  onChange={(e) =>
+                    updateField("openingBalance", e.target.value)
+                  }
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Balance Type</label>
+                <select
+                  className={inputClass}
+                  value={form.balanceType}
+                  onChange={(e) =>
+                    updateField(
+                      "balanceType",
+                      e.target.value as "RECEIVABLE" | "PAYABLE"
+                    )
+                  }
+                >
+                  <option value="RECEIVABLE">
+                    Receivable - Customer owes us
+                  </option>
+                  <option value="PAYABLE">Payable - We owe customer</option>
+                </select>
+              </div>
+
+              <div>
+                <label className={labelClass}>Credit Limit (₹)</label>
+                <input
+                  className={inputClass}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.creditLimit}
+                  onChange={(e) => updateField("creditLimit", e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Opening Balance Preview</label>
+                <div className="flex min-h-[46px] items-center rounded-xl bg-slate-50 px-4 text-sm font-semibold text-slate-700">
+                  {formatCurrency(Number(form.openingBalance) || 0)}
+                  <span className="ml-2 text-xs font-normal text-slate-500">
+                    {form.balanceType}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs leading-5 text-amber-800">
+              Opening balance ledger entry will be created automatically when
+              the customer is saved. Please verify the amount and balance type
+              before submission.
+            </div>
+          </section>
+
+          {/* Notes */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <label className={labelClass}>Additional Notes</label>
+            <textarea
+              className={inputClass}
+              rows={4}
+              maxLength={1000}
+              value={form.notes}
+              onChange={(e) => updateField("notes", e.target.value)}
+              placeholder="Enter any additional customer information..."
+            />
+            <p className="mt-1 text-right text-xs text-slate-400">
+              {form.notes.length}/1000
+            </p>
+          </section>
+
+          {/* Feedback */}
+          {error && (
+            <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <AlertCircle size={19} className="mt-0.5 shrink-0" />
+              <p>{error}</p>
+            </div>
+          )}
+
+          {success && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+              <CheckCircle2 size={19} />
+              {success}
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="flex flex-col-reverse gap-3 pb-8 sm:flex-row sm:justify-end">
+            <Link
+              href="/admin/distributor/customers"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Cancel
+            </Link>
+
+            <button
+              type="submit"
+              disabled={submitting || loadingProfiles || !profileId}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-7 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {submitting ? (
+                <>
+                  <RefreshCw size={18} className="animate-spin" />
+                  Creating Customer...
+                </>
+              ) : (
+                <>
+                  <Save size={18} />
+                  Save Customer
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+
+
+====================================================
+FILE: app/admin/billing/customers/page.tsx
+====================================================
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Plus,
+  Search,
+  RefreshCw,
+  Users,
+  UserRound,
+  Building2,
+  Phone,
+  MapPin,
+  Eye,
+  Pencil,
+  Trash2,
+} from "lucide-react";
+
+type BillingCustomer = {
+  _id: string;
+  customerName: string;
+  businessName?: string;
+  customerType: string;
+  gstin?: string;
+  phone: string;
+  email?: string;
+  billingAddress?: {
+    city?: string;
+    state?: string;
+  };
+  openingBalance: number;
+  balanceType: string;
+};
+
+export default function BillingCustomersPage() {
+  const [customers, setCustomers] = useState<BillingCustomer[]>([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const fetchCustomers = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const params = new URLSearchParams({
+        search,
+        page: "1",
+        limit: "100",
+      });
+
+      const response = await fetch(`/api/admin/billing/customers?${params}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to fetch customers.");
+      }
+
+      setCustomers(result.data?.customers || []);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to load customers."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [search]);
+
+  useEffect(() => {
+    fetchCustomers();
+  }, [fetchCustomers]);
+
+  const handleDelete = async (customer: BillingCustomer) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete ${customer.customerName}?\n\nCustomer will be moved to inactive records.`
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(customer._id);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `/api/admin/billing/customers/${customer._id}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to delete customer.");
+      }
+
+      setCustomers((previous) =>
+        previous.filter((item) => item._id !== customer._id)
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to delete customer."
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const totalReceivable = customers
+    .filter((c) => c.balanceType === "RECEIVABLE")
+    .reduce((sum, c) => sum + Number(c.openingBalance || 0), 0);
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6">
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-blue-600">
+            GST Billing / Customers
+          </p>
+
+          <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
+            Customer Management
+          </h1>
+
+          <p className="mt-1 text-sm text-slate-500">
+            Manage customers, GSTIN, billing addresses and balances.
+          </p>
+        </div>
+
+        <Link
+          href="/admin/billing/customers/new"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700"
+        >
+          <Plus size={17} />
+          Add Customer
+        </Link>
+      </div>
+
+      {/* Statistics */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-slate-500">Total Customers</p>
+            <Users className="text-blue-500" size={20} />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-slate-900">
+            {customers.length}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-slate-500">GST Registered</p>
+            <Building2 className="text-green-600" size={20} />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-slate-900">
+            {customers.filter((c) => c.customerType === "REGISTERED").length}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <p className="text-sm text-slate-500">Opening Receivable</p>
+          <p className="mt-2 text-2xl font-bold text-slate-900">
+            ₹{totalReceivable.toFixed(2)}
+          </p>
+        </div>
+      </div>
+
+      {/* Customer Directory */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-bold text-slate-900">Customer Directory</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Search by customer name, mobile number or GSTIN.
+            </p>
+          </div>
+
+          <div className="relative w-full sm:max-w-xs">
+            <Search
+              size={17}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search customers..."
+              className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-blue-500"
+            />
+          </div>
+        </div>
+
+        {error && (
+          <div className="m-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+            <RefreshCw size={17} className="animate-spin" />
+            Loading customers...
+          </div>
+        ) : customers.length === 0 ? (
+          <div className="px-5 py-14 text-center">
+            <UserRound size={34} className="mx-auto text-slate-400" />
+            <h3 className="mt-3 font-bold text-slate-800">
+              No customers found
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Add your first customer to start GST billing.
+            </p>
+            <Link
+              href="/admin/billing/customers/new"
+              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              <Plus size={16} />
+              Add Customer
+            </Link>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1050px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-5 py-4">Customer</th>
+                  <th className="px-5 py-4">Contact</th>
+                  <th className="px-5 py-4">GSTIN</th>
+                  <th className="px-5 py-4">Type</th>
+                  <th className="px-5 py-4">Location</th>
+                  <th className="px-5 py-4">Opening Balance</th>
+                  <th className="px-5 py-4 text-center">Actions</th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-slate-100">
+                {customers.map((customer) => (
+                  <tr key={customer._id} className="hover:bg-slate-50">
+                    <td className="px-5 py-4">
+                      <p className="font-semibold text-slate-800">
+                        {customer.customerName}
+                      </p>
+                      {customer.businessName && (
+                        <p className="mt-1 text-xs text-slate-400">
+                          {customer.businessName}
+                        </p>
+                      )}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-2 text-slate-600">
+                        <Phone size={14} />
+                        {customer.phone}
+                      </div>
+                      {customer.email && (
+                        <p className="mt-1 text-xs text-slate-400">
+                          {customer.email}
+                        </p>
+                      )}
+                    </td>
+
+                    <td className="px-5 py-4 text-xs text-slate-600">
+                      {customer.gstin || "Unregistered"}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                          customer.customerType === "REGISTERED"
+                            ? "bg-green-50 text-green-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {customer.customerType === "REGISTERED"
+                          ? "Registered"
+                          : "Unregistered"}
+                      </span>
+                    </td>
+
+                    <td className="px-5 py-4 text-slate-600">
+                      <div className="flex items-center gap-1">
+                        <MapPin size={14} />
+                        {[
+                          customer.billingAddress?.city,
+                          customer.billingAddress?.state,
+                        ]
+                          .filter(Boolean)
+                          .join(", ") || "—"}
+                      </div>
+                    </td>
+
+                    <td className="px-5 py-4 font-semibold text-slate-700">
+                      ₹{Number(customer.openingBalance || 0).toFixed(2)}
+                      <p className="mt-1 text-xs font-normal text-slate-400">
+                        {customer.balanceType === "PAYABLE"
+                          ? "Payable"
+                          : "Receivable"}
+                      </p>
+                    </td>
+
+                    {/* Actions */}
+                    <td className="px-5 py-4">
+                      <div className="flex items-center justify-center gap-2">
+                        <Link
+                          href={`/admin/billing/customers/${customer._id}`}
+                          title="View Customer"
+                          className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600"
+                        >
+                          <Eye size={16} />
+                        </Link>
+
+                        <Link
+                          href={`/admin/billing/customers/${customer._id}/edit`}
+                          title="Edit Customer"
+                          className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-600"
+                        >
+                          <Pencil size={16} />
+                        </Link>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(customer)}
+                          disabled={deletingId === customer._id}
+                          title="Soft Delete Customer"
+                          className="rounded-lg border border-slate-200 p-2 text-red-500 hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {deletingId === customer._id ? (
+                            <RefreshCw size={16} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={16} />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <div className="flex justify-end border-t border-slate-100 p-4">
+          <button
+            type="button"
+            onClick={fetchCustomers}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw size={14} />
+            Refresh
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+
+
+====================================================
+FILE: app/admin/distributor/customer-payments/page.tsx
+====================================================
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  CircleDollarSign,
+  Clock3,
+  CreditCard,
+  Download,
+  Filter,
+  Plus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Wallet,
+  X,
+  XCircle,
+} from "lucide-react";
+
+type BusinessProfile = {
+  _id: string;
+  legalName: string;
+  tradeName?: string;
+  isDefault?: boolean;
+  isActive?: boolean;
+};
+
+type Customer = {
+  _id: string;
+  customerName: string;
+  businessName?: string;
+  phone?: string;
+};
+
+type Payment = {
+  _id: string;
+  customerId: Customer | string;
+  paymentNumber: string;
+  paymentDate: string;
+  paymentMode: string;
+  transactionReference?: string;
+  amount: number;
+  allocatedAmount: number;
+  advanceAmount: number;
+  status: "POSTED" | "CANCELLED";
+  notes?: string;
+  createdAt?: string;
+};
+
+type Pagination = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+};
+
+type ApiResponse<T> = {
+  success: boolean;
+  message: string;
+  data: T;
+};
+
+const PAGE_SIZE = 20;
+
+const PAYMENT_MODES = [
+  { value: "", label: "All payment modes" },
+  { value: "CASH", label: "Cash" },
+  { value: "UPI", label: "UPI" },
+  { value: "BANK_TRANSFER", label: "Bank transfer" },
+  { value: "CHEQUE", label: "Cheque" },
+  { value: "CARD", label: "Card" },
+  { value: "OTHER", label: "Other" },
+];
+
+const STATUSES = [
+  { value: "", label: "All statuses" },
+  { value: "POSTED", label: "Posted" },
+  { value: "CANCELLED", label: "Cancelled" },
+];
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(value || 0));
+}
+
+function formatDate(value: string) {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
+function getCustomer(customer: Payment["customerId"]): Customer | null {
+  return typeof customer === "object" && customer !== null ? customer : null;
+}
+
+function getModeLabel(mode: string) {
+  return PAYMENT_MODES.find((item) => item.value === mode)?.label || mode;
+}
+
+function getModeIcon(mode: string) {
+  switch (mode) {
+    case "CASH":
+      return Wallet;
+    case "UPI":
+      return Activity;
+    case "BANK_TRANSFER":
+      return ArrowDownLeft;
+    case "CARD":
+      return CreditCard;
+    default:
+      return CircleDollarSign;
+  }
+}
+
+export default function DistributorCustomerPaymentsPage() {
+  const [profiles, setProfiles] = useState<BusinessProfile[]>([]);
+  const [selectedProfileId, setSelectedProfileId] = useState("");
+
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [pagination, setPagination] = useState<Pagination | null>(null);
+
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+
+  const [status, setStatus] = useState("");
+  const [paymentMode, setPaymentMode] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
+  const [page, setPage] = useState(1);
+
+  const [profilesLoading, setProfilesLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const [showFilters, setShowFilters] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState("");
+
+  const selectedProfile = profiles.find(
+    (profile) => profile._id === selectedProfileId
+  );
+
+  const loadProfiles = useCallback(async () => {
+    try {
+      setProfilesLoading(true);
+      setError("");
+
+      const response = await fetch("/api/admin/billing/business-profile", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      const result: ApiResponse<BusinessProfile[]> = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to load business profiles.");
+      }
+
+      const activeProfiles = (result.data || []).filter(
+        (profile) => profile.isActive !== false
+      );
+
+      setProfiles(activeProfiles);
+
+      setSelectedProfileId((current) => {
+        if (
+          current &&
+          activeProfiles.some((profile) => profile._id === current)
+        ) {
+          return current;
+        }
+
+        const defaultProfile = activeProfiles.find(
+          (profile) => profile.isDefault
+        );
+
+        return defaultProfile?._id || activeProfiles[0]?._id || "";
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to load business profiles."
+      );
+    } finally {
+      setProfilesLoading(false);
+    }
+  }, []);
+
+  const loadPayments = useCallback(
+    async (profileId: string, signal?: AbortSignal) => {
+      if (!profileId) {
+        setPayments([]);
+        setPagination(null);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setError("");
+
+        const params = new URLSearchParams({
+          businessProfileId: profileId,
+          page: String(page),
+          limit: String(PAGE_SIZE),
+        });
+
+        if (search.trim()) {
+          params.set("search", search.trim());
+        }
+
+        if (status) {
+          params.set("status", status);
+        }
+
+        if (paymentMode) {
+          params.set("paymentMode", paymentMode);
+        }
+
+        if (fromDate) {
+          params.set("fromDate", fromDate);
+        }
+
+        if (toDate) {
+          params.set("toDate", toDate);
+        }
+
+        const response = await fetch(
+          `/api/admin/distributor/customer-payments?${params.toString()}`,
+          {
+            method: "GET",
+            credentials: "include",
+            cache: "no-store",
+            signal,
+          }
+        );
+
+        const result: ApiResponse<{
+          payments: Payment[];
+          pagination: Pagination;
+        }> = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Unable to load customer payments."
+          );
+        }
+
+        setPayments(result.data?.payments || []);
+        setPagination(result.data?.pagination || null);
+        setLastUpdated(new Date().toISOString());
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+
+        setPayments([]);
+        setPagination(null);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load customer payments."
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [page, search, status, paymentMode, fromDate, toDate]
+  );
+
+  useEffect(() => {
+    void loadProfiles();
+  }, [loadProfiles]);
+
+  useEffect(() => {
+    if (!selectedProfileId) return;
+
+    const controller = new AbortController();
+
+    void loadPayments(selectedProfileId, controller.signal);
+
+    return () => controller.abort();
+  }, [selectedProfileId, loadPayments]);
+
+  function handleSearch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    setSearch(searchInput.trim());
+  }
+
+  function clearFilters() {
+    setSearchInput("");
+    setSearch("");
+    setStatus("");
+    setPaymentMode("");
+    setFromDate("");
+    setToDate("");
+    setPage(1);
+    setShowFilters(false);
+  }
+
+  function handleProfileChange(value: string) {
+    setSelectedProfileId(value);
+    setPage(1);
+    setPayments([]);
+    setPagination(null);
+  }
+
+  const activeFilterCount = [status, paymentMode, fromDate, toDate].filter(
+    Boolean
+  ).length;
+
+  const pageStats = useMemo(() => {
+    const posted = payments.filter((payment) => payment.status === "POSTED");
+
+    const cancelled = payments.filter(
+      (payment) => payment.status === "CANCELLED"
+    );
+
+    return {
+      postedCount: posted.length,
+      cancelledCount: cancelled.length,
+      postedAmount: posted.reduce(
+        (sum, payment) => sum + Number(payment.amount || 0),
+        0
+      ),
+      advanceAmount: posted.reduce(
+        (sum, payment) => sum + Number(payment.advanceAmount || 0),
+        0
+      ),
+    };
+  }, [payments]);
+
+  const totalPages = pagination?.totalPages || 0;
+
+  const canGoPrevious = page > 1;
+  const canGoNext = page < totalPages;
+
+  async function refreshPayments() {
+    await loadPayments(selectedProfileId);
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 px-3 py-5 sm:px-6 sm:py-7 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6">
+        {/* Header */}
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="mb-2 flex items-center gap-2 text-sm text-slate-500">
+              <Link
+                href="/admin/distributor"
+                className="transition hover:text-blue-600"
+              >
+                Distributor
+              </Link>
+              <span>/</span>
+              <span className="text-slate-700">Customer Payments</span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+                <Wallet size={24} />
+              </div>
+
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                  Customer Payments
+                </h1>
+                <p className="mt-1 text-sm text-slate-500">
+                  Manage customer collections, receipts and advances.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={refreshPayments}
+              disabled={loading || !selectedProfileId}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+              Refresh
+            </button>
+
+            <Link
+              href={`/admin/distributor/customer-payments/create?businessProfileId=${encodeURIComponent(
+                selectedProfileId
+              )}`}
+              aria-disabled={!selectedProfileId}
+              className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 ${
+                !selectedProfileId ? "pointer-events-none opacity-50" : ""
+              }`}
+            >
+              <Plus size={17} />
+              Receive Payment
+            </Link>
+          </div>
+        </section>
+
+        {/* Business profile */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Business Profile
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                Payments are shown for the selected business.
+              </p>
+            </div>
+
+            <div className="relative w-full sm:max-w-sm">
+              <select
+                value={selectedProfileId}
+                onChange={(event) => handleProfileChange(event.target.value)}
+                disabled={profilesLoading || profiles.length === 0}
+                className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-4 pr-10 text-sm font-semibold text-slate-800 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 disabled:opacity-50"
+              >
+                {profiles.length === 0 && (
+                  <option value="">No business profile available</option>
+                )}
+
+                {profiles.map((profile) => (
+                  <option key={profile._id} value={profile._id}>
+                    {profile.tradeName || profile.legalName}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={17}
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+            </div>
+          </div>
+
+          {selectedProfile && (
+            <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+              <CheckCircle2 size={14} className="text-emerald-600" />
+              Active profile:
+              <span className="font-semibold text-slate-700">
+                {selectedProfile.tradeName || selectedProfile.legalName}
+              </span>
+            </div>
+          )}
+        </section>
+
+        {/* Error */}
+        {error && (
+          <div
+            role="alert"
+            className="flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-2">
+              <XCircle size={18} className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={refreshPayments}
+              className="font-semibold underline underline-offset-2"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {/* Page-level summary */}
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-800">
+              Current Page Overview
+            </h2>
+            <span className="text-xs text-slate-400">
+              Based on currently loaded records only
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                  <Activity size={20} />
+                </div>
+                <span className="text-xs font-medium text-slate-400">
+                  All matching records
+                </span>
+              </div>
+              <p className="mt-4 text-2xl font-bold text-slate-900">
+                {pagination?.total ?? "—"}
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                Total matching receipts
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <CheckCircle2 size={20} />
+              </div>
+              <p className="mt-4 text-2xl font-bold text-slate-900">
+                {pageStats.postedCount}
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                Posted receipts on this page
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <CircleDollarSign size={20} />
+              </div>
+              <p className="mt-4 break-words text-2xl font-bold text-slate-900">
+                {formatCurrency(pageStats.postedAmount)}
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                Posted amount on this page
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                <Wallet size={20} />
+              </div>
+              <p className="mt-4 break-words text-2xl font-bold text-slate-900">
+                {formatCurrency(pageStats.advanceAmount)}
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                Advance amount on this page
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Search and filters */}
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-100 p-4 sm:p-5">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <form
+                onSubmit={handleSearch}
+                className="flex w-full gap-2 lg:max-w-xl"
+              >
+                <div className="relative min-w-0 flex-1">
+                  <Search
+                    size={18}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  />
+                  <input
+                    type="search"
+                    value={searchInput}
+                    onChange={(event) => setSearchInput(event.target.value)}
+                    placeholder="Search receipt, UTR, customer or shop name..."
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800"
+                >
+                  <Search size={16} />
+                  <span className="hidden sm:inline">Search</span>
+                </button>
+              </form>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowFilters((value) => !value)}
+                  className={`inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition ${
+                    showFilters || activeFilterCount > 0
+                      ? "border-blue-200 bg-blue-50 text-blue-700"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  <SlidersHorizontal size={16} />
+                  Filters
+                  {activeFilterCount > 0 && (
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[10px] text-white">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+
+                {(search || activeFilterCount > 0) && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="inline-flex h-11 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-rose-600 transition hover:bg-rose-50"
+                  >
+                    <X size={15} />
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {showFilters && (
+              <div className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                    Payment Status
+                  </label>
+                  <select
+                    value={status}
+                    onChange={(event) => {
+                      setStatus(event.target.value);
+                      setPage(1);
+                    }}
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  >
+                    {STATUSES.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                    Payment Mode
+                  </label>
+                  <select
+                    value={paymentMode}
+                    onChange={(event) => {
+                      setPaymentMode(event.target.value);
+                      setPage(1);
+                    }}
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  >
+                    {PAYMENT_MODES.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                    From Date
+                  </label>
+                  <input
+                    type="date"
+                    value={fromDate}
+                    max={toDate || undefined}
+                    onChange={(event) => {
+                      setFromDate(event.target.value);
+                      setPage(1);
+                    }}
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                    To Date
+                  </label>
+                  <input
+                    type="date"
+                    value={toDate}
+                    min={fromDate || undefined}
+                    onChange={(event) => {
+                      setToDate(event.target.value);
+                      setPage(1);
+                    }}
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Table heading */}
+          <div className="flex flex-col gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div>
+              <h2 className="font-bold text-slate-900">Payment History</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {pagination
+                  ? `${pagination.total} matching records`
+                  : "Customer payment receipts"}
+              </p>
+            </div>
+
+            {lastUpdated && (
+              <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                <Clock3 size={13} />
+                Updated {formatDate(lastUpdated)}
+              </div>
+            )}
+          </div>
+
+          {/* Loading */}
+          {loading && (
+            <div className="flex items-center justify-center gap-3 border-t border-slate-100 py-16 text-sm text-slate-500">
+              <RefreshCw size={18} className="animate-spin text-blue-600" />
+              Loading payment records...
+            </div>
+          )}
+
+          {/* Empty state */}
+          {!loading && payments.length === 0 && (
+            <div className="border-t border-slate-100 px-4 py-16 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                <Wallet size={25} />
+              </div>
+              <h3 className="mt-4 font-semibold text-slate-800">
+                No payment records found
+              </h3>
+              <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
+                No receipts match the selected profile and filters. Try clearing
+                filters or receive a new payment.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {(search || activeFilterCount > 0) && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Clear filters
+                  </button>
+                )}
+                <Link
+                  href={`/admin/distributor/customer-payments/create?businessProfileId=${encodeURIComponent(
+                    selectedProfileId
+                  )}`}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
+                >
+                  <Plus size={16} />
+                  Receive Payment
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {/* Desktop table */}
+          {!loading && payments.length > 0 && (
+            <>
+              <div className="hidden overflow-x-auto border-t border-slate-100 md:block">
+                <table className="w-full min-w-[1050px] text-left">
+                  <thead className="bg-slate-50">
+                    <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      <th className="px-5 py-3">Receipt / Date</th>
+                      <th className="px-5 py-3">Customer</th>
+                      <th className="px-5 py-3">Payment Mode</th>
+                      <th className="px-5 py-3 text-right">Amount</th>
+                      <th className="px-5 py-3 text-right">Allocated</th>
+                      <th className="px-5 py-3 text-right">Advance</th>
+                      <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {payments.map((payment) => {
+                      const customer = getCustomer(payment.customerId);
+                      const ModeIcon = getModeIcon(payment.paymentMode);
+
+                      return (
+                        <tr
+                          key={payment._id}
+                          className="transition hover:bg-slate-50/80"
+                        >
+                          <td className="px-5 py-4">
+                            <Link
+                              href={`/admin/distributor/customer-payments/${payment._id}?businessProfileId=${encodeURIComponent(
+                                selectedProfileId
+                              )}`}
+                              className="font-semibold text-blue-700 hover:text-blue-800 hover:underline"
+                            >
+                              {payment.paymentNumber}
+                            </Link>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {formatDate(payment.paymentDate)}
+                            </p>
+                            {payment.transactionReference && (
+                              <p className="mt-1 max-w-[180px] truncate text-[11px] text-slate-400">
+                                Ref: {payment.transactionReference}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <p className="font-semibold text-slate-800">
+                              {customer?.customerName || "Customer unavailable"}
+                            </p>
+                            {customer?.businessName && (
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                {customer.businessName}
+                              </p>
+                            )}
+                            {customer?.phone && (
+                              <p className="mt-1 text-xs text-slate-400">
+                                {customer.phone}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700">
+                              <ModeIcon size={14} className="text-blue-600" />
+                              {getModeLabel(payment.paymentMode)}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4 text-right font-bold tabular-nums text-slate-900">
+                            {formatCurrency(payment.amount)}
+                          </td>
+
+                          <td className="px-5 py-4 text-right text-sm tabular-nums text-slate-700">
+                            {formatCurrency(payment.allocatedAmount)}
+                          </td>
+
+                          <td className="px-5 py-4 text-right text-sm tabular-nums text-amber-700">
+                            {formatCurrency(payment.advanceAmount)}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            {payment.status === "POSTED" ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                                <CheckCircle2 size={13} />
+                                Posted
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
+                                <XCircle size={13} />
+                                Cancelled
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-4 text-right">
+                            <Link
+                              href={`/admin/distributor/customer-payments/${payment._id}?businessProfileId=${encodeURIComponent(
+                                selectedProfileId
+                              )}`}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                            >
+                              View
+                              <ArrowRight size={14} />
+                            </Link>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile cards */}
+              <div className="space-y-3 border-t border-slate-100 p-3 md:hidden">
+                {payments.map((payment) => {
+                  const customer = getCustomer(payment.customerId);
+                  const ModeIcon = getModeIcon(payment.paymentMode);
+
+                  return (
+                    <Link
+                      key={payment._id}
+                      href={`/admin/distributor/customer-payments/${payment._id}?businessProfileId=${encodeURIComponent(
+                        selectedProfileId
+                      )}`}
+                      className="block rounded-xl border border-slate-200 bg-white p-4 transition hover:border-blue-200 hover:bg-blue-50/30"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-blue-700">
+                            {payment.paymentNumber}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {formatDate(payment.paymentDate)}
+                          </p>
+                        </div>
+
+                        {payment.status === "POSTED" ? (
+                          <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                            Posted
+                          </span>
+                        ) : (
+                          <span className="shrink-0 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
+                            Cancelled
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-4 border-t border-slate-100 pt-3">
+                        <p className="truncate text-sm font-semibold text-slate-800">
+                          {customer?.customerName || "Customer unavailable"}
+                        </p>
+                        {customer?.businessName && (
+                          <p className="mt-0.5 truncate text-xs text-slate-500">
+                            {customer.businessName}
+                          </p>
+                        )}
+                        {customer?.phone && (
+                          <p className="mt-1 text-xs text-slate-400">
+                            {customer.phone}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                          <ModeIcon size={14} />
+                          {getModeLabel(payment.paymentMode)}
+                        </span>
+                        <span className="text-lg font-bold tabular-nums text-slate-900">
+                          {formatCurrency(payment.amount)}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase text-slate-400">
+                            Allocated
+                          </p>
+                          <p className="mt-1 text-sm font-semibold text-slate-700">
+                            {formatCurrency(payment.allocatedAmount)}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[10px] font-semibold uppercase text-slate-400">
+                            Advance
+                          </p>
+                          <p className="mt-1 text-sm font-semibold text-amber-700">
+                            {formatCurrency(payment.advanceAmount)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-end gap-1 text-xs font-semibold text-blue-600">
+                        View payment details
+                        <ArrowRight size={14} />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* Pagination */}
+          {!loading && payments.length > 0 && (
+            <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <p className="text-xs text-slate-500">
+                Showing{" "}
+                <span className="font-semibold text-slate-800">
+                  {(page - 1) * PAGE_SIZE + 1}
+                </span>{" "}
+                to{" "}
+                <span className="font-semibold text-slate-800">
+                  {Math.min(page * PAGE_SIZE, pagination?.total || 0)}
+                </span>{" "}
+                of{" "}
+                <span className="font-semibold text-slate-800">
+                  {pagination?.total || 0}
+                </span>{" "}
+                records
+              </p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPage((value) => Math.max(1, value - 1))}
+                  disabled={!canGoPrevious}
+                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ArrowLeft size={14} />
+                  Previous
+                </button>
+
+                <span className="min-w-[90px] text-center text-xs font-semibold text-slate-600">
+                  Page {page} of {Math.max(1, totalPages)}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPage((value) => Math.min(totalPages, value + 1))
+                  }
+                  disabled={!canGoNext}
+                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next
+                  <ArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Footer info */}
+        <div className="flex flex-col gap-2 rounded-xl border border-blue-100 bg-blue-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2">
+            <CalendarDays size={17} className="mt-0.5 shrink-0 text-blue-600" />
+            <p className="text-xs leading-5 text-blue-800">
+              Payment records are scoped to the selected business profile.
+              Cancelled receipts remain visible for audit history.
+            </p>
+          </div>
+
+          <Link
+            href="/admin/distributor"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-900"
+          >
+            Back to dashboard
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+
+
+====================================================
+FILE: app/admin/billing/payments/page.tsx
+====================================================
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Banknote,
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  CircleDollarSign,
+  Clock3,
+  CreditCard,
+  IndianRupee,
+  Loader2,
+  Plus,
+  Receipt,
+  RefreshCw,
+  Search,
+  UserRound,
+  Wallet,
+  X,
+  AlertCircle,
+  Ban,
+} from "lucide-react";
+
+type Customer = {
+  _id: string;
+  customerName: string;
+  businessName?: string;
+  phone?: string;
+  customerType?: string;
+};
+
+type Invoice = {
+  _id: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  status: string;
+  paymentStatus: string;
+  grandTotal: number;
+  amountPaid: number;
+  balanceDue: number;
+  customerId: string;
+  customerSnapshot?: {
+    customerName?: string;
+  };
+};
+
+type Allocation = {
+  invoiceId: string;
+  invoiceNumber: string;
+  amount: number;
+};
+
+type Payment = {
+  _id: string;
+  paymentNumber: string;
+  paymentDate: string;
+  paymentMode: string;
+  transactionReference?: string;
+  amount: number;
+  allocatedAmount: number;
+  advanceAmount: number;
+  allocations: Allocation[];
+  status: string;
+  notes?: string;
+  customerId: string;
+};
+
+type ApiResponse<T> = {
+  success: boolean;
+  message?: string;
+  data?: T;
+};
+
+const PAGE_SIZE = 20;
+
+const money = (value: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+
+const formatDate = (value?: string) => {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const today = () => {
+  const date = new Date();
+  const offset = date.getTimezoneOffset();
+  return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10);
+};
+
+const paymentModes = [
+  { value: "CASH", label: "Cash" },
+  { value: "UPI", label: "UPI" },
+  { value: "BANK_TRANSFER", label: "Bank Transfer" },
+  { value: "CHEQUE", label: "Cheque" },
+  { value: "CARD", label: "Card" },
+  { value: "OTHER", label: "Other" },
+];
+
+function statusStyle(status: string) {
+  switch (status) {
+    case "POSTED":
+      return "bg-green-50 text-green-700";
+    case "CANCELLED":
+      return "bg-red-50 text-red-700";
+    default:
+      return "bg-slate-100 text-slate-600";
+  }
+}
+
+function SummaryCard({
+  title,
+  value,
+  note,
+  icon: Icon,
+  iconClass,
+}: {
+  title: string;
+  value: string;
+  note: string;
+  icon: React.ElementType;
+  iconClass: string;
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-slate-500">{title}</p>
+          <h2 className="mt-3 break-words text-xl font-extrabold text-slate-900 sm:text-2xl">
+            {value}
+          </h2>
+          <p className="mt-1 text-xs text-slate-400">{note}</p>
+        </div>
+
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${iconClass}`}
+        >
+          <Icon size={21} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function CustomerPaymentsPage() {
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [showForm, setShowForm] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [customerId, setCustomerId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [paymentDate, setPaymentDate] = useState(today());
+  const [paymentMode, setPaymentMode] = useState("CASH");
+  const [transactionReference, setTransactionReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const [allocations, setAllocations] = useState<Record<string, string>>({});
+
+  const fetchData = useCallback(async (refresh = false) => {
+    try {
+      if (refresh) setRefreshing(true);
+      else setLoading(true);
+
+      setError("");
+
+      const [customerResponse, invoiceResponse, paymentResponse] =
+        await Promise.all([
+          fetch("/api/admin/billing/customers?page=1&limit=100", {
+            credentials: "include",
+            cache: "no-store",
+          }),
+          fetch("/api/admin/billing/invoices?page=1&limit=100", {
+            credentials: "include",
+            cache: "no-store",
+          }),
+          fetch("/api/admin/billing/customer-payments?page=1&limit=100", {
+            credentials: "include",
+            cache: "no-store",
+          }),
+        ]);
+
+      const [customerResult, invoiceResult, paymentResult] = await Promise.all([
+        customerResponse.json(),
+        invoiceResponse.json(),
+        paymentResponse.json(),
+      ]);
+
+      if (!customerResponse.ok || !customerResult.success) {
+        throw new Error(customerResult.message || "Unable to fetch customers.");
+      }
+
+      if (!invoiceResponse.ok || !invoiceResult.success) {
+        throw new Error(invoiceResult.message || "Unable to fetch invoices.");
+      }
+
+      if (!paymentResponse.ok || !paymentResult.success) {
+        throw new Error(paymentResult.message || "Unable to fetch payments.");
+      }
+
+      setCustomers(customerResult.data?.customers || []);
+      setInvoices(invoiceResult.data?.invoices || []);
+      setPayments(paymentResult.data?.payments || []);
+    } catch (err) {
+      console.error("[CUSTOMER PAYMENTS]", err);
+      setError(
+        err instanceof Error ? err.message : "Unable to load payment data."
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const selectedCustomer = customers.find(
+    (customer) => customer._id === customerId
+  );
+
+  const customerInvoices = useMemo(() => {
+    if (!customerId) return [];
+
+    return invoices.filter(
+      (invoice) =>
+        invoice.customerId === customerId &&
+        invoice.status === "ISSUED" &&
+        Number(invoice.balanceDue) > 0
+    );
+  }, [invoices, customerId]);
+
+  const allocatedAmount = useMemo(
+    () =>
+      Object.values(allocations).reduce(
+        (sum, value) => sum + (Number(value) || 0),
+        0
+      ),
+    [allocations]
+  );
+
+  const paymentAmount = Number(amount) || 0;
+  const advanceAmount = Math.max(0, paymentAmount - allocatedAmount);
+  const remainingAmount = Math.max(0, paymentAmount - allocatedAmount);
+
+  const totalReceived = payments
+    .filter((payment) => payment.status === "POSTED")
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+
+  const totalAllocated = payments
+    .filter((payment) => payment.status === "POSTED")
+    .reduce((sum, payment) => sum + Number(payment.allocatedAmount || 0), 0);
+
+  const totalAdvance = payments
+    .filter((payment) => payment.status === "POSTED")
+    .reduce((sum, payment) => sum + Number(payment.advanceAmount || 0), 0);
+
+  const filteredPayments = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    if (!query) return payments;
+
+    return payments.filter((payment) => {
+      const customer = customers.find(
+        (item) => item._id === payment.customerId
+      );
+
+      return (
+        payment.paymentNumber?.toLowerCase().includes(query) ||
+        payment.paymentMode?.toLowerCase().includes(query) ||
+        customer?.customerName?.toLowerCase().includes(query) ||
+        payment.transactionReference?.toLowerCase().includes(query)
+      );
+    });
+  }, [payments, customers, search]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredPayments.length / PAGE_SIZE)
+  );
+
+  const paginatedPayments = filteredPayments.slice(
+    (page - 1) * PAGE_SIZE,
+    page * PAGE_SIZE
+  );
+
+  const updateAllocation = (invoice: Invoice, value: string) => {
+    setAllocations((previous) => {
+      const next = { ...previous };
+
+      if (value === "") {
+        delete next[invoice._id];
+        return next;
+      }
+
+      next[invoice._id] = value;
+      return next;
+    });
+  };
+
+  const resetForm = () => {
+    setCustomerId("");
+    setAmount("");
+    setPaymentDate(today());
+    setPaymentMode("CASH");
+    setTransactionReference("");
+    setNotes("");
+    setAllocations({});
+    setError("");
+    setSuccess("");
+  };
+
+  const openForm = () => {
+    resetForm();
+    setShowForm(true);
+  };
+
+  const closeForm = () => {
+    if (saving) return;
+    setShowForm(false);
+    resetForm();
+  };
+
+  const submitPayment = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    setError("");
+    setSuccess("");
+
+    if (!customerId) {
+      setError("Please select a customer.");
+      return;
+    }
+
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      setError("Enter a valid payment amount.");
+      return;
+    }
+
+    if (!paymentDate) {
+      setError("Please select payment date.");
+      return;
+    }
+
+    if (allocatedAmount > paymentAmount + 0.001) {
+      setError("Allocated amount cannot exceed payment amount.");
+      return;
+    }
+
+    const selectedAllocations = Object.entries(allocations)
+      .filter(([, value]) => Number(value) > 0)
+      .map(([invoiceId, value]) => ({
+        invoiceId,
+        amount: Number(value),
+      }));
+
+    for (const allocation of selectedAllocations) {
+      const invoice = customerInvoices.find(
+        (item) => item._id === allocation.invoiceId
+      );
+
+      if (!invoice) {
+        setError("An allocated invoice is no longer available.");
+        return;
+      }
+
+      if (
+        !Number.isFinite(allocation.amount) ||
+        allocation.amount <= 0 ||
+        allocation.amount > Number(invoice.balanceDue) + 0.001
+      ) {
+        setError(`Invalid allocation for invoice ${invoice.invoiceNumber}.`);
+        return;
+      }
+    }
+
+    try {
+      setSaving(true);
+
+      const response = await fetch("/api/admin/billing/customer-payments", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          customerId,
+          amount: paymentAmount,
+          paymentDate,
+          paymentMode,
+          transactionReference: transactionReference.trim(),
+          allocations: selectedAllocations,
+          notes: notes.trim(),
+        }),
+      });
+
+      const result: ApiResponse<{
+        payment: Payment;
+      }> = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to record payment.");
+      }
+
+      setSuccess(
+        `Payment ${result.data?.payment?.paymentNumber || ""} recorded successfully.`
+      );
+
+      setShowForm(false);
+      resetForm();
+
+      await fetchData(true);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Payment could not be recorded."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+
+const handleCancelPayment = async (payment: Payment) => {
+  if (payment.status !== "POSTED") {
+    setError("Only posted payments can be cancelled.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    `Are you sure you want to cancel receipt ${payment.paymentNumber} for ${money(payment.amount)}? This will reverse its invoice allocation and customer ledger entry.`
+  );
+
+  if (!confirmed) return;
+
+  const reason = window.prompt(
+    "Enter cancellation reason (minimum 5 characters):"
+  );
+
+  if (reason === null) return;
+
+  if (reason.trim().length < 5) {
+    setError("Cancellation reason must be at least 5 characters.");
+    return;
+  }
+
+  try {
+    setCancellingId(payment._id);
+    setError("");
+    setSuccess("");
+
+    const response = await fetch(
+      `/api/admin/billing/customer-payments/${payment._id}`,
+      {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          action: "CANCEL",
+          reason: reason.trim(),
+        }),
+      }
+    );
+
+    const result: ApiResponse<unknown> = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || "Unable to cancel payment.");
+    }
+
+    setSuccess(`Receipt ${payment.paymentNumber} cancelled successfully.`);
+
+    await fetchData(true);
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Payment cancellation failed."
+    );
+  } finally {
+    setCancellingId(null);
+  }
+};
+  
+
+  return (
+    <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-10">
+      {/* HEADER */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600">
+            <span className="h-2 w-2 rounded-full bg-blue-600" />
+            GST Billing / Customer Payments
+          </div>
+
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            Customer Payments
+          </h1>
+
+          <p className="mt-1 text-sm text-slate-500">
+            Receive payments, allocate invoices and manage advance receipts.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/admin/billing"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <ArrowLeft size={16} />
+            Dashboard
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => fetchData(true)}
+            disabled={loading || refreshing}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
+            Refresh
+          </button>
+
+          <button
+            type="button"
+            onClick={openForm}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700"
+          >
+            <Plus size={17} />
+            Receive Payment
+          </button>
+        </div>
+      </div>
+
+      {/* ALERTS */}
+      {error && !showForm && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          <AlertCircle size={19} className="mt-0.5 shrink-0" />
+          <div className="flex-1">{error}</div>
+          <button onClick={() => setError("")} aria-label="Dismiss error">
+            <X size={17} />
+          </button>
+        </div>
+      )}
+
+      {success && (
+        <div className="flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+          <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
+          <div className="flex-1">{success}</div>
+          <button onClick={() => setSuccess("")} aria-label="Dismiss message">
+            <X size={17} />
+          </button>
+        </div>
+      )}
+
+      {/* SUMMARY */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard
+          title="Total Received"
+          value={money(totalReceived)}
+          note="Posted customer payments"
+          icon={IndianRupee}
+          iconClass="bg-blue-50 text-blue-600"
+        />
+
+        <SummaryCard
+          title="Allocated Amount"
+          value={money(totalAllocated)}
+          note="Adjusted against invoices"
+          icon={Receipt}
+          iconClass="bg-green-50 text-green-600"
+        />
+
+        <SummaryCard
+          title="Advance Received"
+          value={money(totalAdvance)}
+          note="Unallocated payment amount"
+          icon={Wallet}
+          iconClass="bg-purple-50 text-purple-600"
+        />
+
+        <SummaryCard
+          title="Total Receipts"
+          value={String(
+            payments.filter((payment) => payment.status === "POSTED").length
+          )}
+          note="Successfully posted receipts"
+          icon={CreditCard}
+          iconClass="bg-amber-50 text-amber-600"
+        />
+      </section>
+
+      {/* PAYMENT HISTORY */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-bold text-slate-900">Payment History</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              View customer receipts and invoice allocations.
+            </p>
+          </div>
+
+          <div className="relative w-full sm:max-w-xs">
+            <Search
+              size={17}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Search receipt, customer..."
+              className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            />
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="space-y-3 p-5">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div
+                key={index}
+                className="h-16 animate-pulse rounded-xl bg-slate-100"
+              />
+            ))}
+          </div>
+        ) : paginatedPayments.length === 0 ? (
+          <div className="px-5 py-16 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+              <Banknote size={27} />
+            </div>
+
+            <h3 className="mt-4 font-bold text-slate-800">No payments found</h3>
+
+            <p className="mt-1 text-sm text-slate-500">
+              {search
+                ? "Try another search term."
+                : "Start by recording your first customer payment."}
+            </p>
+
+            {!search && (
+              <button
+                onClick={openForm}
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                <Plus size={16} />
+                Receive Payment
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1050px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-5 py-4">Receipt Details</th>
+                    <th className="px-5 py-4">Customer</th>
+                    <th className="px-5 py-4">Payment Date</th>
+                    <th className="px-5 py-4">Mode</th>
+                    <th className="px-5 py-4 text-right">Amount</th>
+                    <th className="px-5 py-4 text-right">Allocated</th>
+                    <th className="px-5 py-4 text-right">Advance</th>
+                    <th className="px-5 py-4">Status</th>
+                    <th className="px-5 py-4">Actions</th>
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y divide-slate-100">
+                  {paginatedPayments.map((payment) => {
+                    const customer = customers.find(
+                      (item) => item._id === payment.customerId
+                    );
+
+                    return (
+                      <tr
+                        key={payment._id}
+                        className="transition hover:bg-slate-50"
+                      >
+                        <td className="px-5 py-4">
+                          <p className="font-bold text-slate-800">
+                            {payment.paymentNumber}
+                          </p>
+                          {payment.transactionReference && (
+                            <p className="mt-1 text-xs text-slate-400">
+                              Ref: {payment.transactionReference}
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <p className="font-semibold text-slate-800">
+                            {customer?.customerName || "Customer"}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {customer?.phone || "—"}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4 text-slate-600">
+                          {formatDate(payment.paymentDate)}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
+                            {payment.paymentMode?.replaceAll("_", " ")}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-right font-bold text-slate-900">
+                          {money(payment.amount)}
+                        </td>
+
+                        <td className="px-5 py-4 text-right font-medium text-green-700">
+                          {money(payment.allocatedAmount)}
+                        </td>
+
+                        <td className="px-5 py-4 text-right font-medium text-purple-700">
+                          {money(payment.advanceAmount)}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs font-bold ${statusStyle(payment.status)}`}
+                          >
+                            {payment.status}
+                          </span>
+                        </td>
+
+                        {/* Actions */}
+                        <td className="px-5 py-4 text-center">
+                          {payment.status === "POSTED" ? (
+                            <button
+                              type="button"
+                              onClick={() => handleCancelPayment(payment)}
+                              disabled={cancellingId !== null}
+                              className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <Ban size={14} />
+                              {cancellingId === payment._id
+                                ? "Cancelling..."
+                                : "Cancel"}
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400">
+                              No action
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-col justify-between gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
+              <p className="text-xs text-slate-500">
+                Showing{" "}
+                {Math.min((page - 1) * PAGE_SIZE + 1, filteredPayments.length)}{" "}
+                to {Math.min(page * PAGE_SIZE, filteredPayments.length)} of{" "}
+                {filteredPayments.length} receipts
+              </p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPage((value) => Math.max(1, value - 1))}
+                  disabled={page <= 1}
+                  className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft size={17} />
+                </button>
+
+                <span className="px-2 text-sm font-semibold text-slate-700">
+                  {page} / {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPage((value) => Math.min(totalPages, value + 1))
+                  }
+                  disabled={page >= totalPages}
+                  className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                  aria-label="Next page"
+                >
+                  <ChevronRight size={17} />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* RECEIVE PAYMENT MODAL */}
+      {showForm && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6">
+          <div className="my-auto w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Receive Customer Payment
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Record payment and allocate it to outstanding invoices.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeForm}
+                disabled={saving}
+                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                aria-label="Close payment form"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={submitPayment}>
+              <div className="max-h-[72vh] space-y-6 overflow-y-auto p-5 sm:p-6">
+                {error && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                  >
+                    <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                    {error}
+                  </div>
+                )}
+
+                {/* PAYMENT DETAILS */}
+                <section className="space-y-4">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                      <Wallet size={18} />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-slate-900">
+                        Payment Details
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        Enter customer and received amount.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <label className="mb-2 block text-sm font-semibold text-slate-700">
+                        Select Customer <span className="text-red-500">*</span>
+                      </label>
+
+                      <select
+                        required
+                        value={customerId}
+                        onChange={(event) => {
+                          setCustomerId(event.target.value);
+                          setAllocations({});
+                        }}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                      >
+                        <option value="">Choose customer</option>
+                        {customers.map((customer) => (
+                          <option key={customer._id} value={customer._id}>
+                            {customer.customerName}
+                            {customer.phone ? ` — ${customer.phone}` : ""}
+                          </option>
+                        ))}
+                      </select>
+
+                      {customers.length === 0 && (
+                        <p className="mt-2 text-xs text-amber-600">
+                          No customers found. Add a customer first.
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-2 block text-sm font-semibold text-slate-700">
+                        Received Amount (₹) *
+                      </label>
+                      <input
+                        required
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={amount}
+                        onChange={(event) => setAmount(event.target.value)}
+                        placeholder="Enter amount"
+                        className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-2 block text-sm font-semibold text-slate-700">
+                        Payment Date *
+                      </label>
+                      <div className="relative">
+                        <CalendarDays
+                          size={17}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                        />
+                        <input
+                          required
+                          type="date"
+                          value={paymentDate}
+                          onChange={(event) =>
+                            setPaymentDate(event.target.value)
+                          }
+                          className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-2 block text-sm font-semibold text-slate-700">
+                        Payment Mode *
+                      </label>
+                      <select
+                        required
+                        value={paymentMode}
+                        onChange={(event) => setPaymentMode(event.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
+                      >
+                        {paymentModes.map((mode) => (
+                          <option key={mode.value} value={mode.value}>
+                            {mode.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-2 block text-sm font-semibold text-slate-700">
+                        Transaction / Reference Number
+                      </label>
+                      <input
+                        value={transactionReference}
+                        onChange={(event) =>
+                          setTransactionReference(event.target.value)
+                        }
+                        placeholder="UPI / UTR / Cheque number"
+                        maxLength={100}
+                        className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                {/* INVOICE ALLOCATION */}
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-bold text-slate-900">
+                        Invoice Allocation
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Allocate payment to one or more issued invoices.
+                      </p>
+                    </div>
+
+                    <span className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
+                      Optional
+                    </span>
+                  </div>
+
+                  {!customerId ? (
+                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-7 text-center">
+                      <UserRound size={25} className="mx-auto text-slate-400" />
+                      <p className="mt-2 text-sm font-semibold text-slate-700">
+                        Select a customer first
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Outstanding invoices will appear here.
+                      </p>
+                    </div>
+                  ) : customerInvoices.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-7 text-center">
+                      <Receipt size={25} className="mx-auto text-slate-400" />
+                      <p className="mt-2 text-sm font-semibold text-slate-700">
+                        No outstanding invoices
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        You can still record this as an advance payment.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="w-full min-w-[650px] text-left text-sm">
+                        <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                          <tr>
+                            <th className="px-4 py-3">Invoice</th>
+                            <th className="px-4 py-3">Date</th>
+                            <th className="px-4 py-3 text-right">
+                              Invoice Total
+                            </th>
+                            <th className="px-4 py-3 text-right">
+                              Balance Due
+                            </th>
+                            <th className="px-4 py-3">Allocate (₹)</th>
+                          </tr>
+                        </thead>
+
+                        <tbody className="divide-y divide-slate-100">
+                          {customerInvoices.map((invoice) => (
+                            <tr key={invoice._id}>
+                              <td className="px-4 py-3 font-semibold text-slate-800">
+                                {invoice.invoiceNumber}
+                              </td>
+
+                              <td className="px-4 py-3 text-slate-500">
+                                {formatDate(invoice.invoiceDate)}
+                              </td>
+
+                              <td className="px-4 py-3 text-right text-slate-600">
+                                {money(invoice.grandTotal)}
+                              </td>
+
+                              <td className="px-4 py-3 text-right font-semibold text-red-600">
+                                {money(invoice.balanceDue)}
+                              </td>
+
+                              <td className="px-4 py-3">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max={Number(invoice.balanceDue)}
+                                  step="0.01"
+                                  value={allocations[invoice._id] ?? ""}
+                                  onChange={(event) =>
+                                    updateAllocation(
+                                      invoice,
+                                      event.target.value
+                                    )
+                                  }
+                                  placeholder="0.00"
+                                  className="w-32 rounded-lg border border-slate-200 px-2.5 py-2 text-right text-sm outline-none focus:border-blue-500"
+                                />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                {/* SUMMARY */}
+                <section className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4 sm:p-5">
+                  <h3 className="font-bold text-slate-900">Payment Summary</h3>
+
+                  <div className="mt-4 space-y-3">
+                    <div className="flex justify-between gap-3 text-sm">
+                      <span className="text-slate-600">Received Amount</span>
+                      <span className="font-bold text-slate-900">
+                        {money(paymentAmount)}
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between gap-3 text-sm">
+                      <span className="text-slate-600">
+                        Total Invoice Allocation
+                      </span>
+                      <span className="font-semibold text-green-700">
+                        {money(allocatedAmount)}
+                      </span>
+                    </div>
+
+                    <div className="border-t border-blue-100 pt-3">
+                      <div className="flex justify-between gap-3">
+                        <span className="font-semibold text-slate-700">
+                          Advance Amount
+                        </span>
+                        <span className="text-lg font-extrabold text-purple-700">
+                          {money(advanceAmount)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {allocatedAmount > paymentAmount + 0.001 && (
+                      <p className="text-xs font-semibold text-red-600">
+                        Allocation exceeds received amount. Please correct it.
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                {/* NOTES */}
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-slate-700">
+                    Notes
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    maxLength={1000}
+                    placeholder="Add payment notes (optional)"
+                    className="w-full resize-y rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              {/* FOOTER */}
+              <div className="flex flex-col-reverse justify-between gap-3 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
+                <p className="text-xs text-slate-500">
+                  {selectedCustomer
+                    ? `Customer: ${selectedCustomer.customerName}`
+                    : "Select a customer to continue."}
+                </p>
+
+                <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={closeForm}
+                    disabled={saving}
+                    className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={
+                      saving ||
+                      !customerId ||
+                      paymentAmount <= 0 ||
+                      allocatedAmount > paymentAmount + 0.001
+                    }
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {saving ? (
+                      <>
+                        <Loader2 size={17} className="animate-spin" />
+                        Recording...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 size={17} />
+                        Record Payment
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+
+====================================================
+FILE: app/admin/billing/debit-notes/page.tsx
+====================================================
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Plus,
+  Search,
+  RefreshCw,
+  Eye,
+  FileText,
+  IndianRupee,
+  CalendarDays,
+  AlertCircle,
+} from "lucide-react";
+
+type DebitNote = {
+  _id: string;
+  debitNoteNumber: string;
+  debitNoteDate: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  customerSnapshot?: {
+    customerName?: string;
+    name?: string;
+    companyName?: string;
+  };
+  reason?: string;
+  grandTotal: number;
+  status: "DRAFT" | "ISSUED" | "CANCELLED";
+};
+
+type Pagination = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+};
+
+const money = (value: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+
+const formatDate = (value: string) => {
+  if (!value) return "—";
+
+  return new Date(value).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const statusStyle = (status: string) => {
+  switch (status) {
+    case "ISSUED":
+      return "bg-green-100 text-green-700";
+    case "DRAFT":
+      return "bg-yellow-100 text-yellow-700";
+    case "CANCELLED":
+      return "bg-red-100 text-red-700";
+    default:
+      return "bg-gray-100 text-gray-700";
+  }
+};
+
+export default function DebitNotesPage() {
+  const router = useRouter();
+
+  const [debitNotes, setDebitNotes] = useState<DebitNote[]>([]);
+  const [pagination, setPagination] = useState<Pagination>({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 1,
+  });
+
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const fetchDebitNotes = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const params = new URLSearchParams({
+        page: String(pagination.page),
+        limit: String(pagination.limit),
+      });
+
+      if (search.trim()) params.set("search", search.trim());
+      if (status) params.set("status", status);
+
+      const response = await fetch(
+        `/api/admin/billing/debit-notes?${params.toString()}`,
+        {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to fetch Debit Notes.");
+      }
+
+      setDebitNotes(result.data?.debitNotes || []);
+      setPagination((previous) => ({
+        ...previous,
+        ...(result.data?.pagination || {}),
+      }));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to load Debit Notes."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [pagination.page, pagination.limit, search, status]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchDebitNotes();
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [fetchDebitNotes]);
+
+  const handleSearch = (value: string) => {
+    setSearch(value);
+    setPagination((previous) => ({ ...previous, page: 1 }));
+  };
+
+  const handleStatus = (value: string) => {
+    setStatus(value);
+    setPagination((previous) => ({ ...previous, page: 1 }));
+  };
+
+  const totalAmount = debitNotes.reduce(
+    (sum, note) => sum + Number(note.grandTotal || 0),
+    0
+  );
+
+  const getCustomerName = (note: DebitNote) =>
+    note.customerSnapshot?.companyName ||
+    note.customerSnapshot?.customerName ||
+    note.customerSnapshot?.name ||
+    "Customer";
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Debit Notes</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Manage debit notes and customer billing adjustments.
+          </p>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            onClick={fetchDebitNotes}
+            disabled={loading}
+            className="flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50"
+          >
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            Refresh
+          </button>
+
+          <button
+            onClick={() => router.push("/admin/billing/debit-notes/new")}
+            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            <Plus size={17} />
+            Create Debit Note
+          </button>
+        </div>
+      </div>
+
+      {/* Summary */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border bg-white p-5 shadow-sm">
+          <div className="flex items-center gap-2 text-sm text-gray-500">
+            <FileText size={18} />
+            Total Debit Notes
+          </div>
+          <p className="mt-2 text-2xl font-bold text-gray-900">
+            {pagination.total}
+          </p>
+        </div>
+
+        <div className="rounded-xl border bg-white p-5 shadow-sm">
+          <div className="flex items-center gap-2 text-sm text-gray-500">
+            <IndianRupee size={18} />
+            Current Page Amount
+          </div>
+          <p className="mt-2 text-2xl font-bold text-gray-900">
+            {money(totalAmount)}
+          </p>
+        </div>
+
+        <div className="rounded-xl border bg-white p-5 shadow-sm">
+          <div className="flex items-center gap-2 text-sm text-gray-500">
+            <CalendarDays size={18} />
+            Current Page
+          </div>
+          <p className="mt-2 text-2xl font-bold text-gray-900">
+            {pagination.page} / {pagination.totalPages || 1}
+          </p>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-col gap-3 rounded-xl border bg-white p-4 shadow-sm sm:flex-row">
+        <div className="relative flex-1">
+          <Search
+            size={18}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+          />
+          <input
+            value={search}
+            onChange={(event) => handleSearch(event.target.value)}
+            placeholder="Search debit note, invoice..."
+            className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
+          />
+        </div>
+
+        <select
+          value={status}
+          onChange={(event) => handleStatus(event.target.value)}
+          className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-blue-500"
+        >
+          <option value="">All Status</option>
+          <option value="DRAFT">Draft</option>
+          <option value="ISSUED">Issued</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+      </div>
+
+      {/* Error */}
+      {error && (
+        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
+          <AlertCircle size={20} className="mt-0.5 shrink-0" />
+          <div>
+            <p className="font-semibold">Unable to load Debit Notes</p>
+            <p className="mt-1 text-sm">{error}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Table */}
+      <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b px-5 py-4">
+          <h2 className="font-semibold text-gray-900">Debit Note Records</h2>
+          <span className="text-xs text-gray-500">
+            {pagination.total} records
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-left text-sm">
+            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+              <tr>
+                <th className="px-5 py-4">Debit Note</th>
+                <th className="px-5 py-4">Invoice</th>
+                <th className="px-5 py-4">Customer</th>
+                <th className="px-5 py-4">Date</th>
+                <th className="px-5 py-4">Amount</th>
+                <th className="px-5 py-4">Status</th>
+                <th className="px-5 py-4 text-right">Action</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-gray-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-12 text-center">
+                    <div className="flex items-center justify-center gap-2 text-gray-500">
+                      <RefreshCw size={17} className="animate-spin" />
+                      Loading Debit Notes...
+                    </div>
+                  </td>
+                </tr>
+              ) : debitNotes.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="px-5 py-12 text-center text-gray-500"
+                  >
+                    No Debit Notes found.
+                  </td>
+                </tr>
+              ) : (
+                debitNotes.map((note) => (
+                  <tr key={note._id} className="hover:bg-gray-50">
+                    <td className="px-5 py-4">
+                      <p className="font-semibold text-gray-900">
+                        {note.debitNoteNumber || "—"}
+                      </p>
+                    </td>
+
+                    <td className="px-5 py-4">{note.invoiceNumber || "—"}</td>
+
+                    <td className="px-5 py-4">
+                      <p className="font-medium text-gray-800">
+                        {getCustomerName(note)}
+                      </p>
+                    </td>
+
+                    <td className="px-5 py-4">
+                      {formatDate(note.debitNoteDate)}
+                    </td>
+
+                    <td className="px-5 py-4 font-semibold text-gray-900">
+                      {money(note.grandTotal)}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <span
+                        className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusStyle(
+                          note.status
+                        )}`}
+                      >
+                        {note.status}
+                      </span>
+                    </td>
+
+                    <td className="px-5 py-4 text-right">
+                      <button
+                        onClick={() =>
+                          router.push(`/admin/billing/debit-notes/${note._id}`)
+                        }
+                        className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100"
+                      >
+                        <Eye size={15} />
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <div className="flex flex-col justify-between gap-3 border-t px-5 py-4 sm:flex-row sm:items-center">
+          <p className="text-xs text-gray-500">
+            Showing {debitNotes.length} of {pagination.total} records
+          </p>
+
+          <div className="flex items-center gap-2">
+            <button
+              disabled={pagination.page <= 1 || loading}
+              onClick={() =>
+                setPagination((previous) => ({
+                  ...previous,
+                  page: previous.page - 1,
+                }))
+              }
+              className="rounded-lg border px-3 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Previous
+            </button>
+
+            <span className="text-xs text-gray-600">
+              Page {pagination.page} of {pagination.totalPages || 1}
+            </span>
+
+            <button
+              disabled={pagination.page >= pagination.totalPages || loading}
+              onClick={() =>
+                setPagination((previous) => ({
+                  ...previous,
+                  page: previous.page + 1,
+                }))
+              }
+              className="rounded-lg border px-3 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+
+====================================================
+FILE: app/admin/billing/purchase-returns/page.tsx
+====================================================
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Search,
+  RefreshCw,
+  Eye,
+  FileText,
+  IndianRupee,
+  Package,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  CalendarDays,
+} from "lucide-react";
+
+interface PurchaseReturn {
+  _id: string;
+  returnNumber: string;
+  supplierCreditNoteNumber?: string;
+  returnDate: string;
+  supplier?: {
+    supplierName?: string;
+    companyName?: string;
+    gstin?: string;
+  };
+  purchaseId?:
+    | {
+        _id?: string;
+        purchaseNumber?: string;
+        supplierInvoiceNumber?: string;
+      }
+    | string;
+  items?: Array<{
+    productName: string;
+    quantity: number;
+    unit?: string;
+  }>;
+  taxableValue: number;
+  totalCgst: number;
+  totalSgst: number;
+  totalIgst: number;
+  totalTax: number;
+  grandTotal: number;
+  returnStatus: "COMPLETED" | "CANCELLED";
+  createdAt: string;
+}
+
+interface ApiResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    returns: PurchaseReturn[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  };
+}
+
+const currency = (value: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+
+const formatDate = (value?: string) => {
+  if (!value) return "-";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "-";
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+function StatusBadge({ status }: { status: string }) {
+  const isCompleted = status === "COMPLETED";
+
+  return (
+    <span
+      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+        isCompleted ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
+      }`}
+    >
+      {status}
+    </span>
+  );
+}
+
+export default function PurchaseReturnsPage() {
+  const [returns, setReturns] = useState<PurchaseReturn[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+
+  const fetchReturns = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: "10",
+      });
+
+      if (search.trim()) params.set("search", search.trim());
+      if (status) params.set("status", status);
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
+
+      const response = await fetch(
+        `/api/admin/billing/purchase-returns?${params.toString()}`,
+        {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        }
+      );
+
+      const result: ApiResponse = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to fetch purchase returns.");
+      }
+
+      setReturns(result.data?.returns || []);
+      setTotal(result.data?.total || 0);
+      setTotalPages(result.data?.totalPages || 1);
+    } catch (err) {
+      setReturns([]);
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
+  }, [page, search, status, from, to]);
+
+  useEffect(() => {
+    const timer = setTimeout(fetchReturns, 300);
+    return () => clearTimeout(timer);
+  }, [fetchReturns]);
+
+  const resetFilters = () => {
+    setSearch("");
+    setStatus("");
+    setFrom("");
+    setTo("");
+    setPage(1);
+  };
+
+  const currentPageAmount = returns.reduce(
+    (sum, item) => sum + Number(item.grandTotal || 0),
+    0
+  );
+
+  const currentPageQuantity = returns.reduce(
+    (sum, item) =>
+      sum +
+      (item.items || []).reduce(
+        (itemSum, product) => itemSum + Number(product.quantity || 0),
+        0
+      ),
+    0
+  );
+
+  const getSupplierName = (item: PurchaseReturn) =>
+    item.supplier?.supplierName ||
+    item.supplier?.companyName ||
+    "Unknown Supplier";
+
+  const getPurchaseNumber = (item: PurchaseReturn) =>
+    typeof item.purchaseId === "object"
+      ? item.purchaseId?.purchaseNumber || "-"
+      : "-";
+
+  return (
+    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+      {/* HEADER */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2 text-sm text-gray-500">
+            <Link href="/admin/billing" className="hover:text-blue-600">
+              Billing
+            </Link>
+            <span>/</span>
+            <Link
+              href="/admin/billing/purchases"
+              className="hover:text-blue-600"
+            >
+              Purchases
+            </Link>
+            <span>/</span>
+            <span>Purchase Returns</span>
+          </div>
+
+          <h1 className="mt-2 text-2xl font-bold text-gray-900">
+            Purchase Returns
+          </h1>
+
+          <p className="mt-1 text-sm text-gray-500">
+            Manage supplier purchase returns, GST adjustments and return notes.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={fetchReturns}
+          disabled={loading}
+          className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        >
+          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+          Refresh
+        </button>
+      </div>
+
+      {/* SUMMARY CARDS */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Total Return Records</p>
+              <h2 className="mt-2 text-2xl font-bold text-gray-900">{total}</h2>
+            </div>
+            <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
+              <FileText size={24} />
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">
+                Current Page Return Amount
+              </p>
+              <h2 className="mt-2 text-xl font-bold text-green-700">
+                {currency(currentPageAmount)}
+              </h2>
+            </div>
+            <div className="rounded-xl bg-green-50 p-3 text-green-600">
+              <IndianRupee size={24} />
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Current Page Returned Qty</p>
+              <h2 className="mt-2 text-2xl font-bold text-gray-900">
+                {currentPageQuantity}
+              </h2>
+            </div>
+            <div className="rounded-xl bg-purple-50 p-3 text-purple-600">
+              <Package size={24} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* FILTERS */}
+      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+          <div className="relative xl:col-span-2">
+            <Search
+              size={18}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search return, purchase or supplier..."
+              className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            />
+          </div>
+
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+          >
+            <option value="">All Return Status</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              setPage(1);
+            }}
+            aria-label="From date"
+            className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+          />
+
+          <input
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setPage(1);
+            }}
+            aria-label="To date"
+            className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+          />
+        </div>
+
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="inline-flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-blue-600"
+          >
+            <RotateCcw size={15} />
+            Reset Filters
+          </button>
+        </div>
+      </div>
+
+      {/* ERROR */}
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* TABLE */}
+      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+          <div>
+            <h2 className="font-semibold text-gray-900">
+              All Purchase Returns
+            </h2>
+            <p className="mt-1 text-xs text-gray-500">{total} records found</p>
+          </div>
+          <RotateCcw size={21} className="text-gray-400" />
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1050px] text-left text-sm">
+            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+              <tr>
+                <th className="px-5 py-4">Return Details</th>
+                <th className="px-5 py-4">Purchase Bill</th>
+                <th className="px-5 py-4">Supplier</th>
+                <th className="px-5 py-4">Return Date</th>
+                <th className="px-5 py-4">Items</th>
+                <th className="px-5 py-4 text-right">Return Amount</th>
+                <th className="px-5 py-4">Status</th>
+                <th className="px-5 py-4 text-right">Action</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-gray-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="px-5 py-16 text-center">
+                    <RefreshCw
+                      size={25}
+                      className="mx-auto animate-spin text-blue-600"
+                    />
+                    <p className="mt-3 text-gray-500">
+                      Loading purchase returns...
+                    </p>
+                  </td>
+                </tr>
+              ) : returns.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-5 py-16 text-center">
+                    <CalendarDays size={36} className="mx-auto text-gray-300" />
+                    <p className="mt-3 font-medium text-gray-700">
+                      No purchase returns found
+                    </p>
+                    <p className="mt-1 text-xs text-gray-500">
+                      Purchase returns will appear here after they are created.
+                    </p>
+                    <Link
+                      href="/admin/billing/purchases"
+                      className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                    >
+                      <Package size={16} />
+                      View Purchases
+                    </Link>
+                  </td>
+                </tr>
+              ) : (
+                returns.map((item) => (
+                  <tr key={item._id} className="transition hover:bg-gray-50">
+                    <td className="px-5 py-4">
+                      <p className="font-semibold text-gray-900">
+                        {item.returnNumber}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500">
+                        Credit Note: {item.supplierCreditNoteNumber || "-"}
+                      </p>
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <p className="font-medium text-gray-800">
+                        {getPurchaseNumber(item)}
+                      </p>
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <p className="font-medium text-gray-800">
+                        {getSupplierName(item)}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500">
+                        GSTIN: {item.supplier?.gstin || "N/A"}
+                      </p>
+                    </td>
+
+                    <td className="px-5 py-4 text-gray-600">
+                      {formatDate(item.returnDate)}
+                    </td>
+
+                    <td className="px-5 py-4 text-gray-700">
+                      {item.items?.length || 0} lines
+                      <p className="mt-1 text-xs text-gray-500">
+                        {(item.items || []).reduce(
+                          (sum, product) => sum + Number(product.quantity || 0),
+                          0
+                        )}{" "}
+                        units
+                      </p>
+                    </td>
+
+                    <td className="px-5 py-4 text-right font-semibold text-gray-900">
+                      {currency(item.grandTotal)}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <StatusBadge status={item.returnStatus} />
+                    </td>
+
+                    <td className="px-5 py-4 text-right">
+                      <Link
+                        href={`/admin/billing/purchase-returns/${item._id}`}
+                        className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-xs font-medium text-gray-700 hover:border-blue-500 hover:text-blue-600"
+                      >
+                        <Eye size={15} />
+                        View
+                      </Link>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* PAGINATION */}
+        <div className="flex flex-col gap-3 border-t border-gray-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-gray-500">
+            Page {page} of {totalPages}
+          </p>
+
+          <div className="flex items-center gap-2">
+            <button
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((prev) => prev - 1)}
+              className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={16} />
+              Previous
+            </button>
+
+            <button
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((prev) => prev + 1)}
+              className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+

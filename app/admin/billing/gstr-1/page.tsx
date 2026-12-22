@@ -451,7 +451,7 @@ export default function Gstr1Page() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600">
-            <Link href="/admin/billing" className="hover:underline">
+            <Link href="/admin/distributor" className="hover:underline">
               GST Billing
             </Link>
             <span>/</span>
@@ -469,7 +469,7 @@ export default function Gstr1Page() {
         </div>
 
         <Link
-          href="/admin/billing"
+          href="/admin/distributor"
           className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           <ArrowLeft size={16} />
@@ -554,7 +554,7 @@ export default function Gstr1Page() {
                 <p className="mt-2 text-xs text-slate-500">
                   No active Business Profile found.{" "}
                   <Link
-                    href="/admin/billing/settings"
+                    href="/admin/gst/business-profiles"
                     className="font-semibold text-blue-600 hover:underline"
                   >
                     Create Business Profile

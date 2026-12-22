@@ -248,7 +248,7 @@ export default function CreditNoteDetailsPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <button
-            onClick={() => router.push("/admin/billing/credit-notes")}
+            onClick={() => router.push("/admin/distributor/sales-returns")}
             className="mb-3 flex items-center gap-2 text-sm text-gray-500 hover:text-black"
           >
             <ArrowLeft size={17} />

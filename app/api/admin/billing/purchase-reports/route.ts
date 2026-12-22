@@ -4,6 +4,8 @@ import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
 import { getAuthUser } from "@/lib/auth";
+
+import BusinessProfile from "@/models/BusinessProfile";
 import BillingPurchase from "@/models/BillingPurchase";
 
 export const runtime = "nodejs";
@@ -17,7 +19,12 @@ function respond(
 ) {
   return NextResponse.json(
     { success, message, data },
-    { status }
+    {
+      status,
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+      },
+    }
   );
 }
 
@@ -32,7 +39,14 @@ function validDate(value: string | null, endOfDay = false) {
     `${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`
   );
 
-  if (Number.isNaN(date.getTime())) return null;
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  // Reject impossible calendar dates such as 2026-02-31.
+  if (date.toISOString().slice(0, 10) !== value) {
+    return null;
+  }
 
   return date;
 }
@@ -45,6 +59,7 @@ export async function GET(request: NextRequest) {
   try {
     await connectDB();
 
+    // 1. Admin authentication
     const admin = await getAuthUser("admin-token");
 
     if (
@@ -52,63 +67,134 @@ export async function GET(request: NextRequest) {
       admin.role !== "admin" ||
       !mongoose.Types.ObjectId.isValid(admin.id)
     ) {
-      return respond(false, "Unauthorized admin access.", null, 401);
+      return respond(
+        false,
+        "Unauthorized admin access.",
+        null,
+        401
+      );
     }
 
+    const ownerId = new mongoose.Types.ObjectId(admin.id);
     const params = request.nextUrl.searchParams;
 
+    // 2. Request filters
     const from = params.get("from");
     const to = params.get("to");
-    const businessProfileId = params.get("businessProfileId");
-    const supplierId = params.get("supplierId");
+    const rawBusinessProfileId = params.get("businessProfileId");
+    const rawSupplierId = params.get("supplierId");
 
+    // 3. Business Profile ID is mandatory
+    if (
+      !rawBusinessProfileId ||
+      !mongoose.Types.ObjectId.isValid(rawBusinessProfileId)
+    ) {
+      return respond(
+        false,
+        "A valid Business Profile ID is required.",
+        null,
+        400
+      );
+    }
+
+    const profileId = new mongoose.Types.ObjectId(
+      rawBusinessProfileId
+    );
+
+    // 4. Verify profile ownership and active status
+    const businessProfile = await BusinessProfile.findOne({
+      _id: profileId,
+      ownerId,
+      isActive: true,
+    })
+      .select("_id")
+      .lean();
+
+    if (!businessProfile) {
+      return respond(
+        false,
+        "Business Profile not found or inactive.",
+        null,
+        404
+      );
+    }
+
+    // 5. Date validation
     const startDate = validDate(from);
     const endDate = validDate(to, true);
 
     if (from && !startDate) {
-      return respond(false, "Invalid start date. Use YYYY-MM-DD.", null, 400);
+      return respond(
+        false,
+        "Invalid start date. Use YYYY-MM-DD.",
+        null,
+        400
+      );
     }
 
     if (to && !endDate) {
-      return respond(false, "Invalid end date. Use YYYY-MM-DD.", null, 400);
+      return respond(
+        false,
+        "Invalid end date. Use YYYY-MM-DD.",
+        null,
+        400
+      );
     }
 
     if (startDate && endDate && startDate > endDate) {
-      return respond(false, "Start date cannot be after end date.", null, 400);
+      return respond(
+        false,
+        "Start date cannot be after end date.",
+        null,
+        400
+      );
     }
 
+    // 6. Mandatory owner + business profile isolation
     const filter: Record<string, any> = {
-      ownerId: admin.id,
+      ownerId,
+      businessProfileId: profileId,
       purchaseStatus: "RECEIVED",
     };
 
-    if (businessProfileId) {
-      if (!mongoose.Types.ObjectId.isValid(businessProfileId)) {
-        return respond(false, "Invalid business profile ID.", null, 400);
+    // 7. Optional supplier filter
+    if (rawSupplierId) {
+      if (!mongoose.Types.ObjectId.isValid(rawSupplierId)) {
+        return respond(
+          false,
+          "Invalid supplier ID.",
+          null,
+          400
+        );
       }
 
-      filter.businessProfileId = businessProfileId;
+      filter.supplierId = new mongoose.Types.ObjectId(
+        rawSupplierId
+      );
     }
 
-    if (supplierId) {
-      if (!mongoose.Types.ObjectId.isValid(supplierId)) {
-        return respond(false, "Invalid supplier ID.", null, 400);
-      }
-
-      filter.supplierId = supplierId;
-    }
-
+    // 8. Optional purchase date range
     if (startDate || endDate) {
       filter.purchaseDate = {};
 
-      if (startDate) filter.purchaseDate.$gte = startDate;
-      if (endDate) filter.purchaseDate.$lte = endDate;
+      if (startDate) {
+        filter.purchaseDate.$gte = startDate;
+      }
+
+      if (endDate) {
+        filter.purchaseDate.$lte = endDate;
+      }
     }
 
+    // 9. Fetch only selected profile purchases
     const purchases = await BillingPurchase.find(filter)
-      .sort({ purchaseDate: -1, createdAt: -1 })
+      .sort({
+        purchaseDate: -1,
+        createdAt: -1,
+      })
       .lean();
 
+    // 10. Summary calculations
     let totalPurchase = 0;
     let totalTaxableValue = 0;
     let totalDiscount = 0;
@@ -143,7 +229,9 @@ export async function GET(request: NextRequest) {
       totalPaid += paid;
       totalOutstanding += balance;
 
+      // Monthly aggregation
       const purchaseDate = new Date(purchase.purchaseDate);
+
       const monthKey = `${purchaseDate.getFullYear()}-${String(
         purchaseDate.getMonth() + 1
       ).padStart(2, "0")}`;
@@ -175,6 +263,7 @@ export async function GET(request: NextRequest) {
 
       monthlyMap.set(monthKey, month);
 
+      // Supplier aggregation
       const supplierKey = String(purchase.supplierId);
 
       const supplierName =
@@ -202,6 +291,7 @@ export async function GET(request: NextRequest) {
       supplierMap.set(supplierKey, supplier);
     }
 
+    // 11. Format monthly report
     const monthly = Array.from(monthlyMap.values())
       .sort((a, b) => a.month.localeCompare(b.month))
       .map((item) => ({
@@ -214,6 +304,7 @@ export async function GET(request: NextRequest) {
         totalGst: roundMoney(item.totalGst),
       }));
 
+    // 12. Format supplier-wise report
     const supplierWise = Array.from(supplierMap.values())
       .sort((a, b) => b.purchaseAmount - a.purchaseAmount)
       .map((item) => ({
@@ -224,6 +315,7 @@ export async function GET(request: NextRequest) {
         balanceDue: roundMoney(item.balanceDue),
       }));
 
+    // 13. Final response
     return respond(
       true,
       "Purchase reports fetched successfully.",
@@ -231,8 +323,8 @@ export async function GET(request: NextRequest) {
         filters: {
           from: from || null,
           to: to || null,
-          businessProfileId: businessProfileId || null,
-          supplierId: supplierId || null,
+          businessProfileId: profileId.toString(),
+          supplierId: rawSupplierId || null,
         },
 
         summary: {

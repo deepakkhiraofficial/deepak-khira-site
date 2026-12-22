@@ -148,16 +148,16 @@ function getReferenceHref(
 
   switch (record.referenceModel) {
     case "BillingPurchase":
-      return `/admin/billing/purchases/${record.referenceId}`;
+      return `/admin/distributor/purchases/${record.referenceId}`;
 
     case "BillingInvoice":
-      return `/admin/billing/invoices/${record.referenceId}`;
+      return `/admin/distributor/invoices/${record.referenceId}`;
 
     case "BillingPurchaseReturn":
-      return `/admin/billing/purchase-returns/${record.referenceId}`;
+      return `/admin/distributor/purchase-returns/${record.referenceId}`;
 
     case "BillingCreditNote":
-      return `/admin/billing/credit-notes/${record.referenceId}`;
+      return `/admin/distributor/sales-returns/${record.referenceId}`;
 
     case "MANUAL":
       if (
