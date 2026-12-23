@@ -1,14 +1,13 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 import BusinessProfile from "@/models/BusinessProfile";
-import BillingInvoice from "@/models/BillingInvoice";
+import BillingInvoice from "@/models/BillingInvoice";  
 import BillingSalesOrder from "@/models/BillingSalesOrder";
-import BillingProduct from "@/models/BillingProduct";
+import BillingProduct from "@/models/BillingProduct";  
 import BillingCustomer from "@/models/BillingCustomer";
 import BillingCustomerLedger from "@/models/BillingCustomerLedger";
 import BillingStockLedger from "@/models/BillingStockLedger";
@@ -31,7 +30,7 @@ function respond(
     {
       status,
       headers: {
-        "Cache-Control": "no-store, max-age=0",
+        "Cache-Control": "no-store, max-age=0",        
       },
     }
   );
@@ -47,23 +46,23 @@ function safeCustomerSnapshot(snapshot: any) {
       snapshot?.customerName ||
       snapshot?.businessName ||
       "Customer",
-    businessName: snapshot?.businessName || "",
+    businessName: snapshot?.businessName || "",        
   };
 }
 
 function getIndianYearMonth(date: Date) {
-  const parts = new Intl.DateTimeFormat("en-IN", {
+  const parts = new Intl.DateTimeFormat("en-IN", {     
     timeZone: TIME_ZONE,
     year: "numeric",
     month: "2-digit",
   }).formatToParts(date);
 
   const year = Number(
-    parts.find((part) => part.type === "year")?.value
+    parts.find((part) => part.type === "year")?.value  
   );
 
   const month = Number(
-    parts.find((part) => part.type === "month")?.value
+    parts.find((part) => part.type === "month")?.value 
   );
 
   return { year, month };
@@ -71,18 +70,18 @@ function getIndianYearMonth(date: Date) {
 
 function getLastSixMonths() {
   const now = new Date();
-  const { year, month } = getIndianYearMonth(now);
+  const { year, month } = getIndianYearMonth(now);     
 
   const firstMonthDate = new Date(
     Date.UTC(year, month - 6, 1)
   );
 
-  const startYear = firstMonthDate.getUTCFullYear();
-  const startMonth = firstMonthDate.getUTCMonth();
+  const startYear = firstMonthDate.getUTCFullYear();   
+  const startMonth = firstMonthDate.getUTCMonth();     
 
   // Convert IST month boundary to UTC.
   const start = new Date(
-    Date.UTC(startYear, startMonth, 1) - IST_OFFSET_MS
+    Date.UTC(startYear, startMonth, 1) - IST_OFFSET_MS 
   );
 
   const months: Array<{
@@ -97,7 +96,7 @@ function getLastSixMonths() {
     );
 
     const currentYear = date.getUTCFullYear();
-    const currentMonth = date.getUTCMonth() + 1;
+    const currentMonth = date.getUTCMonth() + 1;       
 
     const key = `${currentYear}-${String(currentMonth).padStart(
       2,
@@ -122,7 +121,7 @@ function isValidObjectId(value: string | null): value is string {
   return Boolean(value && mongoose.Types.ObjectId.isValid(value));
 }
 
-export async function GET(request: NextRequest) {
+export async function GET(request: NextRequest) {      
   try {
     // --------------------------------------------------
     // 1. DATABASE CONNECTION
@@ -134,10 +133,12 @@ export async function GET(request: NextRequest) {
     // 2. ADMIN AUTHENTICATION
     // --------------------------------------------------
 
-    const admin = await getAuthUser("admin-token");
+    const admin = await requireAdminPermission(
+      "admin.distributor.access"
+    );
 
     if (
-      !admin ||
+      !admin?.id ||
       admin.role !== "admin" ||
       !mongoose.Types.ObjectId.isValid(admin.id)
     ) {
@@ -159,7 +160,7 @@ export async function GET(request: NextRequest) {
     if (!isValidObjectId(businessProfileId)) {
       return respond(
         false,
-        "A valid business profile is required.",
+        "A valid business profile is required.",       
         null,
         400
       );
@@ -182,13 +183,13 @@ export async function GET(request: NextRequest) {
     if (!businessProfile) {
       return respond(
         false,
-        "Business profile not found or inactive.",
+        "Business profile not found or inactive.",     
         null,
         404
       );
     }
 
-    // All distributor queries must use both filters.
+    // All distributor queries must use both filters.  
     const baseFilter = {
       ownerId: ownerObjectId,
       businessProfileId: profileObjectId,
@@ -236,27 +237,27 @@ export async function GET(request: NextRequest) {
             invoiceCount: { $sum: 1 },
 
             totalSales: {
-              $sum: { $ifNull: ["$grandTotal", 0] },
+              $sum: { $ifNull: ["$grandTotal", 0] },   
             },
 
             totalCollected: {
-              $sum: { $ifNull: ["$amountPaid", 0] },
+              $sum: { $ifNull: ["$amountPaid", 0] },   
             },
 
             totalOutstanding: {
-              $sum: { $ifNull: ["$balanceDue", 0] },
+              $sum: { $ifNull: ["$balanceDue", 0] },   
             },
 
             totalCgst: {
-              $sum: { $ifNull: ["$totalCgst", 0] },
+              $sum: { $ifNull: ["$totalCgst", 0] },    
             },
 
             totalSgst: {
-              $sum: { $ifNull: ["$totalSgst", 0] },
+              $sum: { $ifNull: ["$totalSgst", 0] },    
             },
 
             totalIgst: {
-              $sum: { $ifNull: ["$totalIgst", 0] },
+              $sum: { $ifNull: ["$totalIgst", 0] },    
             },
           },
         },
@@ -287,7 +288,7 @@ export async function GET(request: NextRequest) {
             },
 
             sales: {
-              $sum: { $ifNull: ["$grandTotal", 0] },
+              $sum: { $ifNull: ["$grandTotal", 0] },   
             },
 
             invoiceCount: { $sum: 1 },
@@ -361,7 +362,7 @@ export async function GET(request: NextRequest) {
             productCount: { $sum: 1 },
 
             totalStockUnits: {
-              $sum: { $ifNull: ["$currentStock", 0] },
+              $sum: { $ifNull: ["$currentStock", 0] }, 
             },
 
             lowStockCount: {
@@ -371,18 +372,18 @@ export async function GET(request: NextRequest) {
                     $and: [
                       {
                         $eq: [
-                          "$lowStockAlertEnabled",
+                          "$lowStockAlertEnabled",     
                           true,
                         ],
                       },
                       {
                         $lte: [
                           "$currentStock",
-                          "$minimumStockLevel",
+                          "$minimumStockLevel",        
                         ],
                       },
                       {
-                        $gt: ["$currentStock", 0],
+                        $gt: ["$currentStock", 0],     
                       },
                     ],
                   },
@@ -424,11 +425,11 @@ export async function GET(request: NextRequest) {
       // CUSTOMERS
       // ----------------------------------------------
 
-      BillingCustomer.countDocuments(baseFilter),
+      BillingCustomer.countDocuments(baseFilter),      
 
       // ----------------------------------------------
       // RECENT ISSUED INVOICES
-      // Exclude customer contact and address details.
+      // Exclude customer contact and address details. 
       // ----------------------------------------------
 
       BillingInvoice.find({
@@ -478,7 +479,7 @@ export async function GET(request: NextRequest) {
 
       // ----------------------------------------------
       // CUSTOMER LEDGER SUMMARY
-      // Informational only; not invoice outstanding.
+      // Informational only; not invoice outstanding.  
       // ----------------------------------------------
 
       BillingCustomerLedger.aggregate([
@@ -490,11 +491,11 @@ export async function GET(request: NextRequest) {
             _id: null,
 
             totalDebit: {
-              $sum: { $ifNull: ["$debitAmount", 0] },
+              $sum: { $ifNull: ["$debitAmount", 0] },  
             },
 
             totalCredit: {
-              $sum: { $ifNull: ["$creditAmount", 0] },
+              $sum: { $ifNull: ["$creditAmount", 0] }, 
             },
 
             entryCount: { $sum: 1 },
@@ -526,7 +527,7 @@ export async function GET(request: NextRequest) {
       const status = item._id as keyof typeof orderCounts;
 
       if (Object.prototype.hasOwnProperty.call(orderCounts, status)) {
-        orderCounts[status] = Number(item.count || 0);
+        orderCounts[status] = Number(item.count || 0); 
       }
     }
 
@@ -540,7 +541,7 @@ export async function GET(request: NextRequest) {
       UNPAID: 0,
     };
 
-    for (const item of invoicePaymentStatusResult) {
+    for (const item of invoicePaymentStatusResult) {   
       const status = item._id as keyof typeof paymentCounts;
 
       if (Object.prototype.hasOwnProperty.call(paymentCounts, status)) {
@@ -565,13 +566,13 @@ export async function GET(request: NextRequest) {
       ])
     );
 
-    const monthlySales = months.map((month) => {
-      const result = monthlySalesMap.get(month.key);
+    const monthlySales = months.map((month) => {       
+      const result = monthlySalesMap.get(month.key);   
 
       return {
         ...month,
         sales: roundMoney(result?.sales || 0),
-        invoiceCount: result?.invoiceCount || 0,
+        invoiceCount: result?.invoiceCount || 0,       
       };
     });
 
@@ -584,11 +585,11 @@ export async function GET(request: NextRequest) {
     );
 
     const totalCollected = roundMoney(
-      Number(invoiceSummary.totalCollected || 0)
+      Number(invoiceSummary.totalCollected || 0)       
     );
 
     const totalOutstanding = roundMoney(
-      Number(invoiceSummary.totalOutstanding || 0)
+      Number(invoiceSummary.totalOutstanding || 0)     
     );
 
     const cgst = roundMoney(
@@ -603,19 +604,19 @@ export async function GET(request: NextRequest) {
       Number(invoiceSummary.totalIgst || 0)
     );
 
-    const totalGst = roundMoney(cgst + sgst + igst);
+    const totalGst = roundMoney(cgst + sgst + igst);   
 
     // Positive means sales exceed collected + outstanding.
     // Negative means collected + outstanding exceed sales.
-    const reconciliationDifference = roundMoney(
-      totalSales - totalCollected - totalOutstanding
+    const reconciliationDifference = roundMoney(       
+      totalSales - totalCollected - totalOutstanding   
     );
 
     // --------------------------------------------------
     // 11. SAFE RECENT ACTIVITY
     // --------------------------------------------------
 
-    const sanitizedInvoices = recentInvoices.map(
+    const sanitizedInvoices = recentInvoices.map(      
       (invoice: any) => ({
         _id: invoice._id.toString(),
         invoiceNumber: invoice.invoiceNumber,
@@ -624,7 +625,7 @@ export async function GET(request: NextRequest) {
         amountPaid: invoice.amountPaid,
         balanceDue: invoice.balanceDue,
         paymentStatus: invoice.paymentStatus,
-        customerSnapshot: safeCustomerSnapshot(
+        customerSnapshot: safeCustomerSnapshot(        
           invoice.customerSnapshot
         ),
       })
@@ -637,7 +638,7 @@ export async function GET(request: NextRequest) {
         orderDate: order.orderDate,
         grandTotal: order.grandTotal,
         status: order.status,
-        customerSnapshot: safeCustomerSnapshot(
+        customerSnapshot: safeCustomerSnapshot(        
           order.customerSnapshot
         ),
       })
@@ -649,15 +650,15 @@ export async function GET(request: NextRequest) {
 
         productId: movement.productId
           ? {
-              _id: movement.productId._id.toString(),
+              _id: movement.productId._id.toString(),  
               name: movement.productId.name,
-              sku: movement.productId.sku || "",
+              sku: movement.productId.sku || "",       
             }
           : null,
 
         movementType: movement.movementType,
         referenceNumber: movement.referenceNumber || "",
-        quantityIn: Number(movement.quantityIn || 0),
+        quantityIn: Number(movement.quantityIn || 0),  
         quantityOut: Number(movement.quantityOut || 0),
         balanceAfter: Number(movement.balanceAfter || 0),
         unit: movement.unit || "PCS",
@@ -699,7 +700,7 @@ export async function GET(request: NextRequest) {
         difference: reconciliationDifference,
 
         isReconciled:
-          Math.abs(reconciliationDifference) <= 0.01,
+          Math.abs(reconciliationDifference) <= 0.01,  
       },
 
       invoices: {
@@ -724,7 +725,7 @@ export async function GET(request: NextRequest) {
         productCount: Number(stockSummary.productCount || 0),
 
         totalStockUnits: roundMoney(
-          Number(stockSummary.totalStockUnits || 0)
+          Number(stockSummary.totalStockUnits || 0)    
         ),
 
         lowStockCount: Number(
@@ -737,17 +738,17 @@ export async function GET(request: NextRequest) {
       },
 
       business: {
-        salesmanCount: Number(salesmanCount || 0),
-        customerCount: Number(customerCount || 0),
+        salesmanCount: Number(salesmanCount || 0),     
+        customerCount: Number(customerCount || 0),     
       },
 
       ledger: {
         totalDebit: roundMoney(
-          Number(ledgerSummary.totalDebit || 0)
+          Number(ledgerSummary.totalDebit || 0)        
         ),
 
         totalCredit: roundMoney(
-          Number(ledgerSummary.totalCredit || 0)
+          Number(ledgerSummary.totalCredit || 0)       
         ),
 
         entryCount: Number(
@@ -756,8 +757,8 @@ export async function GET(request: NextRequest) {
 
         // This is informational and not the invoice balance due.
         netDebit: roundMoney(
-          Number(ledgerSummary.totalDebit || 0) -
-          Number(ledgerSummary.totalCredit || 0)
+          Number(ledgerSummary.totalDebit || 0) -      
+          Number(ledgerSummary.totalCredit || 0)       
         ),
       },
 
@@ -767,7 +768,7 @@ export async function GET(request: NextRequest) {
 
       recentOrders: sanitizedOrders,
 
-      recentStockMovements: sanitizedStockMovements,
+      recentStockMovements: sanitizedStockMovements,   
 
       generatedAt: new Date().toISOString(),
     };

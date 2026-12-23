@@ -3,7 +3,10 @@ import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import {
+  requireAdminPermission,
+  type AdminPermissionRequirement,
+} from "@/lib/auth";
 
 import BusinessProfile from "@/models/BusinessProfile";
 import BillingCustomer from "@/models/BillingCustomer";
@@ -69,8 +72,10 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-async function authorizeAdmin() {
-  const admin = await getAuthUser("admin-token");
+async function authorizeAdmin(
+  permission: AdminPermissionRequirement
+) {
+  const admin = await requireAdminPermission(permission);
 
   if (
     !admin?.id ||
@@ -111,7 +116,9 @@ async function verifyBusinessProfile(
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = await authorizeAdmin();
+    const admin = await authorizeAdmin(
+      "admin.distributor.customer-payments.view"
+    );
 
     if (!admin) {
       return respond(false, "Unauthorized access.", null, 401);
@@ -325,7 +332,9 @@ export async function POST(request: NextRequest) {
   let session: mongoose.ClientSession | null = null;
 
   try {
-    const admin = await authorizeAdmin();
+    const admin = await authorizeAdmin(
+      "admin.distributor.customer-payments.manage"
+    );
 
     if (!admin) {
       return respond(false, "Unauthorized access.", null, 401);

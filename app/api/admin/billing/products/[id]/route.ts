@@ -5,6 +5,14 @@ import connectDB from "@/lib/db";
 import { getAuthUser } from "@/lib/auth";
 import BillingProduct from "@/models/BillingProduct";
 import BillingStockLedger from "@/models/BillingStockLedger";
+import {
+  coordinateProductIdentity,
+} from "@/lib/billing/productIdentity";
+
+import BillingPurchase from "@/models/BillingPurchase";
+import BillingInvoice from "@/models/BillingInvoice";
+import BillingCreditNote from "@/models/BillingCreditNote";
+import BillingSalesOrder from "@/models/BillingSalesOrder";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +22,33 @@ type RouteContext = {
 };
 
 const GST_RATES = [0, 0.1, 0.25, 3, 5, 12, 18, 28];
+
+const PRODUCT_IDENTITY_FIELDS = [
+  "name",
+  "brand",
+  "sku",
+  "barcode",
+  "productType",
+  "size",
+  "unit",
+  "hsnSacCode",
+] as const;
+
+function hasProductIdentityChanged(
+  existingProduct: any,
+  updates: Record<string, any>
+): boolean {
+  return PRODUCT_IDENTITY_FIELDS.some((field) => {
+    if (!Object.prototype.hasOwnProperty.call(updates, field)) {
+      return false;
+    }
+
+    const existingValue = existingProduct[field] ?? "";
+    const nextValue = updates[field] ?? "";
+
+    return String(existingValue) !== String(nextValue);
+  });
+}
 
 function respond(
   success: boolean,
@@ -325,6 +360,81 @@ for (const field of [
         throw new Error("PRODUCT_NOT_FOUND");
       }
 
+      const identityChanged = hasProductIdentityChanged(
+        existingProduct,
+        updates
+      );
+      
+      if (identityChanged) {
+        // Coordinate with concurrent draft creation and stock operations.
+        await coordinateProductIdentity({
+          productIds: [existingProduct._id],
+          ownerId: admin.id,
+          businessProfileId: existingProduct.businessProfileId,
+          session,
+        });
+      
+        const ownershipFilter = {
+          ownerId: admin.id,
+          businessProfileId: existingProduct.businessProfileId,
+        };
+      
+        const productId = existingProduct._id;
+      
+        const [
+          hasStockMovement,
+          hasDraftPurchase,
+          hasDraftInvoice,
+          hasDraftCreditNote,
+          hasPendingSalesOrder,
+        ] = await Promise.all([
+          BillingStockLedger.exists({
+            ...ownershipFilter,
+            productId,
+          }).session(session),
+      
+          BillingPurchase.exists({
+            ...ownershipFilter,
+            purchaseStatus: "DRAFT",
+            "items.productId": productId,
+          }).session(session),
+      
+          BillingInvoice.exists({
+            ...ownershipFilter,
+            status: "DRAFT",
+            "items.productId": productId,
+          }).session(session),
+      
+          BillingCreditNote.exists({
+            ...ownershipFilter,
+            status: "DRAFT",
+            items: {
+              $elemMatch: {
+                productId,
+                productType: "GOODS",
+                restock: { $ne: false },
+              },
+            },
+          }).session(session),
+      
+          BillingSalesOrder.exists({
+            ...ownershipFilter,
+            status: { $in: ["DRAFT", "CONFIRMED"] },
+            "items.productId": productId,
+          }).session(session),
+        ]);
+      
+        if (
+          hasStockMovement ||
+          hasDraftPurchase ||
+          hasDraftInvoice ||
+          hasDraftCreditNote ||
+          hasPendingSalesOrder
+        ) {
+          throw new Error("PRODUCT_IDENTITY_LOCKED");
+        }
+      }
+
       if (updates.sku) {
         const duplicate = await BillingProduct.findOne({
           _id: { $ne: id },
@@ -423,6 +533,14 @@ updates.currentStock = 0;
   } catch (error: any) {
     if (error?.message === "PRODUCT_NOT_FOUND") {
       return respond(false, "Product not found.", null, 404);
+    }
+    if (error?.message === "PRODUCT_IDENTITY_LOCKED") {
+      return respond(
+        false,
+        "Product identity cannot be changed because stock movement or a pending document already references this product.",
+        null,
+        409
+      );
     }
     if (error?.message === "OPENING_STOCK_LOCKED") {
       return respond(

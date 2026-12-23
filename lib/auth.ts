@@ -5,16 +5,40 @@ import jwt, { type JwtPayload } from "jsonwebtoken";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 
+import {
+  ADMIN_SYSTEM_PERMISSIONS,
+  normalizeAdminPermissions,
+} from "@/config/admin/permissions";
+
+import type {
+  AdminPermission,
+  AdminSystemPermission,
+} from "@/config/admin/permissions";
+
 // ============================================================
 // AUTH TYPES
 // ============================================================
 
 export type AuthRole = "user" | "admin" | "salesman";
 
+export type AdminType = "PRIMARY" | "NORMAL";
+
 export type AuthUser = {
   id: string;
   role: AuthRole;
 };
+
+export type AdminAuthUser = AuthUser & {
+  role: "admin";
+  adminType: AdminType | null;
+  adminPermissions: AdminPermission[];
+  systemPermissions: AdminSystemPermission[];
+  permissions: string[];
+};
+
+export type AdminPermissionRequirement =
+  | AdminPermission
+  | AdminSystemPermission;
 
 type AuthCookieName =
   | "auth-token"
@@ -121,7 +145,7 @@ function verifyAuthToken(
 
 export async function getAuthUser(
   cookieName: AuthCookieName = "auth-token"
-): Promise<AuthUser | null> {
+): Promise<AuthUser | AdminAuthUser | null> {
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get(cookieName)?.value;
@@ -143,6 +167,55 @@ export async function getAuthUser(
     await connectDB();
 
     // 3. Verify current database account status and role
+    if (expectedRole === "admin") {
+      const admin = await User.findOne({
+        _id: auth.id,
+        role: "admin",
+        isActive: true,
+      })
+        .select("_id role adminType adminPermissions")
+        .lean();
+
+      if (!admin) {
+        return null;
+      }
+
+      // 4. Normalize module permissions from database
+      const adminPermissions = normalizeAdminPermissions(
+        admin.adminPermissions
+      );
+
+      // 5. Only PRIMARY admin receives system permissions
+      const adminType: AdminType | null =
+        admin.adminType === "PRIMARY" ||
+        admin.adminType === "NORMAL"
+          ? admin.adminType
+          : null;
+
+      const systemPermissions: AdminSystemPermission[] =
+        adminType === "PRIMARY"
+          ? [...ADMIN_SYSTEM_PERMISSIONS]
+          : [];
+
+      // 6. Combined permissions for authorization checks
+      const permissions = [
+        ...new Set([
+          ...adminPermissions,
+          ...systemPermissions,
+        ]),
+      ];
+
+      return {
+        id: String(admin._id),
+        role: "admin",
+        adminType,
+        adminPermissions,
+        systemPermissions,
+        permissions,
+      };
+    }
+
+    // User and Salesman authentication
     const activeUser = await User.findOne({
       _id: auth.id,
       role: expectedRole,
@@ -151,7 +224,6 @@ export async function getAuthUser(
       .select("_id role")
       .lean();
 
-    // 4. Reject inactive, missing or role-changed accounts
     if (!activeUser) {
       return null;
     }
@@ -182,8 +254,14 @@ export async function requireUser(): Promise<AuthUser | null> {
 // REQUIRE ADMIN
 // ============================================================
 
-export async function requireAdmin(): Promise<AuthUser | null> {
-  return getAuthUser("admin-token");
+export async function requireAdmin(): Promise<AdminAuthUser | null> {
+  const auth = await getAuthUser("admin-token");
+
+  if (!auth || auth.role !== "admin") {
+    return null;
+  }
+
+  return auth as AdminAuthUser;
 }
 
 // ============================================================
@@ -192,4 +270,87 @@ export async function requireAdmin(): Promise<AuthUser | null> {
 
 export async function requireSalesman(): Promise<AuthUser | null> {
   return getAuthUser("salesman-token");
+}
+
+// ============================================================
+// ADMIN PERMISSION CHECK
+// EXACT MATCH ONLY
+// ============================================================
+
+export async function requireAdminPermission(
+  permission: AdminPermissionRequirement
+): Promise<AdminAuthUser | null> {
+  const admin = await requireAdmin();
+
+  if (!admin) {
+    return null;
+  }
+
+  if (!admin.permissions.includes(permission)) {
+    return null;
+  }
+
+  return admin;
+}
+
+// ============================================================
+// REQUIRE ANY ADMIN PERMISSION
+// ============================================================
+
+export async function requireAnyAdminPermission(
+  permissions: AdminPermissionRequirement[]
+): Promise<AdminAuthUser | null> {
+  if (permissions.length === 0) {
+    return null;
+  }
+
+  const admin = await requireAdmin();
+
+  if (!admin) {
+    return null;
+  }
+
+  const hasAnyPermission = permissions.some((permission) =>
+    admin.permissions.includes(permission)
+  );
+
+  return hasAnyPermission ? admin : null;
+}
+
+// ============================================================
+// REQUIRE ALL ADMIN PERMISSIONS
+// ============================================================
+
+export async function requireAllAdminPermissions(
+  permissions: AdminPermissionRequirement[]
+): Promise<AdminAuthUser | null> {
+  if (permissions.length === 0) {
+    return null;
+  }
+
+  const admin = await requireAdmin();
+
+  if (!admin) {
+    return null;
+  }
+
+  const hasAllPermissions = permissions.every((permission) =>
+    admin.permissions.includes(permission)
+  );
+
+  return hasAllPermissions ? admin : null;
+}
+
+// ============================================================
+// PRIMARY ADMIN CHECK
+// ============================================================
+
+export async function requirePrimaryAdmin(): Promise<AdminAuthUser | null> {
+  const admin = await requireAdmin();
+
+  if (!admin || admin.adminType !== "PRIMARY") {
+    return null;
+  }
+
+  return admin;
 }

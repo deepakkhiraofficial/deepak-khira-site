@@ -1,0 +1,1020 @@
+
+========== FILE: .\app\api\admin\distributor\sales\route.ts ==========
+import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
+
+import connectDB from "@/lib/db";
+import { requireAdminPermission } from "@/lib/auth";
+
+import BillingSalesOrder from "@/models/BillingSalesOrder";
+import BillingSalesOrderCounter from "@/models/BillingSalesOrderCounter";
+import BillingProduct from "@/models/BillingProduct";  
+import BillingCustomer from "@/models/BillingCustomer";
+import BusinessProfile from "@/models/BusinessProfile";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function respond(
+  success: boolean,
+  message: string,
+  data: unknown = null,
+  status = 200
+) {
+  return NextResponse.json(
+    { success, message, data },
+    { status }
+  );
+}
+
+function roundMoney(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function validDate(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  return date;
+}
+
+function calculateItem(
+  product: any,
+  quantity: number,
+  discount: number,
+  intraState: boolean
+) {
+  const rate = Number(product.sellingPrice || 0);      
+  const gstRate = Number(product.gstRate || 0);        
+  const taxType = product.taxType || "EXCLUSIVE";      
+
+  if (!Number.isFinite(rate) || rate < 0) {
+    throw new Error(`Invalid selling price for ${product.name}.`);
+  }
+
+  if (
+    !Number.isFinite(gstRate) ||
+    ![0, 0.1, 0.25, 3, 5, 12, 18, 28].includes(gstRate)
+  ) {
+    throw new Error(`Invalid GST rate for ${product.name}.`);
+  }
+
+  const grossAmount = roundMoney(rate * quantity);     
+
+  if (discount > grossAmount) {
+    throw new Error(`Discount exceeds item amount for ${product.name}.`);
+  }
+
+  let taxableValue: number;
+  let taxAmount: number;
+
+  if (taxType === "INCLUSIVE") {
+    const discountedGross = grossAmount - discount;    
+
+    taxableValue =
+      gstRate === 0
+        ? discountedGross
+        : discountedGross / (1 + gstRate / 100);       
+
+    taxAmount = discountedGross - taxableValue;        
+  } else {
+    taxableValue = grossAmount - discount;
+    taxAmount = taxableValue * gstRate / 100;
+  }
+
+  taxableValue = roundMoney(taxableValue);
+  taxAmount = roundMoney(taxAmount);
+
+  const cgstAmount = intraState
+    ? roundMoney(taxAmount / 2)
+    : 0;
+
+  const sgstAmount = intraState
+    ? roundMoney(taxAmount - cgstAmount)
+    : 0;
+
+  const igstAmount = intraState ? 0 : taxAmount;       
+
+  const totalAmount = roundMoney(
+    taxableValue + cgstAmount + sgstAmount + igstAmount
+  );
+
+  return {
+    productId: product._id,
+    name: product.name,
+    description: product.description || "",
+    sku: product.sku || "",
+    hsnSacCode: product.hsnSacCode || "",
+    productType: product.productType || "GOODS",       
+    quantity,
+    unit: product.unit || "PCS",
+    rate,
+    discount: roundMoney(discount),
+    gstRate,
+    taxType,
+    taxableValue,
+    cgstAmount,
+    sgstAmount,
+    igstAmount,
+    totalAmount,
+  };
+}
+
+// GET: List sales orders
+export async function GET(request: NextRequest) {      
+  try {
+    const admin = await requireAdminPermission(
+      "admin.distributor.sales.view"
+    );
+
+    if (
+      !admin?.id ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
+      return respond(false, "Unauthorized admin access.", null, 401);
+    }
+
+    await connectDB();
+
+    const params = request.nextUrl.searchParams;       
+    const search = (params.get("search") || "").trim();
+    const businessProfileId = (params.get("businessProfileId") || "").trim();
+    const status = (params.get("status") || "").trim();
+
+    const page = Math.max(1, Number(params.get("page")) || 1);
+    const limit = Math.min(
+      100,
+      Math.max(1, Number(params.get("limit")) || 20)   
+    );
+
+    const filter: any = {
+      ownerId: admin.id,
+    };
+
+    if (businessProfileId) {
+      if (!mongoose.Types.ObjectId.isValid(businessProfileId)) {
+        return respond(false, "Invalid business profile.", null, 400);
+      }
+
+      filter.businessProfileId = businessProfileId;    
+    }
+
+    if (status) {
+      if (!["DRAFT", "CONFIRMED", "INVOICED", "CANCELLED"].includes(status)) {
+        return respond(false, "Invalid sales order status.", null, 400);
+      }
+
+      filter.status = status;
+    }
+
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+      filter.$or = [
+        { orderNumber: { $regex: escaped, $options: "i" } },
+        { "customerSnapshot.customerName": { $regex: escaped, $options: "i" } },
+        { "customerSnapshot.businessName": { $regex: escaped, $options: "i" } },
+      ];
+    }
+
+    const [orders, total] = await Promise.all([        
+      BillingSalesOrder.find(filter)
+        .sort({ orderDate: -1, createdAt: -1 })        
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+
+      BillingSalesOrder.countDocuments(filter),        
+    ]);
+
+    return respond(true, "Sales orders fetched successfully.", {
+      orders,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    });
+  } catch (error) {
+    console.error("[SALES ORDERS GET]", error);        
+
+    return respond(
+      false,
+      "Unable to fetch sales orders.",
+      null,
+      500
+    );
+  }
+}
+
+// POST: Create draft sales order
+export async function POST(request: NextRequest) {     
+  try {
+    const admin = await requireAdminPermission(
+      "admin.distributor.sales.manage"
+    );
+
+    if (
+      !admin?.id ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
+      return respond(false, "Unauthorized admin access.", null, 401);
+    }
+
+    await connectDB();
+
+    const body = await request.json();
+
+    const businessProfileId = String(body.businessProfileId || "");
+    const customerId = String(body.customerId || "");  
+    const orderDateInput = String(body.orderDate || "");
+    const expectedDeliveryDateInput = String(
+      body.expectedDeliveryDate || ""
+    );
+
+    if (!mongoose.Types.ObjectId.isValid(businessProfileId)) {
+      return respond(false, "Select a valid business profile.", null, 400);
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(customerId)) {
+      return respond(false, "Select a valid customer.", null, 400);
+    }
+
+    const orderDate = orderDateInput
+      ? validDate(orderDateInput)
+      : new Date();
+
+    if (!orderDate) {
+      return respond(false, "Enter a valid order date.", null, 400);
+    }
+
+    const expectedDeliveryDate = expectedDeliveryDateInput
+      ? validDate(expectedDeliveryDateInput)
+      : null;
+
+    if (expectedDeliveryDateInput && !expectedDeliveryDate) {
+      return respond(
+        false,
+        "Enter a valid expected delivery date.",       
+        null,
+        400
+      );
+    }
+
+    if (
+      expectedDeliveryDate &&
+      expectedDeliveryDate.getTime() < orderDate.getTime()
+    ) {
+      return respond(
+        false,
+        "Expected delivery date cannot be before order date.",
+        null,
+        400
+      );
+    }
+
+    if (!Array.isArray(body.items) || body.items.length === 0) {
+      return respond(false, "Add at least one sales order item.", null, 400);
+    }
+
+    if (body.items.length > 100) {
+      return respond(
+        false,
+        "Maximum 100 sales order items are allowed.",  
+        null,
+        400
+      );
+    }
+
+    const [business, customer] = await Promise.all([   
+      BusinessProfile.findOne({
+        _id: businessProfileId,
+        ownerId: admin.id,
+        isActive: true,
+      }).lean(),
+
+      BillingCustomer.findOne({
+        _id: customerId,
+        ownerId: admin.id,
+        businessProfileId,
+        isActive: true,
+      }).lean(),
+    ]);
+
+    if (!business) {
+      return respond(false, "Active business profile not found.", null, 404);
+    }
+
+    if (!customer) {
+      return respond(
+        false,
+        "Active customer not found for this business.",
+        null,
+        404
+      );
+    }
+
+    const sellerStateCode = String(business.stateCode || "").trim();
+    const customerStateCode = String(
+      customer.billingAddress?.stateCode || ""
+    ).trim();
+
+    if (
+      !/^[0-9]{2}$/.test(sellerStateCode) ||
+      !/^[0-9]{2}$/.test(customerStateCode)
+    ) {
+      return respond(
+        false,
+        "Seller and customer state codes are required for GST calculation.",
+        null,
+        400
+      );
+    }
+
+    const intraState = sellerStateCode === customerStateCode;
+    const supplyType = intraState ? "INTRA_STATE" : "INTER_STATE";
+
+    const calculatedItems = [];
+
+    for (const input of body.items) {
+      const productId = String(input.productId || ""); 
+      const quantity = Number(input.quantity);
+      const discount = Number(input.discount || 0);    
+
+      if (!mongoose.Types.ObjectId.isValid(productId)) {
+        return respond(false, "Invalid product selected.", null, 400);
+      }
+
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        return respond(
+          false,
+          "Product quantity must be greater than zero.",
+          null,
+          400
+        );
+      }
+
+      if (!Number.isFinite(discount) || discount < 0) {
+        return respond(false, "Invalid item discount.", null, 400);
+      }
+
+      const product = await BillingProduct.findOne({   
+        _id: productId,
+        ownerId: admin.id,
+        businessProfileId,
+        isActive: true,
+      }).lean();
+
+      if (!product) {
+        return respond(
+          false,
+          "One or more selected products are unavailable.",
+          null,
+          404
+        );
+      }
+
+      calculatedItems.push(
+        calculateItem(product, quantity, discount, intraState)
+      );
+    }
+
+    const subtotal = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.rate * item.quantity,
+        0
+      )
+    );
+
+    const totalDiscount = roundMoney(
+      calculatedItems.reduce((sum, item) => sum + item.discount, 0)
+    );
+
+    const taxableAmount = roundMoney(
+      calculatedItems.reduce((sum, item) => sum + item.taxableValue, 0)
+    );
+
+    const totalCgst = roundMoney(
+      calculatedItems.reduce((sum, item) => sum + item.cgstAmount, 0)
+    );
+
+    const totalSgst = roundMoney(
+      calculatedItems.reduce((sum, item) => sum + item.sgstAmount, 0)
+    );
+
+    const totalIgst = roundMoney(
+      calculatedItems.reduce((sum, item) => sum + item.igstAmount, 0)
+    );
+
+    const exactTotal = roundMoney(
+      taxableAmount + totalCgst + totalSgst + totalIgst
+    );
+
+    const grandTotal = Math.round(exactTotal);
+    const roundOff = roundMoney(grandTotal - exactTotal);
+
+    const year = orderDate.getFullYear();
+
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+      return respond(false, "Invalid sales order year.", null, 400);
+    }
+
+    // Atomic business-wise sales order numbering.     
+    let counter;
+
+    try {
+      counter = await BillingSalesOrderCounter.findOneAndUpdate(
+        {
+          ownerId: admin.id,
+          businessProfileId,
+          year,
+        },
+        {
+          $inc: { sequence: 1 },
+          $setOnInsert: {
+            ownerId: admin.id,
+            businessProfileId,
+            year,
+          },
+        },
+        {
+          upsert: true,
+          returnDocument: "after",
+          runValidators: true,
+        }
+      );
+    } catch (counterError: any) {
+      if (counterError?.code !== 11000) {
+        throw counterError;
+      }
+
+      counter = await BillingSalesOrderCounter.findOneAndUpdate(
+        {
+          ownerId: admin.id,
+          businessProfileId,
+          year,
+        },
+        {
+          $inc: { sequence: 1 },
+        },
+        {
+          returnDocument: "after",
+          runValidators: true,
+        }
+      );
+    }
+
+    if (!counter) {
+      throw new Error("Unable to generate sales order number.");
+    }
+
+    const orderNumber = `SO-${year}-${String(counter.sequence).padStart(4, "0")}`;
+
+    const customerSnapshot = {
+      customerName: customer.customerName,
+      businessName: customer.businessName,
+      customerType: customer.customerType,
+      gstin: customer.gstin,
+      phone: customer.phone,
+      email: customer.email,
+      billingAddress: customer.billingAddress,
+      shippingAddress: customer.shippingAddress,       
+    };
+
+    const salesOrder = await BillingSalesOrder.create({
+      ownerId: admin.id,
+      businessProfileId,
+      customerId,
+      orderNumber,
+      orderDate,
+      expectedDeliveryDate,
+      customerSnapshot,
+      placeOfSupply: customer.billingAddress?.state || "",
+      placeOfSupplyStateCode: customerStateCode,       
+      supplyType,
+      items: calculatedItems,
+      subtotal,
+      totalDiscount,
+      taxableAmount,
+      totalCgst,
+      totalSgst,
+      totalIgst,
+      roundOff,
+      grandTotal,
+      status: "DRAFT",
+      notes: String(body.notes || "").trim(),
+      terms: String(body.terms || business.invoiceSettings?.terms || "").trim(),
+    });
+
+    return respond(
+      true,
+      "Draft sales order created successfully.",       
+      salesOrder,
+      201
+    );
+  } catch (error: any) {
+    if (error?.name === "ValidationError") {
+      return respond(false, error.message, null, 400); 
+    }
+
+    console.error("[SALES ORDERS POST]", error);       
+
+    return respond(
+      false,
+      "Unable to create sales order. Please try again.",
+      null,
+      500
+    );
+  }
+}
+
+========== FILE: .\app\api\admin\distributor\sales\[id]\confirm\route.ts ==========
+import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
+
+import connectDB from "@/lib/db";
+import { requireAdminPermission } from "@/lib/auth";
+import BillingSalesOrder from "@/models/BillingSalesOrder";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type RouteContext = {
+  params: Promise<{ id: string }>;
+};
+
+function respond(
+  success: boolean,
+  message: string,
+  data: unknown = null,
+  status = 200
+) {
+  return NextResponse.json(
+    { success, message, data },
+    { status }
+  );
+}
+
+export async function POST(
+  _request: NextRequest,
+  { params }: RouteContext
+) {
+  try {
+    // 1. Authenticate admin and check sales-management permission.
+    const admin = await requireAdminPermission(
+      "admin.distributor.sales.manage"
+    );
+
+    if (
+      !admin?.id ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
+      return respond(false, "Unauthorized access.", null, 401);
+    }
+
+    // 2. Validate order ID
+    const { id } = await params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return respond(false, "Invalid sales order ID.", null, 400);
+    }
+
+    // 3. Connect database
+    await connectDB();
+
+    // 4. Atomic confirmation:
+    // Only DRAFT orders can transition to CONFIRMED.
+    const confirmedOrder = await BillingSalesOrder.findOneAndUpdate(
+      {
+        _id: id,
+        ownerId: admin.id,
+        status: "DRAFT",
+        invoiceId: null,
+      },
+      {
+        $set: {
+          status: "CONFIRMED",
+          confirmedAt: new Date(),
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    if (!confirmedOrder) {
+      // Check whether order exists for this admin.
+      const existingOrder = await BillingSalesOrder.findOne({
+        _id: id,
+        ownerId: admin.id,
+      }).select("status invoiceId");
+
+      if (!existingOrder) {
+        return respond(
+          false,
+          "Sales order not found.",
+          null,
+          404
+        );
+      }
+
+      if (existingOrder.status === "CONFIRMED") {
+        return respond(
+          false,
+          "This sales order is already confirmed.",
+          { status: existingOrder.status },
+          409
+        );
+      }
+
+      if (existingOrder.status === "INVOICED") {
+        return respond(
+          false,
+          "This sales order has already been invoiced.",
+          { status: existingOrder.status },
+          409
+        );
+      }
+
+      if (existingOrder.status === "CANCELLED") {
+        return respond(
+          false,
+          "A cancelled sales order cannot be confirmed.",
+          { status: existingOrder.status },
+          409
+        );
+      }
+
+      return respond(
+        false,
+        "Sales order could not be confirmed. Please refresh and try again.",
+        { status: existingOrder.status },
+        409
+      );
+    }
+
+    // IMPORTANT:
+    // Confirmation does not deduct stock.
+    // Stock is deducted only by the existing invoice ISSUE workflow.
+
+    return respond(
+      true,
+      "Sales order confirmed successfully.",
+      confirmedOrder,
+      200
+    );
+  } catch (error) {
+    console.error("[SALES ORDER CONFIRM]", error);
+
+    if (
+      error instanceof mongoose.Error.ValidationError
+    ) {
+      return respond(false, error.message, null, 400);
+    }
+
+    return respond(
+      false,
+      "Unable to confirm sales order. Please try again.",
+      null,
+      500
+    );
+  }
+}
+
+========== FILE: .\app\api\admin\distributor\sales\[id]\invoice\route.ts ==========
+import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
+
+import connectDB from "@/lib/db";
+import { requireAdminPermission } from "@/lib/auth";
+
+import BillingSalesOrder from "@/models/BillingSalesOrder";
+import BillingInvoice from "@/models/BillingInvoice";
+import BillingInvoiceCounter from "@/models/BillingInvoiceCounter";
+import BusinessProfile from "@/models/BusinessProfile";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type RouteContext = {
+  params: Promise<{ id: string }>;
+};
+
+function respond(
+  success: boolean,
+  message: string,
+  data: unknown = null,
+  status = 200
+) {
+  return NextResponse.json(
+    { success, message, data },
+    { status }
+  );
+}
+
+export async function POST(
+  _request: NextRequest,
+  { params }: RouteContext
+) {
+  let session: mongoose.ClientSession | null = null;
+
+  try {
+    // 1. Admin authentication and invoice-management permission
+    const admin = await requireAdminPermission(
+      "admin.distributor.invoices.manage"
+    );
+
+    if (
+      !admin?.id ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
+      return respond(false, "Unauthorized admin access.", null, 401);
+    }
+
+    // 2. Validate Sales Order ID
+    const { id } = await params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return respond(false, "Invalid sales order ID.", null, 400);
+    }
+
+    await connectDB();
+
+    // 3. Start MongoDB transaction
+    session = await mongoose.startSession();
+
+    let createdInvoice: any = null;
+
+    await session.withTransaction(async () => {
+      // 4. Find confirmed Sales Order
+      const order = await BillingSalesOrder.findOne({
+        _id: id,
+        ownerId: admin.id,
+      }).session(session);
+
+      if (!order) {
+        throw new Error("SALES_ORDER_NOT_FOUND");
+      }
+
+      if (order.status === "INVOICED" || order.invoiceId) {
+        throw new Error("SALES_ORDER_ALREADY_INVOICED");
+      }
+
+      if (order.status !== "CONFIRMED") {
+        throw new Error("SALES_ORDER_NOT_CONFIRMED");
+      }
+
+      if (!order.items || order.items.length === 0) {
+        throw new Error("SALES_ORDER_HAS_NO_ITEMS");
+      }
+
+      // 5. Get active business profile
+      const business = await BusinessProfile.findOne({
+        _id: order.businessProfileId,
+        ownerId: admin.id,
+        isActive: true,
+      })
+        .session(session)
+        .lean();
+
+      if (!business) {
+        throw new Error("BUSINESS_PROFILE_NOT_FOUND");
+      }
+
+      // 6. Generate invoice number using atomic counter
+      const invoiceDate = new Date();
+      const year = invoiceDate.getFullYear();
+
+      const counter = await BillingInvoiceCounter.findOneAndUpdate(
+        {
+          ownerId: admin.id,
+          businessProfileId: order.businessProfileId,
+          year,
+        },
+        {
+          $inc: { sequence: 1 },
+          $setOnInsert: {
+            ownerId: admin.id,
+            businessProfileId: order.businessProfileId,
+            year,
+          },
+        },
+        {
+          upsert: true,
+          new: true,
+          runValidators: true,
+          session,
+        }
+      );
+
+      if (!counter) {
+        throw new Error("INVOICE_NUMBER_GENERATION_FAILED");
+      }
+
+      const invoiceNumber =
+        `INV-${year}-${String(counter.sequence).padStart(4, "0")}`;
+
+      // 7. Create seller snapshot
+      const sellerSnapshot = {
+        legalName: business.legalName,
+        tradeName: business.tradeName,
+        gstin: business.gstin,
+        pan: business.pan,
+        phone: business.phone,
+        email: business.email,
+        address: business.address,
+        city: business.city,
+        district: business.district,
+        state: business.state,
+        stateCode: business.stateCode,
+        pincode: business.pincode,
+        country: business.country,
+        bankDetails: business.bankDetails,
+      };
+
+      // 8. Copy saved Sales Order item snapshots.
+      // Do NOT read live product prices or recalculate GST.
+      const invoiceItems = order.items.map((item: any) => ({
+        productId: item.productId ?? null,
+        name: item.name,
+        description: item.description || "",
+        sku: item.sku || "",
+        hsnSacCode: item.hsnSacCode || "",
+        productType: item.productType || "GOODS",
+        quantity: item.quantity,
+        unit: item.unit || "PCS",
+        rate: item.rate,
+        discount: item.discount || 0,
+        gstRate: item.gstRate || 0,
+        taxableValue: item.taxableValue,
+        cgstAmount: item.cgstAmount || 0,
+        sgstAmount: item.sgstAmount || 0,
+        igstAmount: item.igstAmount || 0,
+        totalAmount: item.totalAmount,
+        taxType: item.taxType || "EXCLUSIVE",
+      }));
+
+      // 9. Create DRAFT invoice
+      const invoices = await BillingInvoice.create(
+        [
+          {
+            ownerId: admin.id,
+            businessProfileId: order.businessProfileId,
+            customerId: order.customerId,
+
+            invoiceNumber,
+            salesOrderId: order._id,
+            invoiceDate,
+            dueDate: null,
+
+            invoiceType: "TAX_INVOICE",
+            status: "DRAFT",
+
+            sellerSnapshot,
+            customerSnapshot: order.customerSnapshot,
+
+            placeOfSupply: order.placeOfSupply || "",
+            placeOfSupplyStateCode:
+              order.placeOfSupplyStateCode || "",
+            supplyType: order.supplyType,
+
+            items: invoiceItems,
+
+            subtotal: order.subtotal,
+            totalDiscount: order.totalDiscount,
+            taxableAmount: order.taxableAmount,
+            totalCgst: order.totalCgst,
+            totalSgst: order.totalSgst,
+            totalIgst: order.totalIgst,
+            roundOff: order.roundOff,
+            grandTotal: order.grandTotal,
+
+            amountPaid: 0,
+            creditedAmount: 0,
+            debitedAmount: 0,
+            balanceDue: order.grandTotal,
+            paymentStatus: "UNPAID",
+
+            notes: order.notes || "",
+            terms: order.terms || business.invoiceSettings?.terms || "",
+          },
+        ],
+        { session }
+      );
+
+      createdInvoice = invoices[0];
+
+      // 10. Mark Sales Order as INVOICED
+      const updatedOrder = await BillingSalesOrder.findOneAndUpdate(
+        {
+          _id: order._id,
+          ownerId: admin.id,
+          status: "CONFIRMED",
+          invoiceId: null,
+        },
+        {
+          $set: {
+            status: "INVOICED",
+            invoiceId: createdInvoice._id,
+            invoiceNumber: createdInvoice.invoiceNumber,
+            invoicedAt: new Date(),
+          },
+        },
+        {
+          new: true,
+          runValidators: true,
+          session,
+        }
+      );
+
+      if (!updatedOrder) {
+        throw new Error("SALES_ORDER_UPDATE_FAILED");
+      }
+    });
+
+    return respond(
+      true,
+      "Invoice generated successfully as DRAFT. Stock has not been deducted.",
+      createdInvoice,
+      201
+    );
+  } catch (error: any) {
+    const errorMessage = error?.message || "";
+
+    if (errorMessage === "SALES_ORDER_NOT_FOUND") {
+      return respond(false, "Sales order not found.", null, 404);
+    }
+
+    if (errorMessage === "SALES_ORDER_ALREADY_INVOICED") {
+      return respond(
+        false,
+        "This sales order already has an invoice.",
+        null,
+        409
+      );
+    }
+
+    if (errorMessage === "SALES_ORDER_NOT_CONFIRMED") {
+      return respond(
+        false,
+        "Only confirmed sales orders can be invoiced.",
+        null,
+        409
+      );
+    }
+
+    if (errorMessage === "SALES_ORDER_HAS_NO_ITEMS") {
+      return respond(false, "Sales order has no items.", null, 400);
+    }
+
+    if (errorMessage === "BUSINESS_PROFILE_NOT_FOUND") {
+      return respond(false, "Active business profile not found.", null, 404);
+    }
+
+    if (errorMessage === "INVOICE_NUMBER_GENERATION_FAILED") {
+      return respond(false, "Unable to generate invoice number.", null, 500);
+    }
+
+    if (errorMessage === "SALES_ORDER_UPDATE_FAILED") {
+      return respond(
+        false,
+        "Unable to link invoice with sales order.",
+        null,
+        409
+      );
+    }
+
+    if (error?.code === 11000) {
+      return respond(
+        false,
+        "Duplicate invoice detected. Please refresh and check the sales order.",
+        null,
+        409
+      );
+    }
+
+    if (error?.name === "ValidationError") {
+      return respond(false, error.message, null, 400);
+    }
+
+    console.error("[SALES ORDER INVOICE GENERATION]", error);
+
+    return respond(
+      false,
+      "Unable to generate invoice. Please try again.",
+      null,
+      500
+    );
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
+  }
+}

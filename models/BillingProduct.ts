@@ -181,6 +181,13 @@ const BillingProductSchema = new Schema(
       default: true,
       index: true,
     },
+
+        // INTERNAL PRODUCT IDENTITY COORDINATION
+        identityRevision: {
+          type: Number,
+          default: 0,
+          select: false,
+        },
   },
   {
     timestamps: true,

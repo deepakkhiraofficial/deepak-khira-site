@@ -12,6 +12,10 @@ import BillingProduct from "@/models/BillingProduct";
 import BillingStockLedger from "@/models/BillingStockLedger";
 
 import BillingCustomerPayment from "@/models/BillingCustomerPayment";
+import {
+  coordinateProductIdentity,
+  ProductIdentityCoordinationError,
+} from "@/lib/billing/productIdentity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -767,6 +771,8 @@ export async function DELETE(
   request: NextRequest,
   { params }: RouteContext
 ) {
+  let session: mongoose.ClientSession | null = null;
+
   try {
     const admin = await getAdmin();
 
@@ -782,25 +788,97 @@ export async function DELETE(
 
     await connectDB();
 
-    // Atomic deletion: only DRAFT invoices can be deleted.
-    const deletedInvoice = await BillingInvoice.findOneAndDelete({
-      _id: id,
-      ownerId: admin.id,
-      status: "DRAFT",
-    });
+    session = await mongoose.startSession();
 
-    if (!deletedInvoice) {
+    let deletedInvoiceId: string | null = null;
+
+    await session.withTransaction(async () => {
+      if (!session) {
+        throw new Error("INVOICE_DELETE_SESSION_NOT_INITIALIZED");
+      }
+
       const invoice = await BillingInvoice.findOne({
         _id: id,
         ownerId: admin.id,
-      })
-        .select("_id status")
-        .lean();
+      }).session(session);
 
       if (!invoice) {
-        return response(false, "Invoice not found.", null, 404);
+        throw new Error("INVOICE_NOT_FOUND");
       }
 
+      if (invoice.status !== "DRAFT") {
+        throw new Error("ONLY_DRAFT_INVOICE_CAN_BE_DELETED");
+      }
+
+      if (!invoice.businessProfileId) {
+        throw new Error("INVOICE_BUSINESS_PROFILE_MISSING");
+      }
+
+      // A pending DRAFT invoice reserves every referenced product identity.
+      // Coordinate the same Product documents before deleting that reservation.
+      const productIds: string[] = Array.from(
+        new Set<string>(
+          (invoice.items || [])
+            .map((item: any): string | null => {
+              if (!item?.productId) return null;
+
+              const productId = String(item.productId);
+
+              if (!mongoose.Types.ObjectId.isValid(productId)) {
+                throw new ProductIdentityCoordinationError(
+                  `Invalid product ID in invoice: ${productId}`
+                );
+              }
+
+              return productId;
+            })
+            .filter(
+              (productId: string | null): productId is string =>
+                productId !== null
+            )
+        )
+      );
+
+      if (productIds.length > 0) {
+        await coordinateProductIdentity({
+          productIds,
+          ownerId: admin.id,
+          businessProfileId: invoice.businessProfileId,
+          session,
+        });
+      }
+
+      const deleteResult = await BillingInvoice.deleteOne({
+        _id: invoice._id,
+        ownerId: admin.id,
+        businessProfileId: invoice.businessProfileId,
+        status: "DRAFT",
+      }).session(session);
+
+      if (deleteResult.deletedCount !== 1) {
+        throw new Error("INVOICE_DRAFT_DELETE_FAILED");
+      }
+
+      deletedInvoiceId = String(invoice._id);
+    });
+
+    if (!deletedInvoiceId) {
+      throw new Error("INVOICE_DRAFT_DELETE_FAILED");
+    }
+
+    return response(
+      true,
+      "Draft invoice deleted successfully.",
+      { _id: deletedInvoiceId }
+    );
+  } catch (error) {
+    const message = getErrorMessage(error);
+
+    if (message === "INVOICE_NOT_FOUND") {
+      return response(false, "Invoice not found.", null, 404);
+    }
+
+    if (message === "ONLY_DRAFT_INVOICE_CAN_BE_DELETED") {
       return response(
         false,
         "Only draft invoices can be deleted.",
@@ -809,12 +887,28 @@ export async function DELETE(
       );
     }
 
-    return response(
-      true,
-      "Draft invoice deleted successfully.",
-      { _id: deletedInvoice._id }
-    );
-  } catch (error) {
+    if (message === "INVOICE_BUSINESS_PROFILE_MISSING") {
+      return response(
+        false,
+        "Invoice business profile is missing. Manual review is required.",
+        null,
+        409
+      );
+    }
+
+    if (message === "INVOICE_DRAFT_DELETE_FAILED") {
+      return response(
+        false,
+        "Draft invoice could not be deleted. Please retry.",
+        null,
+        409
+      );
+    }
+
+    if (error instanceof ProductIdentityCoordinationError) {
+      return response(false, error.message, null, 409);
+    }
+
     console.error("DELETE DRAFT INVOICE ERROR:", error);
 
     return response(
@@ -823,5 +917,9 @@ export async function DELETE(
       null,
       500
     );
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
   }
 }

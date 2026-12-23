@@ -1,9 +1,8 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import BusinessProfile from "@/models/BusinessProfile";
 
 export const runtime = "nodejs";
@@ -27,20 +26,6 @@ function result(
 
 function cleanString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
-}
-
-async function authorizeAdmin() {
-  const admin = await getAuthUser("admin-token");
-
-  if (
-    !admin ||
-    admin.role !== "admin" ||
-    !mongoose.Types.ObjectId.isValid(admin.id)
-  ) {
-    return null;
-  }
-
-  return admin;
 }
 
 // Validate complete merged profile data
@@ -151,9 +136,15 @@ export async function GET(
   context: RouteContext
 ) {
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission(
+      "admin.gst.business-profiles.view"
+    );
 
-    if (!admin) {
+    if (
+      !admin ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
       return result(false, "Unauthorized admin access.", null, 401);
     }
 
@@ -197,9 +188,15 @@ export async function PATCH(
   context: RouteContext
 ) {
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission(
+      "admin.gst.business-profiles.manage"
+    );
 
-    if (!admin) {
+    if (
+      !admin ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
       return result(false, "Unauthorized admin access.", null, 401);
     }
 
@@ -409,9 +406,15 @@ export async function DELETE(
   context: RouteContext
 ) {
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission(
+      "admin.gst.business-profiles.manage"
+    );
 
-    if (!admin) {
+    if (
+      !admin ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
       return result(false, "Unauthorized admin access.", null, 401);
     }
 

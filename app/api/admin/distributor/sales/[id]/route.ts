@@ -3,8 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import BillingSalesOrder from "@/models/BillingSalesOrder";
+import BusinessProfile from "@/models/BusinessProfile";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,10 +27,12 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const admin = await getAuthUser("admin-token");
+    const admin = await requireAdminPermission(
+      "admin.distributor.sales.view"
+    );
 
     if (
-      !admin ||
+      !admin?.id ||
       admin.role !== "admin" ||
       !mongoose.Types.ObjectId.isValid(admin.id)
     ) {
@@ -53,10 +56,18 @@ export async function GET(
       return respond(false, "Sales order not found.", null, 404);
     }
 
+    const businessProfile = await BusinessProfile.findOne({
+      _id: order.businessProfileId,
+      ownerId: admin.id,
+    }).lean();
+
     return respond(
       true,
       "Sales order fetched successfully.",
-      order
+      {
+        ...order,
+        businessProfile: businessProfile || null,
+      }
     );
   } catch (error) {
     console.error("[SALES ORDER DETAIL GET]", error);

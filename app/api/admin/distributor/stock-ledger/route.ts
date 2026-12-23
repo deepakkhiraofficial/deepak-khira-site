@@ -1,12 +1,11 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 import BusinessProfile from "@/models/BusinessProfile";
-import BillingProduct from "@/models/BillingProduct";
+import BillingProduct from "@/models/BillingProduct";  
 import BillingStockLedger from "@/models/BillingStockLedger";
 
 export const runtime = "nodejs";
@@ -22,7 +21,7 @@ const MOVEMENT_TYPES = [
   "ADJUSTMENT_OUT",
 ] as const;
 
-type MovementType = (typeof MOVEMENT_TYPES)[number];
+type MovementType = (typeof MOVEMENT_TYPES)[number];   
 
 function respond(
   success: boolean,
@@ -35,7 +34,7 @@ function respond(
     {
       status,
       headers: {
-        "Cache-Control": "no-store, max-age=0",
+        "Cache-Control": "no-store, max-age=0",        
       },
     }
   );
@@ -46,10 +45,10 @@ function isValidObjectId(value: string | null): value is string {
 }
 
 function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); 
 }
 
-// Interpret YYYY-MM-DD as an Indian calendar date.
+// Interpret YYYY-MM-DD as an Indian calendar date.    
 function parseISTDate(
   value: string,
   endOfDay = false
@@ -74,13 +73,15 @@ function parseISTDate(
   return date;
 }
 
-export async function GET(request: NextRequest) {
+export async function GET(request: NextRequest) {      
   try {
-    // 1. Authentication
-    const admin = await getAuthUser("admin-token");
+    // 1. Authentication and permission check
+    const admin = await requireAdminPermission(
+      "admin.distributor.stock-ledger.view"
+    );
 
     if (
-      !admin ||
+      !admin?.id ||
       admin.role !== "admin" ||
       !mongoose.Types.ObjectId.isValid(admin.id)
     ) {
@@ -89,7 +90,7 @@ export async function GET(request: NextRequest) {
 
     await connectDB();
 
-    const params = request.nextUrl.searchParams;
+    const params = request.nextUrl.searchParams;       
 
     // 2. Business profile validation
     const businessProfileId = params.get("businessProfileId");
@@ -97,7 +98,7 @@ export async function GET(request: NextRequest) {
     if (!isValidObjectId(businessProfileId)) {
       return respond(
         false,
-        "A valid business profile is required.",
+        "A valid business profile is required.",       
         null,
         400
       );
@@ -119,14 +120,14 @@ export async function GET(request: NextRequest) {
     if (!businessProfile) {
       return respond(
         false,
-        "Business profile not found or inactive.",
+        "Business profile not found or inactive.",     
         null,
         404
       );
     }
 
     // 3. Pagination
-    const pageValue = Number(params.get("page") || 1);
+    const pageValue = Number(params.get("page") || 1); 
     const limitValue = Number(params.get("limit") || 20);
 
     if (
@@ -181,7 +182,7 @@ export async function GET(request: NextRequest) {
     }
 
     // 6. Movement type filter
-    const movementType = params.get("movementType");
+    const movementType = params.get("movementType");   
 
     if (movementType) {
       if (
@@ -203,7 +204,7 @@ export async function GET(request: NextRequest) {
     const to = params.get("to");
 
     if (from || to) {
-      const dateFilter: Record<string, Date> = {};
+      const dateFilter: Record<string, Date> = {};     
 
       if (from) {
         const startDate = parseISTDate(from);
@@ -211,7 +212,7 @@ export async function GET(request: NextRequest) {
         if (!startDate) {
           return respond(
             false,
-            "Invalid from date. Use YYYY-MM-DD.",
+            "Invalid from date. Use YYYY-MM-DD.",      
             null,
             400
           );
@@ -221,12 +222,12 @@ export async function GET(request: NextRequest) {
       }
 
       if (to) {
-        const endDate = parseISTDate(to, true);
+        const endDate = parseISTDate(to, true);        
 
         if (!endDate) {
           return respond(
             false,
-            "Invalid to date. Use YYYY-MM-DD.",
+            "Invalid to date. Use YYYY-MM-DD.",        
             null,
             400
           );
@@ -242,7 +243,7 @@ export async function GET(request: NextRequest) {
       ) {
         return respond(
           false,
-          "From date cannot be after to date.",
+          "From date cannot be after to date.",        
           null,
           400
         );
@@ -251,13 +252,13 @@ export async function GET(request: NextRequest) {
       filter.movementDate = dateFilter;
     }
 
-    // 8. Search by product, reference number or notes
+    // 8. Search by product, reference number or notes 
     const search = (params.get("search") || "").trim();
 
     if (search.length > 100) {
       return respond(
         false,
-        "Search text cannot exceed 100 characters.",
+        "Search text cannot exceed 100 characters.",   
         null,
         400
       );
@@ -280,7 +281,7 @@ export async function GET(request: NextRequest) {
         .limit(200)
         .lean();
 
-      const matchingProductIds = matchingProducts.map(
+      const matchingProductIds = matchingProducts.map( 
         (product) => product._id
       );
 
@@ -311,11 +312,11 @@ export async function GET(request: NextRequest) {
         .limit(limit)
         .lean(),
 
-      BillingStockLedger.countDocuments(filter),
+      BillingStockLedger.countDocuments(filter),       
     ]);
 
     // 10. Sanitize response
-    const records = movements.map((movement: any) => {
+    const records = movements.map((movement: any) => { 
       const product = movement.productId;
 
       return {
@@ -324,7 +325,7 @@ export async function GET(request: NextRequest) {
         product: product
           ? {
               _id: product._id.toString(),
-              name: product.name || "Unknown product",
+              name: product.name || "Unknown product", 
               sku: product.sku || "",
               brand: product.brand || "",
               unit: product.unit || movement.unit || "PCS",
@@ -332,14 +333,14 @@ export async function GET(request: NextRequest) {
           : null,
 
           movementType: movement.movementType,
-          referenceModel: movement.referenceModel,
-          
+          referenceModel: movement.referenceModel,     
+
           referenceId: movement.referenceId
             ? movement.referenceId.toString()
             : null,
-          
+
           referenceNumber: movement.referenceNumber || "",
-        quantityIn: Number(movement.quantityIn || 0),
+        quantityIn: Number(movement.quantityIn || 0),  
         quantityOut: Number(movement.quantityOut || 0),
         balanceAfter: Number(movement.balanceAfter || 0),
 
@@ -359,8 +360,8 @@ export async function GET(request: NextRequest) {
       {
         businessProfile: {
           id: businessProfile._id.toString(),
-          legalName: businessProfile.legalName,
-          tradeName: businessProfile.tradeName,
+          legalName: businessProfile.legalName,        
+          tradeName: businessProfile.tradeName,        
           registrationType: businessProfile.registrationType,
         },
 

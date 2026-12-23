@@ -10,6 +10,7 @@ import BillingInvoiceCounter from "@/models/BillingInvoiceCounter";
 import BillingProduct from "@/models/BillingProduct";
 import BillingCustomer from "@/models/BillingCustomer";
 import BusinessProfile from "@/models/BusinessProfile";
+import { coordinateProductIdentity } from "@/lib/billing/productIdentity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -191,8 +192,10 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST: Create draft invoice
+// POST: Create draft invoice with product identity coordination.
 export async function POST(request: NextRequest) {
+  let session: mongoose.ClientSession | null = null;
+
   try {
     const admin = await authorizeAdmin();
 
@@ -202,7 +205,13 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
-    const body = await request.json();
+    let body: any;
+
+    try {
+      body = await request.json();
+    } catch {
+      return respond(false, "Invalid JSON request body.", null, 400);
+    }
 
     const businessProfileId = String(body.businessProfileId || "");
     const customerId = String(body.customerId || "");
@@ -229,10 +238,7 @@ export async function POST(request: NextRequest) {
       return respond(false, "Enter a valid due date.", null, 400);
     }
 
-    if (
-      dueDate &&
-      dueDate.getTime() < invoiceDate.getTime()
-    ) {
+    if (dueDate && dueDate.getTime() < invoiceDate.getTime()) {
       return respond(false, "Due date cannot be before invoice date.", null, 400);
     }
 
@@ -284,13 +290,17 @@ export async function POST(request: NextRequest) {
     const intraState = sellerStateCode === customerStateCode;
     const supplyType = intraState ? "INTRA_STATE" : "INTER_STATE";
 
-    const itemInputs = body.items;
-    const calculatedItems = [];
+    // Validate and normalize all product IDs before opening the transaction.
+    const normalizedItems: Array<{
+      productId: string;
+      quantity: number;
+      discount: number;
+    }> = [];
 
-    for (const input of itemInputs) {
-      const productId = String(input.productId || "");
-      const quantity = Number(input.quantity);
-      const discount = Number(input.discount || 0);
+    for (const input of body.items) {
+      const productId = String(input?.productId || "");
+      const quantity = Number(input?.quantity);
+      const discount = Number(input?.discount || 0);
 
       if (!mongoose.Types.ObjectId.isValid(productId)) {
         return respond(false, "Invalid product selected.", null, 400);
@@ -304,66 +314,16 @@ export async function POST(request: NextRequest) {
         return respond(false, "Invalid item discount.", null, 400);
       }
 
-      const product = await BillingProduct.findOne({
-        _id: productId,
-        ownerId: admin.id,
-        businessProfileId,
-        isActive: true,
-      }).lean();
-
-      if (!product) {
-        return respond(
-          false,
-          "One or more selected products are unavailable.",
-          null,
-          404
-        );
-      }
-
-      calculatedItems.push(
-        calculateItem(product, quantity, discount, intraState)
-      );
+      normalizedItems.push({
+        productId,
+        quantity,
+        discount,
+      });
     }
 
-    const subtotal = roundMoney(
-      calculatedItems.reduce(
-        (sum, item) => sum + item.rate * item.quantity,
-        0
-      )
-    );
-
-    const totalDiscount = roundMoney(
-      calculatedItems.reduce(
-        (sum, item) => sum + item.discount,
-        0
-      )
-    );
-
-    const taxableAmount = roundMoney(
-      calculatedItems.reduce(
-        (sum, item) => sum + item.taxableValue,
-        0
-      )
-    );
-
-    const totalCgst = roundMoney(
-      calculatedItems.reduce((sum, item) => sum + item.cgstAmount, 0)
-    );
-
-    const totalSgst = roundMoney(
-      calculatedItems.reduce((sum, item) => sum + item.sgstAmount, 0)
-    );
-
-    const totalIgst = roundMoney(
-      calculatedItems.reduce((sum, item) => sum + item.igstAmount, 0)
-    );
-
-    const exactTotal = roundMoney(
-      taxableAmount + totalCgst + totalSgst + totalIgst
-    );
-
-    const grandTotal = Math.round(exactTotal);
-    const roundOff = roundMoney(grandTotal - exactTotal);
+    const uniqueProductIds = [
+      ...new Set(normalizedItems.map((item) => item.productId)),
+    ];
 
     // Calendar year from the selected invoice date.
     const year = Number(invoiceDateInput.slice(0, 4));
@@ -372,54 +332,7 @@ export async function POST(request: NextRequest) {
       return respond(false, "Invalid invoice year.", null, 400);
     }
 
-    // Atomic counter increment.
-    let counter;
-
-    try {
-      counter = await BillingInvoiceCounter.findOneAndUpdate(
-        {
-          ownerId: admin.id,
-          businessProfileId,
-          year,
-        },
-        {
-          $inc: { sequence: 1 },
-          $setOnInsert: {
-            ownerId: admin.id,
-            businessProfileId,
-            year,
-          },
-        },
-        {
-          upsert: true,
-          returnDocument: "after",
-          runValidators: true,
-        }
-      );
-    } catch (counterError: any) {
-      // Handle two simultaneous first-time counter creations.
-      if (counterError?.code !== 11000) {
-        throw counterError;
-      }
-
-      counter = await BillingInvoiceCounter.findOneAndUpdate(
-        { ownerId: admin.id, businessProfileId, year },
-        { $inc: { sequence: 1 } },
-        {
-          returnDocument: "after",
-          runValidators: true,
-        }
-      );
-    }
-
-    if (!counter) {
-      throw new Error("Unable to generate invoice number.");
-    }
-
-    const invoiceNumber = `INV-${year}-${String(counter.sequence).padStart(4, "0")}`;
-
-    // Take a point-in-time copy of the selected Business Profile's payment details.
-    // Explicitly map UPI ID so it is included in the invoice snapshot.
+    // Take point-in-time snapshots of business/customer data.
     const profileBankDetails = business.bankDetails || {};
 
     const sellerSnapshot = {
@@ -457,43 +370,185 @@ export async function POST(request: NextRequest) {
       shippingAddress: customer.shippingAddress,
     };
 
-    const invoice = await BillingInvoice.create({
-      ownerId: admin.id,
-      businessProfileId,
-      customerId,
-      invoiceNumber,
-      invoiceDate,
-      dueDate,
-      invoiceType: "TAX_INVOICE",
-      status: "DRAFT",
-      sellerSnapshot,
-      customerSnapshot,
-      placeOfSupply: customer.billingAddress?.state || "",
-      placeOfSupplyStateCode: customerStateCode,
-      supplyType,
-      items: calculatedItems,
-      subtotal,
-      totalDiscount,
-      taxableAmount,
-      totalCgst,
-      totalSgst,
-      totalIgst,
-      roundOff,
-      grandTotal,
-      amountPaid: 0,
-      balanceDue: grandTotal,
-      paymentStatus: "UNPAID",
-      notes: String(body.notes || "").trim(),
-      terms: String(body.terms || business.invoiceSettings?.terms || "").trim(),
+    session = await mongoose.startSession();
+
+    let createdInvoice: any = null;
+
+    await session.withTransaction(async () => {
+      if (!session) {
+        throw new Error("INVOICE_SESSION_NOT_INITIALIZED");
+      }
+
+      // Write-touch every referenced Product. Product PATCH and all coordinated
+      // draft creators must touch these same documents within their transactions.
+      await coordinateProductIdentity({
+        productIds: uniqueProductIds,
+        ownerId: admin.id,
+        businessProfileId,
+        session,
+      });
+
+      // Fetch products only after coordination, inside the same transaction.
+      const products = await BillingProduct.find({
+        _id: { $in: uniqueProductIds },
+        ownerId: admin.id,
+        businessProfileId,
+        isActive: true,
+      })
+        .session(session)
+        .lean();
+
+      if (products.length !== uniqueProductIds.length) {
+        throw new Error("INVOICE_PRODUCTS_UNAVAILABLE");
+      }
+
+      const productMap = new Map(
+        products.map((product: any) => [String(product._id), product])
+      );
+
+      const calculatedItems = normalizedItems.map((item) => {
+        const product: any = productMap.get(item.productId);
+
+        if (!product) {
+          throw new Error("INVOICE_PRODUCTS_UNAVAILABLE");
+        }
+
+        return calculateItem(
+          product,
+          item.quantity,
+          item.discount,
+          intraState
+        );
+      });
+
+      const subtotal = roundMoney(
+        calculatedItems.reduce(
+          (sum, item) => sum + item.rate * item.quantity,
+          0
+        )
+      );
+
+      const totalDiscount = roundMoney(
+        calculatedItems.reduce((sum, item) => sum + item.discount, 0)
+      );
+
+      const taxableAmount = roundMoney(
+        calculatedItems.reduce((sum, item) => sum + item.taxableValue, 0)
+      );
+
+      const totalCgst = roundMoney(
+        calculatedItems.reduce((sum, item) => sum + item.cgstAmount, 0)
+      );
+
+      const totalSgst = roundMoney(
+        calculatedItems.reduce((sum, item) => sum + item.sgstAmount, 0)
+      );
+
+      const totalIgst = roundMoney(
+        calculatedItems.reduce((sum, item) => sum + item.igstAmount, 0)
+      );
+
+      const exactTotal = roundMoney(
+        taxableAmount + totalCgst + totalSgst + totalIgst
+      );
+
+      const grandTotal = Math.round(exactTotal);
+      const roundOff = roundMoney(grandTotal - exactTotal);
+
+      // Keep invoice counter increment and invoice creation atomic.
+      const counter = await BillingInvoiceCounter.findOneAndUpdate(
+        {
+          ownerId: admin.id,
+          businessProfileId,
+          year,
+        },
+        {
+          $inc: { sequence: 1 },
+          $setOnInsert: {
+            ownerId: admin.id,
+            businessProfileId,
+            year,
+          },
+        },
+        {
+          upsert: true,
+          returnDocument: "after",
+          runValidators: true,
+          session,
+          setDefaultsOnInsert: true,
+        }
+      );
+
+      if (!counter) {
+        throw new Error("INVOICE_COUNTER_FAILED");
+      }
+
+      const invoiceNumber =
+        `INV-${year}-${String(counter.sequence).padStart(4, "0")}`;
+
+      const [invoice] = await BillingInvoice.create(
+        [
+          {
+            ownerId: admin.id,
+            businessProfileId,
+            customerId,
+            invoiceNumber,
+            invoiceDate,
+            dueDate,
+            invoiceType: "TAX_INVOICE",
+            status: "DRAFT",
+            sellerSnapshot,
+            customerSnapshot,
+            placeOfSupply: customer.billingAddress?.state || "",
+            placeOfSupplyStateCode: customerStateCode,
+            supplyType,
+            items: calculatedItems,
+            subtotal,
+            totalDiscount,
+            taxableAmount,
+            totalCgst,
+            totalSgst,
+            totalIgst,
+            roundOff,
+            grandTotal,
+            amountPaid: 0,
+            balanceDue: grandTotal,
+            paymentStatus: "UNPAID",
+            notes: String(body.notes || "").trim(),
+            terms: String(body.terms || business.invoiceSettings?.terms || "").trim(),
+          },
+        ],
+        { session }
+      );
+
+      createdInvoice = invoice;
     });
 
     return respond(
       true,
       "Draft invoice created successfully.",
-      invoice,
+      createdInvoice,
       201
     );
   } catch (error: any) {
+    if (error?.message === "INVOICE_PRODUCTS_UNAVAILABLE") {
+      return respond(
+        false,
+        "One or more selected products are unavailable. Refresh and try again.",
+        null,
+        409
+      );
+    }
+
+    if (error?.name === "ProductIdentityCoordinationError") {
+      return respond(
+        false,
+        "Unable to coordinate product updates. Refresh the products and try again.",
+        null,
+        409
+      );
+    }
+
     if (error?.name === "ValidationError") {
       return respond(false, error.message, null, 400);
     }
@@ -504,7 +559,11 @@ export async function POST(request: NextRequest) {
       false,
       "Unable to create invoice. Please try again.",
       null,
-      500
+      error?.code === 11000 ? 409 : 500
     );
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
   }
 }

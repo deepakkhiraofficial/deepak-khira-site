@@ -1,9 +1,8 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 import BillingSalesOrder from "@/models/BillingSalesOrder";
 import BillingInvoice from "@/models/BillingInvoice";
@@ -36,11 +35,13 @@ export async function POST(
   let session: mongoose.ClientSession | null = null;
 
   try {
-    // 1. Admin authentication
-    const admin = await getAuthUser("admin-token");
+    // 1. Admin authentication and invoice-management permission
+    const admin = await requireAdminPermission(
+      "admin.distributor.invoices.manage"
+    );
 
     if (
-      !admin ||
+      !admin?.id ||
       admin.role !== "admin" ||
       !mongoose.Types.ObjectId.isValid(admin.id)
     ) {
@@ -220,6 +221,14 @@ export async function POST(
 
       createdInvoice = invoices[0];
 
+      console.log("[INVOICE CREATE DEBUG]", {
+        database: mongoose.connection.name,
+        collection: BillingInvoice.collection.name,
+        invoiceId: createdInvoice?._id?.toString(),
+        invoiceNumber: createdInvoice?.invoiceNumber,
+        isNew: createdInvoice?.isNew,
+      });
+
       // 10. Mark Sales Order as INVOICED
       const updatedOrder = await BillingSalesOrder.findOneAndUpdate(
         {
@@ -247,6 +256,16 @@ export async function POST(
         throw new Error("SALES_ORDER_UPDATE_FAILED");
       }
     });
+
+    const savedInvoiceCheck = createdInvoice
+  ? await BillingInvoice.findById(createdInvoice._id).lean()
+  : null;
+
+console.log("[INVOICE COMMIT CHECK]", {
+  database: mongoose.connection.name,
+  invoiceId: createdInvoice?._id?.toString(),
+  foundAfterTransaction: !!savedInvoiceCheck,
+});
 
     return respond(
       true,

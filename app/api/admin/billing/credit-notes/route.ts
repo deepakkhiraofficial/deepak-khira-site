@@ -3,11 +3,15 @@ import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 import BillingInvoice from "@/models/BillingInvoice";
 import BillingCreditNote from "@/models/BillingCreditNote";
 import BillingCreditNoteCounter from "@/models/BillingCreditNoteCounter";
+import {
+  coordinateProductIdentity,
+  ProductIdentityCoordinationError,
+} from "@/lib/billing/productIdentity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,20 +25,6 @@ function respond(
   status = 200
 ) {
   return NextResponse.json({ success, message, data }, { status });
-}
-
-async function authorizeAdmin() {
-  const admin = await getAuthUser("admin-token");
-
-  if (
-    !admin ||
-    admin.role !== "admin" ||
-    !mongoose.Types.ObjectId.isValid(admin.id)
-  ) {
-    return null;
-  }
-
-  return admin;
 }
 
 function roundMoney(value: number) {
@@ -76,7 +66,9 @@ function getIndiaDate(date: Date) {
 // GET: List credit notes
 export async function GET(request: NextRequest) {
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission(
+      "admin.gst.credit-notes.view"
+    );
 
     if (!admin) {
       return respond(false, "Unauthorized admin access.", null, 401);
@@ -173,7 +165,9 @@ export async function GET(request: NextRequest) {
 // POST: Create a draft credit note
 export async function POST(request: NextRequest) {
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission(
+      "admin.gst.credit-notes.manage"
+    );
 
     if (!admin) {
       return respond(false, "Unauthorized admin access.", null, 401);
@@ -327,288 +321,323 @@ if (selectedDate > todayDate) {
       );
     }
 
-    // Include both DRAFT and ISSUED notes.
-    // This reserves quantities while a draft is pending.
-    const existingCreditNotes = await BillingCreditNote.find({
-      ownerId: admin.id,
-      businessProfileId: invoice.businessProfileId,
-      invoiceId: invoice._id,
-      status: { $in: ["DRAFT", "ISSUED"] },
-    })
-      .select("items.invoiceItemIndex items.quantity")
-      .lean();
-
-    const alreadyCredited = new Map<number, number>();
-
-    for (const note of existingCreditNotes) {
-      for (const item of note.items || []) {
-        const index = Number(item.invoiceItemIndex);
-        const quantity = Number(item.quantity || 0);
-
-        alreadyCredited.set(
-          index,
-          roundMoney((alreadyCredited.get(index) || 0) + quantity)
-        );
-      }
-    }
-
-    const calculatedItems: any[] = [];
-
-    for (const requestedItem of body.items) {
-      const invoiceItemIndex = Number(
-        requestedItem.invoiceItemIndex
-      );
-
-      const originalItem = invoice.items[invoiceItemIndex] as any;
-
-      const quantity = Number(requestedItem.quantity);
-
-      if (!Number.isFinite(quantity) || quantity <= 0) {
-        return respond(
-          false,
-          `Invalid return quantity for ${originalItem.name}.`,
-          null,
-          400
-        );
-      }
-
-      const originalQuantity = Number(originalItem.quantity || 0);
-
-      if (!Number.isFinite(originalQuantity) || originalQuantity <= 0) {
-        return respond(
-          false,
-          `Original invoice quantity is invalid for ${originalItem.name}.`,
-          null,
-          400
-        );
-      }
-
-      const alreadyQuantity =
-        alreadyCredited.get(invoiceItemIndex) || 0;
-
-      const remainingQuantity = roundMoney(
-        originalQuantity - alreadyQuantity
-      );
-
-      if (quantity > remainingQuantity + 0.000001) {
-        return respond(
-          false,
-          `Return quantity for ${originalItem.name} exceeds the remaining invoice quantity. Remaining: ${remainingQuantity}.`,
-          null,
-          400
-        );
-      }
-
-      const rate = Number(originalItem.rate || 0);
-      const originalDiscount = Number(originalItem.discount || 0);
-      const originalTaxable = Number(originalItem.taxableValue || 0);
-      const originalCgst = Number(originalItem.cgstAmount || 0);
-      const originalSgst = Number(originalItem.sgstAmount || 0);
-      const originalIgst = Number(originalItem.igstAmount || 0);
-      const originalTotal = Number(originalItem.totalAmount || 0);
-      const gstRate = Number(originalItem.gstRate || 0);
-
-      if (
-        ![
-          rate,
-          originalDiscount,
-          originalTaxable,
-          originalCgst,
-          originalSgst,
-          originalIgst,
-          originalTotal,
-          gstRate,
-        ].every(Number.isFinite) ||
-        rate < 0 ||
-        originalDiscount < 0 ||
-        originalTaxable < 0 ||
-        originalCgst < 0 ||
-        originalSgst < 0 ||
-        originalIgst < 0 ||
-        originalTotal < 0 ||
-        !GST_RATES.includes(gstRate)
-      ) {
-        return respond(
-          false,
-          `Original invoice amounts are invalid for ${originalItem.name}.`,
-          null,
-          400
-        );
-      }
-
-      const ratio = quantity / originalQuantity;
-
-      const subtotal = roundMoney(rate * quantity);
-      const discount = roundMoney(originalDiscount * ratio);
-      const taxableValue = roundMoney(originalTaxable * ratio);
-      const cgstAmount = roundMoney(originalCgst * ratio);
-      const sgstAmount = roundMoney(originalSgst * ratio);
-      const igstAmount = roundMoney(originalIgst * ratio);
-      const totalAmount = roundMoney(
-        taxableValue + cgstAmount + sgstAmount + igstAmount
-      );
-
-      const restock =
-        originalItem.productType === "GOODS" &&
-        requestedItem.restock !== false;
-
-      calculatedItems.push({
-        invoiceItemIndex,
-        productId: originalItem.productId || null,
-        name: originalItem.name,
-        productType: originalItem.productType || "GOODS",
-        hsnSacCode: originalItem.hsnSacCode || "",
-        quantity,
-        unit: originalItem.unit || "PCS",
-        rate,
-        discount,
-        gstRate,
-        taxableValue,
-        cgstAmount,
-        sgstAmount,
-        igstAmount,
-        totalAmount,
-        taxType: originalItem.taxType || "EXCLUSIVE",
-        restock,
-      });
-    }
-
-    const subtotal = roundMoney(
-      calculatedItems.reduce(
-        (sum, item) => sum + item.rate * item.quantity,
-        0
+    // Only GOODS items that will be restocked participate in product identity locking.
+    // SERVICE items and GOODS items with restock:false do not lock product identity.
+    const requestedRestockProductIds: string[] = Array.from(
+      new Set<string>(
+        body.items
+          .map((requestedItem: any): string | null => {
+            const invoiceItemIndex = Number(requestedItem.invoiceItemIndex);
+            const originalItem = invoice.items[invoiceItemIndex] as any;
+    
+            const restock =
+              originalItem?.productType === "GOODS" &&
+              requestedItem.restock !== false;
+    
+            if (!restock || !originalItem?.productId) return null;
+    
+            const productId = String(originalItem.productId);
+    
+            if (!mongoose.Types.ObjectId.isValid(productId)) {
+              throw new Error("INVALID_CREDIT_NOTE_PRODUCT_ID");
+            }
+    
+            return productId;
+          })
+          .filter((id: string | null): id is string => id !== null)
       )
     );
-
-    const totalDiscount = roundMoney(
-      calculatedItems.reduce(
-        (sum, item) => sum + item.discount,
-        0
-      )
-    );
-
-    const taxableAmount = roundMoney(
-      calculatedItems.reduce(
-        (sum, item) => sum + item.taxableValue,
-        0
-      )
-    );
-
-    const totalCgst = roundMoney(
-      calculatedItems.reduce(
-        (sum, item) => sum + item.cgstAmount,
-        0
-      )
-    );
-
-    const totalSgst = roundMoney(
-      calculatedItems.reduce(
-        (sum, item) => sum + item.sgstAmount,
-        0
-      )
-    );
-
-    const totalIgst = roundMoney(
-      calculatedItems.reduce(
-        (sum, item) => sum + item.igstAmount,
-        0
-      )
-    );
-
-    const exactTotal = roundMoney(
-      taxableAmount + totalCgst + totalSgst + totalIgst
-    );
-
-    const grandTotal = Math.round(exactTotal);
-    const roundOff = roundMoney(grandTotal - exactTotal);
-
     const financialYear = getFinancialYear(creditNoteDate);
 
-    // Generate a unique credit note number.
-    let counter;
+    const session = await mongoose.startSession();
+    let createdCreditNote: any = null;
 
     try {
-      counter = await BillingCreditNoteCounter.findOneAndUpdate(
-        {
+      await session.withTransaction(async () => {
+        if (!session) {
+          throw new Error("CREDIT_NOTE_SESSION_NOT_INITIALIZED");
+        }
+
+        if (requestedRestockProductIds.length > 0) {
+          await coordinateProductIdentity({
+            productIds: requestedRestockProductIds,
+            ownerId: admin.id,
+            businessProfileId: invoice.businessProfileId,
+            session,
+          });
+        }
+
+        // Include both DRAFT and ISSUED notes.
+        // This reserves quantities while a draft is pending.
+        const existingCreditNotes = await BillingCreditNote.find({
           ownerId: admin.id,
           businessProfileId: invoice.businessProfileId,
-          financialYear,
-        },
-        {
-          $inc: { sequence: 1 },
-          $setOnInsert: {
+          invoiceId: invoice._id,
+          status: { $in: ["DRAFT", "ISSUED"] },
+        })
+          .select("items.invoiceItemIndex items.quantity")
+          .session(session)
+          .lean();
+
+        const alreadyCredited = new Map<number, number>();
+
+        for (const note of existingCreditNotes) {
+          for (const item of note.items || []) {
+            const index = Number(item.invoiceItemIndex);
+            const quantity = Number(item.quantity || 0);
+
+            alreadyCredited.set(
+              index,
+              roundMoney((alreadyCredited.get(index) || 0) + quantity)
+            );
+          }
+        }
+
+        const calculatedItems: any[] = [];
+
+        for (const requestedItem of body.items) {
+          const invoiceItemIndex = Number(requestedItem.invoiceItemIndex);
+          const originalItem = invoice.items[invoiceItemIndex] as any;
+          const quantity = Number(requestedItem.quantity);
+
+          if (!Number.isFinite(quantity) || quantity <= 0) {
+            throw new Error(`INVALID_RETURN_QUANTITY:${originalItem.name}`);
+          }
+
+          const originalQuantity = Number(originalItem.quantity || 0);
+
+          if (!Number.isFinite(originalQuantity) || originalQuantity <= 0) {
+            throw new Error(`INVALID_ORIGINAL_INVOICE_QUANTITY:${originalItem.name}`);
+          }
+
+          const alreadyQuantity =
+            alreadyCredited.get(invoiceItemIndex) || 0;
+
+          const remainingQuantity = roundMoney(
+            originalQuantity - alreadyQuantity
+          );
+
+          if (quantity > remainingQuantity + 0.000001) {
+            throw new Error(
+              `RETURN_QUANTITY_EXCEEDED:${originalItem.name}:${remainingQuantity}`
+            );
+          }
+
+          const rate = Number(originalItem.rate || 0);
+          const originalDiscount = Number(originalItem.discount || 0);
+          const originalTaxable = Number(originalItem.taxableValue || 0);
+          const originalCgst = Number(originalItem.cgstAmount || 0);
+          const originalSgst = Number(originalItem.sgstAmount || 0);
+          const originalIgst = Number(originalItem.igstAmount || 0);
+          const originalTotal = Number(originalItem.totalAmount || 0);
+          const gstRate = Number(originalItem.gstRate || 0);
+
+          if (
+            ![
+              rate,
+              originalDiscount,
+              originalTaxable,
+              originalCgst,
+              originalSgst,
+              originalIgst,
+              originalTotal,
+              gstRate,
+            ].every(Number.isFinite) ||
+            rate < 0 ||
+            originalDiscount < 0 ||
+            originalTaxable < 0 ||
+            originalCgst < 0 ||
+            originalSgst < 0 ||
+            originalIgst < 0 ||
+            originalTotal < 0 ||
+            !GST_RATES.includes(gstRate)
+          ) {
+            throw new Error(`INVALID_ORIGINAL_INVOICE_AMOUNTS:${originalItem.name}`);
+          }
+
+          const ratio = quantity / originalQuantity;
+          const subtotal = roundMoney(rate * quantity);
+          const discount = roundMoney(originalDiscount * ratio);
+          const taxableValue = roundMoney(originalTaxable * ratio);
+          const cgstAmount = roundMoney(originalCgst * ratio);
+          const sgstAmount = roundMoney(originalSgst * ratio);
+          const igstAmount = roundMoney(originalIgst * ratio);
+          const totalAmount = roundMoney(
+            taxableValue + cgstAmount + sgstAmount + igstAmount
+          );
+
+          const restock =
+            originalItem.productType === "GOODS" &&
+            requestedItem.restock !== false;
+
+          calculatedItems.push({
+            invoiceItemIndex,
+            productId: originalItem.productId || null,
+            name: originalItem.name,
+            productType: originalItem.productType || "GOODS",
+            hsnSacCode: originalItem.hsnSacCode || "",
+            quantity,
+            unit: originalItem.unit || "PCS",
+            rate,
+            discount,
+            gstRate,
+            taxableValue,
+            cgstAmount,
+            sgstAmount,
+            igstAmount,
+            totalAmount,
+            taxType: originalItem.taxType || "EXCLUSIVE",
+            restock,
+          });
+        }
+
+        const subtotal = roundMoney(
+          calculatedItems.reduce(
+            (sum, item) => sum + item.rate * item.quantity,
+            0
+          )
+        );
+
+        const totalDiscount = roundMoney(
+          calculatedItems.reduce((sum, item) => sum + item.discount, 0)
+        );
+
+        const taxableAmount = roundMoney(
+          calculatedItems.reduce((sum, item) => sum + item.taxableValue, 0)
+        );
+
+        const totalCgst = roundMoney(
+          calculatedItems.reduce((sum, item) => sum + item.cgstAmount, 0)
+        );
+
+        const totalSgst = roundMoney(
+          calculatedItems.reduce((sum, item) => sum + item.sgstAmount, 0)
+        );
+
+        const totalIgst = roundMoney(
+          calculatedItems.reduce((sum, item) => sum + item.igstAmount, 0)
+        );
+
+        const exactTotal = roundMoney(
+          taxableAmount + totalCgst + totalSgst + totalIgst
+        );
+
+        const grandTotal = Math.round(exactTotal);
+        const roundOff = roundMoney(grandTotal - exactTotal);
+
+        // Generate the number and create the draft in the same transaction.
+        const counter = await BillingCreditNoteCounter.findOneAndUpdate(
+          {
             ownerId: admin.id,
             businessProfileId: invoice.businessProfileId,
             financialYear,
           },
-        },
-        {
-          upsert: true,
-          returnDocument: "after",
-          runValidators: true,
-        }
-      );
-    } catch (counterError: any) {
-      if (counterError?.code !== 11000) {
-        throw counterError;
-      }
+          {
+            $inc: { sequence: 1 },
+            $setOnInsert: {
+              ownerId: admin.id,
+              businessProfileId: invoice.businessProfileId,
+              financialYear,
+            },
+          },
+          {
+            upsert: true,
+            returnDocument: "after",
+            runValidators: true,
+            session,
+          }
+        );
 
-      counter = await BillingCreditNoteCounter.findOneAndUpdate(
-        {
-          ownerId: admin.id,
-          businessProfileId: invoice.businessProfileId,
-          financialYear,
-        },
-        { $inc: { sequence: 1 } },
-        {
-          returnDocument: "after",
-          runValidators: true,
+        if (!counter) {
+          throw new Error("Unable to generate credit note number.");
         }
-      );
+
+        const creditNoteNumber =
+          `CN-${financialYear}-${String(counter.sequence).padStart(4, "0")}`;
+
+        const [creditNote] = await BillingCreditNote.create(
+          [
+            {
+              ownerId: admin.id,
+              businessProfileId: invoice.businessProfileId,
+              customerId: invoice.customerId,
+              invoiceId: invoice._id,
+              invoiceNumber: invoice.invoiceNumber,
+              creditNoteNumber,
+              creditNoteDate,
+              reason,
+              reasonDescription,
+              sellerSnapshot: invoice.sellerSnapshot || {},
+              customerSnapshot: invoice.customerSnapshot || {},
+              placeOfSupply: invoice.placeOfSupply || "",
+              stateCode: invoice.placeOfSupplyStateCode || "",
+              supplyType: invoice.supplyType,
+              items: calculatedItems,
+              subtotal,
+              totalDiscount,
+              taxableAmount,
+              totalCgst,
+              totalSgst,
+              totalIgst,
+              roundOff,
+              grandTotal,
+              status: "DRAFT",
+              notes: String(body.notes || "").trim(),
+            },
+          ],
+          { session }
+        );
+
+        createdCreditNote = creditNote;
+      });
+    } finally {
+      await session.endSession();
     }
 
-    if (!counter) {
-      throw new Error("Unable to generate credit note number.");
+    if (!createdCreditNote) {
+      throw new Error("Unable to create draft credit note.");
     }
-
-    const creditNoteNumber =
-      `CN-${financialYear}-${String(counter.sequence).padStart(4, "0")}`;
-
-    const creditNote = await BillingCreditNote.create({
-      ownerId: admin.id,
-      businessProfileId: invoice.businessProfileId,
-      customerId: invoice.customerId,
-      invoiceId: invoice._id,
-      invoiceNumber: invoice.invoiceNumber,
-      creditNoteNumber,
-      creditNoteDate,
-      reason,
-      reasonDescription,
-      sellerSnapshot: invoice.sellerSnapshot || {},
-      customerSnapshot: invoice.customerSnapshot || {},
-      placeOfSupply: invoice.placeOfSupply || "",
-      stateCode: invoice.placeOfSupplyStateCode || "",
-      supplyType: invoice.supplyType,
-      items: calculatedItems,
-      subtotal,
-      totalDiscount,
-      taxableAmount,
-      totalCgst,
-      totalSgst,
-      totalIgst,
-      roundOff,
-      grandTotal,
-      status: "DRAFT",
-      notes: String(body.notes || "").trim(),
-    });
 
     return respond(
       true,
       "Draft credit note created successfully.",
-      creditNote,
+      createdCreditNote,
       201
     );
   } catch (error: any) {
+    if (error?.message === "INVALID_CREDIT_NOTE_PRODUCT_ID") {
+      return respond(false, "Credit note contains an invalid product reference.", null, 400);
+    }
+
+    if (error?.message?.startsWith("INVALID_RETURN_QUANTITY:")) {
+      const productName = error.message.split(":").slice(1).join(":");
+      return respond(false, `Invalid return quantity for ${productName}.`, null, 400);
+    }
+
+    if (error?.message?.startsWith("INVALID_ORIGINAL_INVOICE_QUANTITY:")) {
+      const productName = error.message.split(":").slice(1).join(":");
+      return respond(false, `Original invoice quantity is invalid for ${productName}.`, null, 400);
+    }
+
+    if (error?.message?.startsWith("RETURN_QUANTITY_EXCEEDED:")) {
+      const [, productName, remainingQuantity] = error.message.split(":");
+      return respond(
+        false,
+        `Return quantity for ${productName} exceeds the remaining invoice quantity. Remaining: ${remainingQuantity}.`,
+        null,
+        400
+      );
+    }
+
+    if (error?.message?.startsWith("INVALID_ORIGINAL_INVOICE_AMOUNTS:")) {
+      const productName = error.message.split(":").slice(1).join(":");
+      return respond(false, `Original invoice amounts are invalid for ${productName}.`, null, 400);
+    }
+
+    if (error instanceof ProductIdentityCoordinationError) {
+      return respond(false, error.message, null, 409);
+    }
+
     if (error?.code === 11000) {
       return respond(
         false,

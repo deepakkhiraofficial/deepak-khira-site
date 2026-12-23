@@ -11,6 +11,10 @@ import BillingSupplier from "@/models/BillingSupplier";
 import BillingProduct from "@/models/BillingProduct";
 import BusinessProfile from "@/models/BusinessProfile";
 
+import {
+  coordinateProductIdentity,
+} from "@/lib/billing/productIdentity";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -489,6 +493,74 @@ export async function POST(request: NextRequest) {
     let createdPurchase: any = null;
 
     await session.withTransaction(async () => {
+      if (!session) {
+        throw new Error("PURCHASE_SESSION_NOT_INITIALIZED");
+      }
+    
+      await coordinateProductIdentity({
+        productIds: uniqueProductIds,
+        ownerId: admin.id,
+        businessProfileId,
+        session,
+      });
+
+      // The first product read and purchase-item calculation happened before
+      // the transaction. Re-read after coordination to reject stale snapshots.
+      const currentProducts = await BillingProduct.find({
+        _id: { $in: uniqueProductIds },
+        ownerId: admin.id,
+        businessProfileId,
+        isActive: true,
+        productType: "GOODS",
+      })
+        .session(session)
+        .lean();
+
+      if (currentProducts.length !== uniqueProductIds.length) {
+        throw new Error("PURCHASE_PRODUCTS_CHANGED");
+      }
+
+      const originalProductMap = new Map(
+        products.map((product: any) => [String(product._id), product])
+      );
+
+      const currentProductMap = new Map(
+        currentProducts.map((product: any) => [String(product._id), product])
+      );
+
+      // These fields affect the saved purchase snapshot or its GST calculation.
+      // If any changed since the initial read, do not save stale purchaseItems.
+      const snapshotFields = [
+        "name",
+        "brand",
+        "sku",
+        "barcode",
+        "productType",
+        "size",
+        "unit",
+        "hsnSacCode",
+        "purchasePrice",
+        "gstRate",
+        "taxType",
+      ];
+
+      for (const productId of uniqueProductIds) {
+        const original: any = originalProductMap.get(String(productId));
+        const current: any = currentProductMap.get(String(productId));
+
+        if (!original || !current) {
+          throw new Error("PURCHASE_PRODUCTS_CHANGED");
+        }
+
+        const changed = snapshotFields.some((field) => {
+          return String(original[field] ?? "") !== String(current[field] ?? "");
+        });
+
+        if (changed) {
+          throw new Error("PURCHASE_PRODUCTS_CHANGED");
+        }
+      }
+
       const counter = await BillingPurchaseCounter.findOneAndUpdate(
         {
           ownerId: admin.id,
@@ -575,6 +647,24 @@ export async function POST(request: NextRequest) {
     );
   } catch (error: any) {
     console.error("[PURCHASE POST]", error);
+
+    if (error?.message === "PURCHASE_PRODUCTS_CHANGED") {
+      return respond(
+        false,
+        "One or more products changed while creating this purchase. Refresh the products and try again.",
+        null,
+        409
+      );
+    }
+
+    if (error?.name === "ProductIdentityCoordinationError") {
+      return respond(
+        false,
+        "Unable to coordinate product updates. Refresh the products and try again.",
+        null,
+        409
+      );
+    }
 
     return respond(
       false,

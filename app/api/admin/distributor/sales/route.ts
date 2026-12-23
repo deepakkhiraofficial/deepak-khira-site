@@ -1,15 +1,18 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 import BillingSalesOrder from "@/models/BillingSalesOrder";
 import BillingSalesOrderCounter from "@/models/BillingSalesOrderCounter";
-import BillingProduct from "@/models/BillingProduct";
+import BillingProduct from "@/models/BillingProduct";  
 import BillingCustomer from "@/models/BillingCustomer";
 import BusinessProfile from "@/models/BusinessProfile";
+import {
+  coordinateProductIdentity,
+  ProductIdentityCoordinationError,
+} from "@/lib/billing/productIdentity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,20 +27,6 @@ function respond(
     { success, message, data },
     { status }
   );
-}
-
-async function authorizeAdmin() {
-  const admin = await getAuthUser("admin-token");
-
-  if (
-    !admin ||
-    admin.role !== "admin" ||
-    !mongoose.Types.ObjectId.isValid(admin.id)
-  ) {
-    return null;
-  }
-
-  return admin;
 }
 
 function roundMoney(value: number) {
@@ -60,9 +49,9 @@ function calculateItem(
   discount: number,
   intraState: boolean
 ) {
-  const rate = Number(product.sellingPrice || 0);
-  const gstRate = Number(product.gstRate || 0);
-  const taxType = product.taxType || "EXCLUSIVE";
+  const rate = Number(product.sellingPrice || 0);      
+  const gstRate = Number(product.gstRate || 0);        
+  const taxType = product.taxType || "EXCLUSIVE";      
 
   if (!Number.isFinite(rate) || rate < 0) {
     throw new Error(`Invalid selling price for ${product.name}.`);
@@ -75,7 +64,7 @@ function calculateItem(
     throw new Error(`Invalid GST rate for ${product.name}.`);
   }
 
-  const grossAmount = roundMoney(rate * quantity);
+  const grossAmount = roundMoney(rate * quantity);     
 
   if (discount > grossAmount) {
     throw new Error(`Discount exceeds item amount for ${product.name}.`);
@@ -85,14 +74,14 @@ function calculateItem(
   let taxAmount: number;
 
   if (taxType === "INCLUSIVE") {
-    const discountedGross = grossAmount - discount;
+    const discountedGross = grossAmount - discount;    
 
     taxableValue =
       gstRate === 0
         ? discountedGross
-        : discountedGross / (1 + gstRate / 100);
+        : discountedGross / (1 + gstRate / 100);       
 
-    taxAmount = discountedGross - taxableValue;
+    taxAmount = discountedGross - taxableValue;        
   } else {
     taxableValue = grossAmount - discount;
     taxAmount = taxableValue * gstRate / 100;
@@ -109,7 +98,7 @@ function calculateItem(
     ? roundMoney(taxAmount - cgstAmount)
     : 0;
 
-  const igstAmount = intraState ? 0 : taxAmount;
+  const igstAmount = intraState ? 0 : taxAmount;       
 
   const totalAmount = roundMoney(
     taxableValue + cgstAmount + sgstAmount + igstAmount
@@ -121,7 +110,7 @@ function calculateItem(
     description: product.description || "",
     sku: product.sku || "",
     hsnSacCode: product.hsnSacCode || "",
-    productType: product.productType || "GOODS",
+    productType: product.productType || "GOODS",       
     quantity,
     unit: product.unit || "PCS",
     rate,
@@ -137,17 +126,23 @@ function calculateItem(
 }
 
 // GET: List sales orders
-export async function GET(request: NextRequest) {
+export async function GET(request: NextRequest) {      
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission(
+      "admin.distributor.sales.view"
+    );
 
-    if (!admin) {
+    if (
+      !admin?.id ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
       return respond(false, "Unauthorized admin access.", null, 401);
     }
 
     await connectDB();
 
-    const params = request.nextUrl.searchParams;
+    const params = request.nextUrl.searchParams;       
     const search = (params.get("search") || "").trim();
     const businessProfileId = (params.get("businessProfileId") || "").trim();
     const status = (params.get("status") || "").trim();
@@ -155,7 +150,7 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, Number(params.get("page")) || 1);
     const limit = Math.min(
       100,
-      Math.max(1, Number(params.get("limit")) || 20)
+      Math.max(1, Number(params.get("limit")) || 20)   
     );
 
     const filter: any = {
@@ -167,7 +162,7 @@ export async function GET(request: NextRequest) {
         return respond(false, "Invalid business profile.", null, 400);
       }
 
-      filter.businessProfileId = businessProfileId;
+      filter.businessProfileId = businessProfileId;    
     }
 
     if (status) {
@@ -188,14 +183,14 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    const [orders, total] = await Promise.all([
+    const [orders, total] = await Promise.all([        
       BillingSalesOrder.find(filter)
-        .sort({ orderDate: -1, createdAt: -1 })
+        .sort({ orderDate: -1, createdAt: -1 })        
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
 
-      BillingSalesOrder.countDocuments(filter),
+      BillingSalesOrder.countDocuments(filter),        
     ]);
 
     return respond(true, "Sales orders fetched successfully.", {
@@ -206,7 +201,7 @@ export async function GET(request: NextRequest) {
       totalPages: Math.ceil(total / limit),
     });
   } catch (error) {
-    console.error("[SALES ORDERS GET]", error);
+    console.error("[SALES ORDERS GET]", error);        
 
     return respond(
       false,
@@ -218,11 +213,17 @@ export async function GET(request: NextRequest) {
 }
 
 // POST: Create draft sales order
-export async function POST(request: NextRequest) {
+export async function POST(request: NextRequest) {     
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission(
+      "admin.distributor.sales.manage"
+    );
 
-    if (!admin) {
+    if (
+      !admin?.id ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
       return respond(false, "Unauthorized admin access.", null, 401);
     }
 
@@ -231,7 +232,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
 
     const businessProfileId = String(body.businessProfileId || "");
-    const customerId = String(body.customerId || "");
+    const customerId = String(body.customerId || "");  
     const orderDateInput = String(body.orderDate || "");
     const expectedDeliveryDateInput = String(
       body.expectedDeliveryDate || ""
@@ -260,7 +261,7 @@ export async function POST(request: NextRequest) {
     if (expectedDeliveryDateInput && !expectedDeliveryDate) {
       return respond(
         false,
-        "Enter a valid expected delivery date.",
+        "Enter a valid expected delivery date.",       
         null,
         400
       );
@@ -285,13 +286,13 @@ export async function POST(request: NextRequest) {
     if (body.items.length > 100) {
       return respond(
         false,
-        "Maximum 100 sales order items are allowed.",
+        "Maximum 100 sales order items are allowed.",  
         null,
         400
       );
     }
 
-    const [business, customer] = await Promise.all([
+    const [business, customer] = await Promise.all([   
       BusinessProfile.findOne({
         _id: businessProfileId,
         ownerId: admin.id,
@@ -339,7 +340,12 @@ export async function POST(request: NextRequest) {
     const intraState = sellerStateCode === customerStateCode;
     const supplyType = intraState ? "INTRA_STATE" : "INTER_STATE";
 
-    const calculatedItems = [];
+    // Validate and normalize all requested product lines before opening the transaction.
+    const requestedItems: Array<{
+      productId: string;
+      quantity: number;
+      discount: number;
+    }> = [];
 
     for (const input of body.items) {
       const productId = String(input.productId || "");
@@ -363,117 +369,18 @@ export async function POST(request: NextRequest) {
         return respond(false, "Invalid item discount.", null, 400);
       }
 
-      const product = await BillingProduct.findOne({
-        _id: productId,
-        ownerId: admin.id,
-        businessProfileId,
-        isActive: true,
-      }).lean();
-
-      if (!product) {
-        return respond(
-          false,
-          "One or more selected products are unavailable.",
-          null,
-          404
-        );
-      }
-
-      calculatedItems.push(
-        calculateItem(product, quantity, discount, intraState)
-      );
+      requestedItems.push({ productId, quantity, discount });
     }
 
-    const subtotal = roundMoney(
-      calculatedItems.reduce(
-        (sum, item) => sum + item.rate * item.quantity,
-        0
-      )
-    );
-
-    const totalDiscount = roundMoney(
-      calculatedItems.reduce((sum, item) => sum + item.discount, 0)
-    );
-
-    const taxableAmount = roundMoney(
-      calculatedItems.reduce((sum, item) => sum + item.taxableValue, 0)
-    );
-
-    const totalCgst = roundMoney(
-      calculatedItems.reduce((sum, item) => sum + item.cgstAmount, 0)
-    );
-
-    const totalSgst = roundMoney(
-      calculatedItems.reduce((sum, item) => sum + item.sgstAmount, 0)
-    );
-
-    const totalIgst = roundMoney(
-      calculatedItems.reduce((sum, item) => sum + item.igstAmount, 0)
-    );
-
-    const exactTotal = roundMoney(
-      taxableAmount + totalCgst + totalSgst + totalIgst
-    );
-
-    const grandTotal = Math.round(exactTotal);
-    const roundOff = roundMoney(grandTotal - exactTotal);
+    const uniqueProductIds = [...new Set(
+      requestedItems.map((item) => item.productId)
+    )].sort();
 
     const year = orderDate.getFullYear();
 
     if (!Number.isInteger(year) || year < 2000 || year > 2100) {
       return respond(false, "Invalid sales order year.", null, 400);
     }
-
-    // Atomic business-wise sales order numbering.
-    let counter;
-
-    try {
-      counter = await BillingSalesOrderCounter.findOneAndUpdate(
-        {
-          ownerId: admin.id,
-          businessProfileId,
-          year,
-        },
-        {
-          $inc: { sequence: 1 },
-          $setOnInsert: {
-            ownerId: admin.id,
-            businessProfileId,
-            year,
-          },
-        },
-        {
-          upsert: true,
-          returnDocument: "after",
-          runValidators: true,
-        }
-      );
-    } catch (counterError: any) {
-      if (counterError?.code !== 11000) {
-        throw counterError;
-      }
-
-      counter = await BillingSalesOrderCounter.findOneAndUpdate(
-        {
-          ownerId: admin.id,
-          businessProfileId,
-          year,
-        },
-        {
-          $inc: { sequence: 1 },
-        },
-        {
-          returnDocument: "after",
-          runValidators: true,
-        }
-      );
-    }
-
-    if (!counter) {
-      throw new Error("Unable to generate sales order number.");
-    }
-
-    const orderNumber = `SO-${year}-${String(counter.sequence).padStart(4, "0")}`;
 
     const customerSnapshot = {
       customerName: customer.customerName,
@@ -486,43 +393,196 @@ export async function POST(request: NextRequest) {
       shippingAddress: customer.shippingAddress,
     };
 
-    const salesOrder = await BillingSalesOrder.create({
-      ownerId: admin.id,
-      businessProfileId,
-      customerId,
-      orderNumber,
-      orderDate,
-      expectedDeliveryDate,
-      customerSnapshot,
-      placeOfSupply: customer.billingAddress?.state || "",
-      placeOfSupplyStateCode: customerStateCode,
-      supplyType,
-      items: calculatedItems,
-      subtotal,
-      totalDiscount,
-      taxableAmount,
-      totalCgst,
-      totalSgst,
-      totalIgst,
-      roundOff,
-      grandTotal,
-      status: "DRAFT",
-      notes: String(body.notes || "").trim(),
-      terms: String(body.terms || business.invoiceSettings?.terms || "").trim(),
-    });
+    const session = await mongoose.startSession();
+    let createdSalesOrder: any = null;
+
+    try {
+      await session.withTransaction(async () => {
+        if (!session) {
+          throw new Error("SALES_ORDER_SESSION_NOT_INITIALIZED");
+        }
+
+        // Touch all referenced products in the same transaction as draft creation.
+        // This serializes identity PATCH operations against pending sales orders.
+        await coordinateProductIdentity({
+          productIds: uniqueProductIds,
+          ownerId: admin.id,
+          businessProfileId,
+          session,
+        });
+
+        const products = await BillingProduct.find({
+          _id: { $in: uniqueProductIds },
+          ownerId: admin.id,
+          businessProfileId,
+          isActive: true,
+        })
+          .session(session)
+          .lean();
+
+        if (products.length !== uniqueProductIds.length) {
+          throw new Error("SALES_ORDER_PRODUCTS_UNAVAILABLE");
+        }
+
+        const productMap = new Map(
+          products.map((product: any) => [String(product._id), product])
+        );
+
+        const calculatedItems = requestedItems.map((input) => {
+          const product = productMap.get(input.productId);
+
+          if (!product) {
+            throw new Error("SALES_ORDER_PRODUCTS_UNAVAILABLE");
+          }
+
+          return calculateItem(
+            product,
+            input.quantity,
+            input.discount,
+            intraState
+          );
+        });
+
+        const subtotal = roundMoney(
+          calculatedItems.reduce(
+            (sum, item) => sum + item.rate * item.quantity,
+            0
+          )
+        );
+
+        const totalDiscount = roundMoney(
+          calculatedItems.reduce((sum, item) => sum + item.discount, 0)
+        );
+
+        const taxableAmount = roundMoney(
+          calculatedItems.reduce((sum, item) => sum + item.taxableValue, 0)
+        );
+
+        const totalCgst = roundMoney(
+          calculatedItems.reduce((sum, item) => sum + item.cgstAmount, 0)
+        );
+
+        const totalSgst = roundMoney(
+          calculatedItems.reduce((sum, item) => sum + item.sgstAmount, 0)
+        );
+
+        const totalIgst = roundMoney(
+          calculatedItems.reduce((sum, item) => sum + item.igstAmount, 0)
+        );
+
+        const exactTotal = roundMoney(
+          taxableAmount + totalCgst + totalSgst + totalIgst
+        );
+
+        const grandTotal = Math.round(exactTotal);
+        const roundOff = roundMoney(grandTotal - exactTotal);
+
+        // Number allocation and DRAFT creation are atomic with product coordination.
+        const counter = await BillingSalesOrderCounter.findOneAndUpdate(
+          {
+            ownerId: admin.id,
+            businessProfileId,
+            year,
+          },
+          {
+            $inc: { sequence: 1 },
+            $setOnInsert: {
+              ownerId: admin.id,
+              businessProfileId,
+              year,
+            },
+          },
+          {
+            upsert: true,
+            returnDocument: "after",
+            runValidators: true,
+            session,
+          }
+        );
+
+        if (!counter) {
+          throw new Error("Unable to generate sales order number.");
+        }
+
+        const orderNumber =
+          `SO-${year}-${String(counter.sequence).padStart(4, "0")}`;
+
+        const [salesOrder] = await BillingSalesOrder.create(
+          [
+            {
+              ownerId: admin.id,
+              businessProfileId,
+              customerId,
+              orderNumber,
+              orderDate,
+              expectedDeliveryDate,
+              customerSnapshot,
+              placeOfSupply: customer.billingAddress?.state || "",
+              placeOfSupplyStateCode: customerStateCode,
+              supplyType,
+              items: calculatedItems,
+              subtotal,
+              totalDiscount,
+              taxableAmount,
+              totalCgst,
+              totalSgst,
+              totalIgst,
+              roundOff,
+              grandTotal,
+              status: "DRAFT",
+              notes: String(body.notes || "").trim(),
+              terms: String(
+                body.terms || business.invoiceSettings?.terms || ""
+              ).trim(),
+            },
+          ],
+          { session }
+        );
+
+        createdSalesOrder = salesOrder;
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    if (!createdSalesOrder) {
+      throw new Error("Unable to create draft sales order.");
+    }
 
     return respond(
       true,
       "Draft sales order created successfully.",
-      salesOrder,
+      createdSalesOrder,
       201
     );
   } catch (error: any) {
-    if (error?.name === "ValidationError") {
-      return respond(false, error.message, null, 400);
+    if (error?.message === "SALES_ORDER_PRODUCTS_UNAVAILABLE") {
+      return respond(
+        false,
+        "One or more selected products are unavailable.",
+        null,
+        404
+      );
     }
 
-    console.error("[SALES ORDERS POST]", error);
+    if (error instanceof ProductIdentityCoordinationError) {
+      return respond(false, error.message, null, 409);
+    }
+
+    if (error?.code === 11000) {
+      return respond(
+        false,
+        "Duplicate sales order number. Please retry.",
+        null,
+        409
+      );
+    }
+
+    if (error?.name === "ValidationError") {
+      return respond(false, error.message, null, 400); 
+    }
+
+    console.error("[SALES ORDERS POST]", error);       
 
     return respond(
       false,

@@ -7,6 +7,11 @@ import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 import { requireAdmin } from "@/lib/auth";
 
+import {
+  normalizeAdminPermissions,
+  isValidAdminPermission,
+} from "@/config/admin/permissions";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -15,8 +20,17 @@ const BCRYPT_COST = 12;
 const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
 
 type UserRole = "user" | "admin" | "salesman";
-
 type RequestData = Record<string, unknown>;
+
+type AdminContext = {
+  account: {
+    _id: mongoose.Types.ObjectId;
+    role: string;
+    adminType?: string;
+    isActive?: boolean;
+  };
+  permissions: string[];
+};
 
 function jsonResponse(
   body: Record<string, unknown>,
@@ -29,6 +43,18 @@ function jsonResponse(
       Pragma: "no-cache",
     },
   });
+}
+
+function forbidden(
+  message = "You do not have permission to perform this action."
+) {
+  return jsonResponse(
+    {
+      success: false,
+      message,
+    },
+    403
+  );
 }
 
 function isRecord(value: unknown): value is RequestData {
@@ -56,6 +82,19 @@ function isDuplicateKeyError(error: unknown): boolean {
   );
 }
 
+function isValidAdminPermissions(
+  value: unknown
+): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (permission): permission is string =>
+        typeof permission === "string" &&
+        isValidAdminPermission(permission)
+    )
+  );
+}
+
 async function parseBody(
   req: Request
 ): Promise<RequestData | null> {
@@ -74,22 +113,42 @@ async function parseBody(
 }
 
 /**
- * Verify JWT and confirm that the admin is still active in DB.
+ * Verify authenticated admin and confirm active DB account.
+ * Permissions are resolved from the database-backed auth helper.
  */
-async function getActiveAdmin() {
+async function getActiveAdmin(): Promise<AdminContext | null> {
   const auth = await requireAdmin();
 
   if (!auth || !mongoose.Types.ObjectId.isValid(auth.id)) {
     return null;
   }
 
-  const admin = await User.findOne({
+  const account = await User.findOne({
     _id: auth.id,
     role: "admin",
     isActive: { $ne: false },
-  }).select("_id role isActive");
+  }).select("_id role adminType isActive");
 
-  return admin;
+  if (!account) {
+    return null;
+  }
+
+  return {
+    account: {
+      _id: account._id,
+      role: account.role,
+      adminType: account.adminType,
+      isActive: account.isActive,
+    },
+    permissions: auth.permissions,
+  };
+}
+
+function hasSystemPermission(
+  admin: AdminContext,
+  permission: string
+): boolean {
+  return admin.permissions.includes(permission);
 }
 
 function serializeUser(user: {
@@ -97,6 +156,8 @@ function serializeUser(user: {
   name: string;
   email: string;
   role: string;
+  adminType?: string;
+  adminPermissions?: string[];
   isActive?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
@@ -106,6 +167,14 @@ function serializeUser(user: {
     name: user.name,
     email: user.email,
     role: user.role,
+
+    ...(user.role === "admin"
+      ? {
+          adminType: user.adminType ?? "NORMAL",
+          adminPermissions: user.adminPermissions ?? [],
+        }
+      : {}),
+
     isActive: user.isActive !== false,
     createdAt: user.createdAt ?? null,
     updatedAt: user.updatedAt ?? null,
@@ -113,7 +182,14 @@ function serializeUser(user: {
 }
 
 /**
- * GET: Fetch all users.
+ * GET
+ *
+ * Primary Admin:
+ * - Can view all accounts.
+ *
+ * Normal Admin:
+ * - Can view users and salesmen.
+ * - Cannot view admin accounts.
  */
 export async function GET() {
   try {
@@ -131,8 +207,19 @@ export async function GET() {
       );
     }
 
-    const users = await User.find()
-      .select("name email role createdAt updatedAt isActive")
+    const canViewAdminAccounts = hasSystemPermission(
+      admin,
+      "admin.accounts.view"
+    );
+
+    const users = await User.find(
+      canViewAdminAccounts
+        ? {}
+        : { role: { $ne: "admin" } }
+    )
+      .select(
+        "name email role adminType adminPermissions createdAt updatedAt isActive"
+      )
       .sort({ createdAt: -1 })
       .lean();
 
@@ -158,9 +245,15 @@ export async function GET() {
 }
 
 /**
- * POST: Create a new user.
+ * POST
  *
  * Allowed roles: user, admin, salesman
+ *
+ * Admin creation:
+ * - Requires admin.accounts.create
+ * - Requires admin.accounts.permissions.manage
+ * - Requires explicitly valid adminPermissions
+ * - New Admin is always NORMAL
  */
 export async function POST(req: Request) {
   try {
@@ -203,6 +296,52 @@ export async function POST(req: Request) {
 
     const role = data.role ?? "user";
 
+    if (!isValidRole(role)) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Invalid user role.",
+        },
+        400
+      );
+    }
+
+    if (role === "admin") {
+      if (
+        !hasSystemPermission(admin, "admin.accounts.create")
+      ) {
+        return forbidden("You cannot create admin accounts.");
+      }
+
+      if (
+        !hasSystemPermission(
+          admin,
+          "admin.accounts.permissions.manage"
+        )
+      ) {
+        return forbidden("You cannot assign admin permissions.");
+      }
+
+      if (!isValidAdminPermissions(data.adminPermissions)) {
+        return jsonResponse(
+          {
+            success: false,
+            message: "Valid adminPermissions must be provided.",
+          },
+          400
+        );
+      }
+    } else if (data.adminPermissions !== undefined) {
+      return jsonResponse(
+        {
+          success: false,
+          message:
+            "Admin permissions can only be assigned to admin accounts.",
+        },
+        400
+      );
+    }
+
     if (name.length < 2 || name.length > 100) {
       return jsonResponse(
         {
@@ -221,16 +360,6 @@ export async function POST(req: Request) {
         {
           success: false,
           message: "Please enter a valid email address.",
-        },
-        400
-      );
-    }
-
-    if (!isValidRole(role)) {
-      return jsonResponse(
-        {
-          success: false,
-          message: "Invalid user role.",
         },
         400
       );
@@ -281,6 +410,15 @@ export async function POST(req: Request) {
       password: hashedPassword,
       role,
       isActive: true,
+
+      ...(role === "admin"
+        ? {
+            adminType: "NORMAL",
+            adminPermissions: normalizeAdminPermissions(
+              data.adminPermissions as string[]
+            ),
+          }
+        : {}),
     });
 
     return jsonResponse(
@@ -318,10 +456,13 @@ export async function POST(req: Request) {
 }
 
 /**
- * PATCH: Update user details or account status.
+ * PATCH
  *
  * action: "update"
  * action: "status"
+ *
+ * Admin account operations require system permissions.
+ * Normal user and salesman operations retain existing access.
  */
 export async function PATCH(req: Request) {
   try {
@@ -376,15 +517,108 @@ export async function PATCH(req: Request) {
       );
     }
 
+    const isTargetAdmin = targetUser.role === "admin";
+    const isPrimaryTarget = targetUser.adminType === "PRIMARY";
+
+    // Never allow clients to directly control adminType.
+    if (data.adminType !== undefined) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Admin type cannot be changed directly.",
+        },
+        400
+      );
+    }
+
     // ----------------------------------------
     // UPDATE USER DETAILS
     // ----------------------------------------
 
     if (data.action === "update") {
+      if (
+        isTargetAdmin &&
+        !hasSystemPermission(admin, "admin.accounts.update")
+      ) {
+        return forbidden("You cannot update admin accounts.");
+      }
+
+      if (
+        data.adminPermissions !== undefined &&
+        !hasSystemPermission(
+          admin,
+          "admin.accounts.permissions.manage"
+        )
+      ) {
+        return forbidden("You cannot manage admin permissions.");
+      }
+
+      if (
+        isPrimaryTarget &&
+        data.role !== undefined &&
+        data.role !== "admin"
+      ) {
+        return forbidden("Primary Admin role cannot be changed.");
+      }
+
+      if (data.adminPermissions !== undefined) {
+        if (!isValidAdminPermissions(data.adminPermissions)) {
+          return jsonResponse(
+            {
+              success: false,
+              message: "Invalid admin permissions.",
+            },
+            400
+          );
+        }
+
+        if (!isTargetAdmin && data.role !== "admin") {
+          return jsonResponse(
+            {
+              success: false,
+              message:
+                "Admin permissions can only be assigned to admin accounts.",
+            },
+            400
+          );
+        }
+      }
+
+      // Promote a normal user/salesman to Admin.
+      if (data.role === "admin" && !isTargetAdmin) {
+        if (
+          !hasSystemPermission(admin, "admin.accounts.create")
+        ) {
+          return forbidden("You cannot create admin accounts.");
+        }
+
+        if (
+          !hasSystemPermission(
+            admin,
+            "admin.accounts.permissions.manage"
+          )
+        ) {
+          return forbidden("You cannot assign admin permissions.");
+        }
+
+        if (!isValidAdminPermissions(data.adminPermissions)) {
+          return jsonResponse(
+            {
+              success: false,
+              message:
+                "Valid adminPermissions must be provided when promoting to admin.",
+            },
+            400
+          );
+        }
+      }
+
       const updates: {
         name?: string;
         email?: string;
         role?: UserRole;
+        adminType?: "NORMAL";
+        adminPermissions?: string[];
       } = {};
 
       if (data.name !== undefined) {
@@ -444,9 +678,10 @@ export async function PATCH(req: Request) {
           );
         }
 
-        // Admin cannot change their own role.
+        // Prevent an admin from changing their own role.
         if (
-          targetUser._id.toString() === admin._id.toString() &&
+          targetUser._id.toString() ===
+            admin.account._id.toString() &&
           data.role !== "admin"
         ) {
           return jsonResponse(
@@ -483,6 +718,19 @@ export async function PATCH(req: Request) {
         updates.role = data.role;
       }
 
+      if (data.role === "admin" && !isTargetAdmin) {
+        updates.adminType = "NORMAL";
+        updates.adminPermissions = normalizeAdminPermissions(
+          data.adminPermissions as string[]
+        );
+      }
+
+      if (data.adminPermissions !== undefined && isTargetAdmin) {
+        updates.adminPermissions = normalizeAdminPermissions(
+          data.adminPermissions
+        );
+      }
+
       if (Object.keys(updates).length === 0) {
         return jsonResponse(
           {
@@ -494,6 +742,15 @@ export async function PATCH(req: Request) {
       }
 
       Object.assign(targetUser, updates);
+
+      // Remove old admin-specific data after demotion.
+      if (
+        updates.role !== undefined &&
+        updates.role !== "admin"
+      ) {
+        targetUser.adminType = undefined;
+        targetUser.adminPermissions = [];
+      }
 
       await targetUser.save();
 
@@ -519,9 +776,24 @@ export async function PATCH(req: Request) {
         );
       }
 
-      // Prevent admin from deactivating themselves.
       if (
-        targetUser._id.toString() === admin._id.toString() &&
+        isTargetAdmin &&
+        !hasSystemPermission(
+          admin,
+          "admin.accounts.status.manage"
+        )
+      ) {
+        return forbidden("You cannot change admin account status.");
+      }
+
+      if (isPrimaryTarget && data.isActive === false) {
+        return forbidden("Primary Admin cannot be deactivated.");
+      }
+
+      // Prevent an admin from deactivating themselves.
+      if (
+        targetUser._id.toString() ===
+          admin.account._id.toString() &&
         data.isActive === false
       ) {
         return jsonResponse(
@@ -571,7 +843,7 @@ export async function PATCH(req: Request) {
     return jsonResponse(
       {
         success: false,
-        message: "Invalid action. Use update or status.",
+        message: 'Invalid action. Use "update" or "status".',
       },
       400
     );

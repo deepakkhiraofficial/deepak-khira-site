@@ -1,9 +1,8 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 import BusinessProfile from "@/models/BusinessProfile";
 import BillingCustomer from "@/models/BillingCustomer";
@@ -26,14 +25,14 @@ function respond(
     {
       status,
       headers: {
-        "Cache-Control": "no-store, max-age=0",
+        "Cache-Control": "no-store, max-age=0",        
       },
     }
   );
 }
 
 function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); 
 }
 
 function isValidObjectId(value: string | null): value is string {
@@ -42,20 +41,6 @@ function isValidObjectId(value: string | null): value is string {
 
 function roundMoney(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
-}
-
-async function authorizeAdmin() {
-  const admin = await getAuthUser("admin-token");
-
-  if (
-    !admin?.id ||
-    admin.role !== "admin" ||
-    !mongoose.Types.ObjectId.isValid(admin.id)
-  ) {
-    return null;
-  }
-
-  return admin;
 }
 
 async function verifyBusinessProfile(
@@ -87,9 +72,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 // GET: CUSTOMER LIST
 // -----------------------------------------------------
 
-export async function GET(request: NextRequest) {
+export async function GET(request: NextRequest) {      
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission("admin.distributor.customers.view");
 
     if (!admin) {
       return respond(false, "Unauthorized admin access.", null, 401);
@@ -97,14 +82,14 @@ export async function GET(request: NextRequest) {
 
     await connectDB();
 
-    const params = request.nextUrl.searchParams;
+    const params = request.nextUrl.searchParams;       
 
     const businessProfileId = params.get("businessProfileId");
 
     if (!isValidObjectId(businessProfileId)) {
       return respond(
         false,
-        "A valid business profile is required.",
+        "A valid business profile is required.",       
         null,
         400
       );
@@ -123,14 +108,14 @@ export async function GET(request: NextRequest) {
     if (!businessProfile) {
       return respond(
         false,
-        "Business profile not found or inactive.",
+        "Business profile not found or inactive.",     
         null,
         404
       );
     }
 
     // Pagination
-    const pageValue = Number(params.get("page") || 1);
+    const pageValue = Number(params.get("page") || 1); 
     const limitValue = Number(params.get("limit") || 20);
 
     if (
@@ -156,7 +141,7 @@ export async function GET(request: NextRequest) {
     if (search.length > 100) {
       return respond(
         false,
-        "Search text cannot exceed 100 characters.",
+        "Search text cannot exceed 100 characters.",   
         null,
         400
       );
@@ -236,12 +221,12 @@ export async function GET(request: NextRequest) {
     // Positive = Receivable
     // Negative = Payable / Advance
     const ledgerBalances = customerIds.length
-      ? await BillingCustomerLedger.aggregate([
+      ? await BillingCustomerLedger.aggregate([        
           {
             $match: {
               ownerId: ownerObjectId,
-              businessProfileId: profileObjectId,
-              customerId: { $in: customerIds },
+              businessProfileId: profileObjectId,      
+              customerId: { $in: customerIds },        
             },
           },
           {
@@ -254,7 +239,7 @@ export async function GET(request: NextRequest) {
         ])
       : [];
 
-    const balanceMap = new Map<string, number>();
+    const balanceMap = new Map<string, number>();      
 
     for (const entry of ledgerBalances) {
       balanceMap.set(
@@ -263,8 +248,8 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const records = customers.map((customer: any) => {
-      const customerId = customer._id.toString();
+    const records = customers.map((customer: any) => { 
+      const customerId = customer._id.toString();      
 
       const ledgerBalance = balanceMap.get(customerId);
 
@@ -283,11 +268,11 @@ export async function GET(request: NextRequest) {
       return {
         _id: customerId,
         customerName: customer.customerName,
-        businessName: customer.businessName || "",
+        businessName: customer.businessName || "",     
         customerType: customer.customerType,
         gstin: customer.gstin || "",
         phone: customer.phone,
-        alternatePhone: customer.alternatePhone || "",
+        alternatePhone: customer.alternatePhone || "", 
         email: customer.email || "",
         billingAddress: customer.billingAddress || null,
         openingBalance,
@@ -306,12 +291,12 @@ export async function GET(request: NextRequest) {
 
     return respond(
       true,
-      "Distributor customers fetched successfully.",
+      "Distributor customers fetched successfully.",   
       {
         businessProfile: {
           id: businessProfile._id.toString(),
-          legalName: businessProfile.legalName,
-          tradeName: businessProfile.tradeName,
+          legalName: businessProfile.legalName,        
+          tradeName: businessProfile.tradeName,        
           registrationType: businessProfile.registrationType,
         },
         filters: {
@@ -338,7 +323,7 @@ export async function GET(request: NextRequest) {
 
     return respond(
       false,
-      "Unable to fetch distributor customers.",
+      "Unable to fetch distributor customers.",        
       null,
       500
     );
@@ -349,11 +334,11 @@ export async function GET(request: NextRequest) {
 // POST: CREATE CUSTOMER
 // -----------------------------------------------------
 
-export async function POST(request: NextRequest) {
-  let session: mongoose.ClientSession | null = null;
+export async function POST(request: NextRequest) {     
+  let session: mongoose.ClientSession | null = null;   
 
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission("admin.distributor.customers.manage");
 
     if (!admin) {
       return respond(false, "Unauthorized admin access.", null, 401);
@@ -374,7 +359,7 @@ export async function POST(request: NextRequest) {
     if (!isValidObjectId(businessProfileId)) {
       return respond(
         false,
-        "A valid business profile is required.",
+        "A valid business profile is required.",       
         null,
         400
       );
@@ -393,7 +378,7 @@ export async function POST(request: NextRequest) {
     if (!businessProfile) {
       return respond(
         false,
-        "Business profile not found or inactive.",
+        "Business profile not found or inactive.",     
         null,
         404
       );
@@ -406,14 +391,14 @@ export async function POST(request: NextRequest) {
       .trim()
       .toUpperCase();
 
-    const phone = String(body.phone || "").trim();
+    const phone = String(body.phone || "").trim();     
     const alternatePhone = String(body.alternatePhone || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
     const gstin = String(body.gstin || "").trim().toUpperCase();
 
-    const notes = String(body.notes || "").trim();
+    const notes = String(body.notes || "").trim();     
 
-    if (!customerName || customerName.length > 150) {
+    if (!customerName || customerName.length > 150) {  
       return respond(
         false,
         "Customer name is required and must not exceed 150 characters.",
@@ -438,7 +423,7 @@ export async function POST(request: NextRequest) {
     if (!phone || phone.length > 20) {
       return respond(
         false,
-        "A valid customer phone number is required.",
+        "A valid customer phone number is required.",  
         null,
         400
       );
@@ -449,7 +434,7 @@ export async function POST(request: NextRequest) {
     if (!/^\d{7,15}$/.test(normalizedPhone)) {
       return respond(
         false,
-        "Phone number must contain 7 to 15 digits.",
+        "Phone number must contain 7 to 15 digits.",   
         null,
         400
       );
@@ -463,11 +448,11 @@ export async function POST(request: NextRequest) {
       return respond(false, "Please enter a valid email address.", null, 400);
     }
 
-    if (gstin && !/^[0-9A-Z]{15}$/.test(gstin)) {
+    if (gstin && !/^[0-9A-Z]{15}$/.test(gstin)) {      
       return respond(false, "Invalid GSTIN format.", null, 400);
     }
 
-    if (customerType === "REGISTERED" && !gstin) {
+    if (customerType === "REGISTERED" && !gstin) {     
       return respond(
         false,
         "GSTIN is required for a registered customer.",
@@ -487,7 +472,7 @@ export async function POST(request: NextRequest) {
 
     // Opening balance and credit limit
     const openingBalance = Number(body.openingBalance ?? 0);
-    const creditLimit = Number(body.creditLimit ?? 0);
+    const creditLimit = Number(body.creditLimit ?? 0); 
 
     const balanceType = String(body.balanceType || "RECEIVABLE")
       .trim()
@@ -511,19 +496,19 @@ export async function POST(request: NextRequest) {
 
     if (
       !BALANCE_TYPES.includes(
-        balanceType as (typeof BALANCE_TYPES)[number]
+        balanceType as (typeof BALANCE_TYPES)[number]  
       )
     ) {
       return respond(
         false,
-        "Balance type must be RECEIVABLE or PAYABLE.",
+        "Balance type must be RECEIVABLE or PAYABLE.", 
         null,
         400
       );
     }
 
     // Address validation
-    const billingAddress = body.billingAddress ?? {};
+    const billingAddress = body.billingAddress ?? {};  
     const shippingAddress = body.shippingAddress ?? {};
     const sameAsBilling = body.sameAsBilling !== false;
 
@@ -582,7 +567,7 @@ export async function POST(request: NextRequest) {
 
     let createdCustomer: any = null;
 
-    await session.withTransaction(async () => {
+    await session.withTransaction(async () => {        
       const customerData = {
         ownerId: ownerObjectId,
         businessProfileId: profileObjectId,
@@ -593,7 +578,7 @@ export async function POST(request: NextRequest) {
         gstin: gstin || undefined,
 
         phone,
-        alternatePhone: alternatePhone || undefined,
+        alternatePhone: alternatePhone || undefined,   
         email: email || undefined,
 
         billingAddress,
@@ -602,7 +587,7 @@ export async function POST(request: NextRequest) {
           : shippingAddress,
         sameAsBilling,
 
-        openingBalance: roundMoney(openingBalance),
+        openingBalance: roundMoney(openingBalance),    
         balanceType,
         creditLimit: roundMoney(creditLimit),
 
@@ -610,7 +595,7 @@ export async function POST(request: NextRequest) {
         isActive: true,
       };
 
-      const created = await BillingCustomer.create(
+      const created = await BillingCustomer.create(    
         [customerData],
         { session }
       );
@@ -629,14 +614,14 @@ export async function POST(request: NextRequest) {
           [
             {
               ownerId: ownerObjectId,
-              businessProfileId: profileObjectId,
+              businessProfileId: profileObjectId,      
               customerId: createdCustomer._id,
 
-              transactionType: "OPENING_BALANCE",
+              transactionType: "OPENING_BALANCE",      
               entrySide: isReceivable ? "DEBIT" : "CREDIT",
 
               referenceModel: "MANUAL",
-              referenceNumber: "OPENING BALANCE",
+              referenceNumber: "OPENING BALANCE",      
 
               debitAmount: isReceivable ? openingAmount : 0,
               creditAmount: isReceivable ? 0 : openingAmount,
@@ -646,7 +631,7 @@ export async function POST(request: NextRequest) {
                 : -openingAmount,
 
               transactionDate: new Date(),
-              notes: "Customer opening balance",
+              notes: "Customer opening balance",       
             },
           ],
           { session }
@@ -655,7 +640,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!createdCustomer) {
-      throw new Error("CUSTOMER_CREATION_FAILED");
+      throw new Error("CUSTOMER_CREATION_FAILED");     
     }
 
     return respond(
@@ -664,15 +649,15 @@ export async function POST(request: NextRequest) {
       {
         customer: {
           _id: createdCustomer._id.toString(),
-          customerName: createdCustomer.customerName,
+          customerName: createdCustomer.customerName,  
           businessName: createdCustomer.businessName || "",
-          customerType: createdCustomer.customerType,
+          customerType: createdCustomer.customerType,  
           gstin: createdCustomer.gstin || "",
           phone: createdCustomer.phone,
           alternatePhone: createdCustomer.alternatePhone || "",
           email: createdCustomer.email || "",
           openingBalance: Number(createdCustomer.openingBalance || 0),
-          balanceType: createdCustomer.balanceType,
+          balanceType: createdCustomer.balanceType,    
           creditLimit: Number(createdCustomer.creditLimit || 0),
           currentBalance:
             Number(createdCustomer.openingBalance || 0) *
@@ -681,8 +666,8 @@ export async function POST(request: NextRequest) {
         },
         businessProfile: {
           id: businessProfile._id.toString(),
-          legalName: businessProfile.legalName,
-          tradeName: businessProfile.tradeName,
+          legalName: businessProfile.legalName,        
+          tradeName: businessProfile.tradeName,        
         },
       },
       201
@@ -693,7 +678,7 @@ export async function POST(request: NextRequest) {
     if (error?.code === 11000) {
       return respond(
         false,
-        "A duplicate customer record already exists.",
+        "A duplicate customer record already exists.", 
         null,
         409
       );

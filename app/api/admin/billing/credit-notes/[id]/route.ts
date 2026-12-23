@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 import BillingCreditNote from "@/models/BillingCreditNote";
 import BillingInvoice from "@/models/BillingInvoice";
@@ -11,6 +11,10 @@ import BillingProduct from "@/models/BillingProduct";
 import BillingStockLedger from "@/models/BillingStockLedger";
 import BillingCustomer from "@/models/BillingCustomer";
 import BillingCustomerLedger from "@/models/BillingCustomerLedger";
+import {
+  coordinateProductIdentity,
+  ProductIdentityCoordinationError,
+} from "@/lib/billing/productIdentity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -167,20 +171,6 @@ function validateCreditNoteTotals(creditNote: any) {
   }
 }
 
-async function authorizeAdmin() {
-  const admin = await getAuthUser("admin-token");
-
-  if (
-    !admin ||
-    admin.role !== "admin" ||
-    !mongoose.Types.ObjectId.isValid(admin.id)
-  ) {
-    return null;
-  }
-
-  return admin;
-}
-
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
@@ -191,7 +181,9 @@ export async function GET(
   context: RouteContext
 ) {
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission(
+      "admin.gst.credit-notes.view"
+    );
 
     if (!admin) {
       return respond(false, "Unauthorized admin access.", null, 401);
@@ -236,7 +228,9 @@ export async function PATCH(
   request: NextRequest,
   context: RouteContext
 ) {
-  const admin = await authorizeAdmin();
+  const admin = await requireAdminPermission(
+    "admin.gst.credit-notes.manage"
+  );
 
   if (!admin) {
     return respond(false, "Unauthorized admin access.", null, 401);
@@ -257,11 +251,444 @@ export async function PATCH(
     const action = String(body.action || "").trim().toUpperCase();
 
     if (action === "CANCEL") {
+      const cancellationReason = String(body.cancellationReason || "").trim();
+
+      if (cancellationReason.length < 5 || cancellationReason.length > 500) {
+        return respond(
+          false,
+          "Cancellation reason must be between 5 and 500 characters.",
+          null,
+          400
+        );
+      }
+
+      session = await mongoose.startSession();
+
+      let cancelledCreditNote: any = null;
+      let cancellationHadFinancialReversal = false;
+
+      await session.withTransaction(
+        async () => {
+          const creditNote = await BillingCreditNote.findOne({
+            _id: id,
+            ownerId: admin.id,
+          }).session(session);
+
+          if (!creditNote) {
+            throw new Error("CREDIT_NOTE_NOT_FOUND");
+          }
+
+          if (creditNote.status === "CANCELLED") {
+            throw new Error("CREDIT_NOTE_ALREADY_CANCELLED");
+          }
+
+          if (!["DRAFT", "ISSUED"].includes(creditNote.status)) {
+            throw new Error("CREDIT_NOTE_INVALID_STATUS");
+          }
+
+          // A DRAFT has not posted stock, customer-ledger or invoice entries.
+          // Coordinate only GOODS items explicitly marked for restocking before
+          // cancelling the draft and releasing its pending identity reference.
+          if (creditNote.status === "DRAFT") {
+            const draftRestockProductIds: string[] = Array.from(
+              new Set<string>(
+                (creditNote.items as any[])
+                  .map((item: any): string | null => {
+                    if (
+                      item?.productType !== "GOODS" ||
+                      item?.restock !== true ||
+                      !item?.productId
+                    ) {
+                      return null;
+                    }
+
+                    const productId = String(item.productId);
+
+                    if (!mongoose.Types.ObjectId.isValid(productId)) {
+                      throw new ProductIdentityCoordinationError(
+                        `Invalid product ID in credit note: ${productId}`
+                      );
+                    }
+
+                    return productId;
+                  })
+                  .filter(
+                    (productId: string | null): productId is string =>
+                      productId !== null
+                  )
+              )
+            );
+
+            if (draftRestockProductIds.length > 0) {
+              const businessProfileId = creditNote.businessProfileId;
+
+              if (!businessProfileId) {
+                throw new ProductIdentityCoordinationError(
+                  "Credit note business profile is missing."
+                );
+              }
+
+              const activeSession = session;
+
+              if (!activeSession) {
+                throw new Error(
+                  "Database transaction session is not available."
+                );
+              }
+
+              await coordinateProductIdentity({
+                productIds: draftRestockProductIds,
+                ownerId: admin.id,
+                businessProfileId,
+                session: activeSession,
+              });
+            }
+
+            creditNote.status = "CANCELLED";
+            creditNote.cancellationReason = cancellationReason;
+            await creditNote.save({ session });
+
+            cancelledCreditNote = creditNote.toObject();
+            cancellationHadFinancialReversal = false;
+            return;
+          }
+
+          const invoice = await BillingInvoice.findOne({
+            _id: creditNote.invoiceId,
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+          }).session(session);
+
+          if (!invoice) {
+            throw new Error("ORIGINAL_INVOICE_NOT_FOUND");
+          }
+
+          if (invoice.status !== "ISSUED") {
+            throw new Error("ORIGINAL_INVOICE_NOT_ISSUED");
+          }
+
+          if (
+            invoice.customerId.toString() !== creditNote.customerId.toString()
+          ) {
+            throw new Error("CUSTOMER_MISMATCH");
+          }
+
+          const customer = await BillingCustomer.findOne({
+            _id: creditNote.customerId,
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+          }).session(session);
+
+          if (!customer) {
+            throw new Error("CUSTOMER_NOT_FOUND");
+          }
+
+          // The original CREDIT_NOTE ledger row is the authoritative posted
+          // customer-credit entry. Never reverse based on an unverified amount.
+          const creditLedger = await BillingCustomerLedger.findOne({
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+            customerId: creditNote.customerId,
+            referenceModel: "BillingCreditNote",
+            referenceId: creditNote._id,
+            transactionType: "CREDIT_NOTE",
+          }).session(session);
+
+          if (!creditLedger) {
+            throw new Error("CREDIT_NOTE_LEDGER_NOT_FOUND");
+          }
+
+          const creditAmount = roundMoney(Number(creditLedger.creditAmount));
+
+          if (
+            !Number.isFinite(creditAmount) ||
+            creditAmount <= 0 ||
+            Math.abs(creditAmount - Number(creditNote.grandTotal)) > 0.02
+          ) {
+            throw new Error("CREDIT_NOTE_LEDGER_AMOUNT_MISMATCH");
+          }
+
+          const existingReversalLedger = await BillingCustomerLedger.findOne({
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+            customerId: creditNote.customerId,
+            referenceModel: "BillingCreditNote",
+            referenceId: creditNote._id,
+            transactionType: "ADJUSTMENT",
+          }).session(session);
+
+          if (existingReversalLedger) {
+            throw new Error("CREDIT_NOTE_REVERSAL_ALREADY_EXISTS");
+          }
+
+          // Reconstruct the exact stock quantity posted by ISSUE.
+          const expectedRestockByProduct = new Map<
+            string,
+            { quantity: number; unit: string }
+          >();
+
+          for (const item of creditNote.items as any[]) {
+            if (item.restock !== true || item.productType !== "GOODS") {
+              continue;
+            }
+
+            if (!item.productId) {
+              throw new Error("RESTOCK_PRODUCT_ID_MISSING");
+            }
+
+            const productId = item.productId.toString();
+            const existing = expectedRestockByProduct.get(productId);
+
+            if (existing) {
+              existing.quantity = roundMoney(
+                existing.quantity + Number(item.quantity)
+              );
+            } else {
+              expectedRestockByProduct.set(productId, {
+                quantity: Number(item.quantity),
+                unit: item.unit || "PCS",
+              });
+            }
+          }
+
+          const postedStockReturns = await BillingStockLedger.find({
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+            referenceModel: "BillingCreditNote",
+            referenceId: creditNote._id,
+            movementType: "SALE_RETURN",
+          })
+            .session(session)
+            .lean();
+
+          const postedByProduct = new Map<string, number>();
+
+          for (const entry of postedStockReturns) {
+            const productId = entry.productId.toString();
+            const quantityIn = Number(entry.quantityIn || 0);
+
+            if (!Number.isFinite(quantityIn) || quantityIn <= 0) {
+              throw new Error("CREDIT_NOTE_STOCK_LEDGER_INVALID");
+            }
+
+            postedByProduct.set(
+              productId,
+              roundMoney((postedByProduct.get(productId) || 0) + quantityIn)
+            );
+          }
+
+          if (postedByProduct.size !== expectedRestockByProduct.size) {
+            throw new Error("CREDIT_NOTE_STOCK_LEDGER_MISMATCH");
+          }
+
+          for (const [productId, expected] of expectedRestockByProduct) {
+            const postedQuantity = postedByProduct.get(productId);
+
+            if (
+              postedQuantity === undefined ||
+              Math.abs(postedQuantity - expected.quantity) > 0.000001
+            ) {
+              throw new Error("CREDIT_NOTE_STOCK_LEDGER_MISMATCH");
+            }
+          }
+
+          // Reverse the stock originally added by this credit note.
+          // If some returned stock has already been consumed, fail safely
+          // rather than allowing inventory to become negative.
+          const cancellationDate = new Date();
+
+          for (const [productId, returnData] of expectedRestockByProduct) {
+            const product = await BillingProduct.findOneAndUpdate(
+              {
+                _id: productId,
+                ownerId: admin.id,
+                businessProfileId: creditNote.businessProfileId,
+                productType: "GOODS",
+                currentStock: { $gte: returnData.quantity },
+              },
+              {
+                $inc: { currentStock: -returnData.quantity },
+              },
+              {
+                new: true,
+                session,
+                runValidators: true,
+              }
+            );
+
+            if (!product) {
+              const scopedProduct = await BillingProduct.findOne({
+                _id: productId,
+                ownerId: admin.id,
+                businessProfileId: creditNote.businessProfileId,
+                productType: "GOODS",
+              })
+                .select("_id currentStock")
+                .session(session)
+                .lean();
+
+              if (!scopedProduct) {
+                throw new Error("RESTOCK_PRODUCT_NOT_FOUND");
+              }
+
+              throw new Error("RESTOCKED_STOCK_ALREADY_CONSUMED");
+            }
+
+            await BillingStockLedger.create(
+              [
+                {
+                  ownerId: admin.id,
+                  businessProfileId: creditNote.businessProfileId,
+                  productId: product._id,
+                  movementType: "ADJUSTMENT_OUT",
+                  referenceModel: "BillingCreditNote",
+                  referenceId: creditNote._id,
+                  referenceNumber: creditNote.creditNoteNumber,
+                  quantityIn: 0,
+                  quantityOut: returnData.quantity,
+                  balanceAfter: Number(product.currentStock),
+                  unit: returnData.unit,
+                  movementDate: cancellationDate,
+                  notes: `Stock reversal for cancelled credit note ${creditNote.creditNoteNumber}.`,
+                },
+              ],
+              { session }
+            );
+          }
+
+          // Reverse the customer credit by posting an equal debit adjustment.
+          const openingLedger = await BillingCustomerLedger.findOne({
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+            customerId: creditNote.customerId,
+            transactionType: "OPENING_BALANCE",
+          }).session(session);
+
+          const ledgerTotals = await BillingCustomerLedger.aggregate([
+            {
+              $match: {
+                ownerId: new mongoose.Types.ObjectId(admin.id),
+                businessProfileId: creditNote.businessProfileId,
+                customerId: creditNote.customerId,
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                debitTotal: { $sum: "$debitAmount" },
+                creditTotal: { $sum: "$creditAmount" },
+              },
+            },
+          ]).session(session);
+
+          let openingBalanceAdjustment = 0;
+
+          if (!openingLedger) {
+            const openingBalance = Number(customer.openingBalance || 0);
+
+            openingBalanceAdjustment =
+              customer.balanceType === "PAYABLE"
+                ? -openingBalance
+                : openingBalance;
+          }
+
+          const currentCustomerBalance = roundMoney(
+            openingBalanceAdjustment +
+              Number(ledgerTotals[0]?.debitTotal || 0) -
+              Number(ledgerTotals[0]?.creditTotal || 0)
+          );
+
+          const reversedCustomerBalance = roundMoney(
+            currentCustomerBalance + creditAmount
+          );
+
+          await BillingCustomerLedger.create(
+            [
+              {
+                ownerId: admin.id,
+                businessProfileId: creditNote.businessProfileId,
+                customerId: creditNote.customerId,
+                transactionType: "ADJUSTMENT",
+                entrySide: "DEBIT",
+                referenceModel: "BillingCreditNote",
+                referenceId: creditNote._id,
+                referenceNumber: creditNote.creditNoteNumber,
+                debitAmount: creditAmount,
+                creditAmount: 0,
+                balanceAfter: reversedCustomerBalance,
+                transactionDate: cancellationDate,
+                notes: `Reversal of credit note ${creditNote.creditNoteNumber}. Reason: ${cancellationReason}`,
+              },
+            ],
+            { session }
+          );
+
+          // Remove this credit note's amount from invoice creditedAmount.
+          const currentCreditedAmount = Number(invoice.creditedAmount || 0);
+          const currentDebitedAmount = Number(invoice.debitedAmount || 0);
+          const amountPaid = Number(invoice.amountPaid || 0);
+          const invoiceGrandTotal = Number(invoice.grandTotal);
+
+          if (
+            ![
+              currentCreditedAmount,
+              currentDebitedAmount,
+              amountPaid,
+              invoiceGrandTotal,
+            ].every(Number.isFinite) ||
+            currentCreditedAmount < 0 ||
+            currentDebitedAmount < 0 ||
+            amountPaid < 0 ||
+            invoiceGrandTotal <= 0 ||
+            currentCreditedAmount + 0.01 < creditAmount
+          ) {
+            throw new Error("INVALID_INVOICE_BALANCE");
+          }
+
+          const newCreditedAmount = roundMoney(
+            Math.max(0, currentCreditedAmount - creditAmount)
+          );
+
+          const newBalanceDue = roundMoney(
+            Math.max(
+              0,
+              invoiceGrandTotal +
+                currentDebitedAmount -
+                amountPaid -
+                newCreditedAmount
+            )
+          );
+
+          invoice.creditedAmount = newCreditedAmount;
+          invoice.balanceDue = newBalanceDue;
+          invoice.paymentStatus =
+            newBalanceDue <= 0
+              ? "PAID"
+              : amountPaid > 0 || newCreditedAmount > 0
+                ? "PARTIAL"
+                : "UNPAID";
+
+          await invoice.save({ session });
+
+          creditNote.status = "CANCELLED";
+          creditNote.cancellationReason = cancellationReason;
+          await creditNote.save({ session });
+
+          cancelledCreditNote = creditNote.toObject();
+          cancellationHadFinancialReversal = true;
+        },
+        {
+          readConcern: { level: "snapshot" },
+          writeConcern: { w: "majority" },
+        }
+      );
+
       return respond(
-        false,
-        "Credit note cancellation is not enabled yet. Reversal and payment checks must be implemented first.",
-        null,
-        409
+        true,
+        cancellationHadFinancialReversal
+          ? "Credit note cancelled successfully. Stock, customer ledger and invoice balance reversed."
+          : "Draft credit note cancelled successfully.",
+        cancelledCreditNote
       );
     }
 
@@ -718,7 +1145,7 @@ export async function PATCH(
       issuedCreditNote
     );
   } catch (error: any) {
-    console.error("[CREDIT NOTE ISSUE ERROR]", error);
+    console.error("[CREDIT NOTE PATCH ERROR]", error);
 
     const errors: Record<string, { message: string; status: number }> = {
       // Credit Note validation
@@ -729,6 +1156,38 @@ export async function PATCH(
       CREDIT_NOTE_NOT_DRAFT: {
         message: "Only DRAFT credit notes can be issued.",
         status: 400,
+      },
+      CREDIT_NOTE_ALREADY_CANCELLED: {
+        message: "This credit note has already been cancelled.",
+        status: 409,
+      },
+      CREDIT_NOTE_INVALID_STATUS: {
+        message: "This credit note cannot be cancelled from its current status.",
+        status: 409,
+      },
+      CREDIT_NOTE_LEDGER_NOT_FOUND: {
+        message: "The original customer ledger entry for this credit note was not found. No changes were made.",
+        status: 409,
+      },
+      CREDIT_NOTE_LEDGER_AMOUNT_MISMATCH: {
+        message: "The original customer ledger amount does not match the credit note. Please review the ledger.",
+        status: 409,
+      },
+      CREDIT_NOTE_REVERSAL_ALREADY_EXISTS: {
+        message: "A reversal entry already exists for this credit note.",
+        status: 409,
+      },
+      CREDIT_NOTE_STOCK_LEDGER_INVALID: {
+        message: "The original stock-return ledger contains invalid quantities.",
+        status: 409,
+      },
+      CREDIT_NOTE_STOCK_LEDGER_MISMATCH: {
+        message: "The original stock-return ledger does not match the credit note items. Please review stock records.",
+        status: 409,
+      },
+      RESTOCKED_STOCK_ALREADY_CONSUMED: {
+        message: "Some stock returned by this credit note has already been consumed. Cancellation was stopped to prevent negative stock. Review inventory before retrying.",
+        status: 409,
       },
       CREDIT_NOTE_EMPTY: {
         message: "Credit note has no items.",
@@ -851,6 +1310,10 @@ export async function PATCH(
       // MongoDB duplicate key errors are handled separately using error.code === 11000.
     };
     
+    if (error instanceof ProductIdentityCoordinationError) {
+      return respond(false, error.message, null, 409);
+    }
+
     const knownError = errors[error?.message];
 
     if (knownError) {
@@ -873,7 +1336,7 @@ export async function PATCH(
 
     return respond(
       false,
-      "Unable to issue credit note. Transaction was rolled back.",
+      "Unable to process credit note action. Transaction was rolled back.",
       null,
       500
     );

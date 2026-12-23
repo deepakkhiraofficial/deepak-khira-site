@@ -1,9 +1,8 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 import BusinessProfile from "@/models/BusinessProfile";
 import BillingCustomer from "@/models/BillingCustomer";
@@ -23,7 +22,7 @@ const respond = (
     {
       status,
       headers: {
-        "Cache-Control": "no-store, max-age=0",
+        "Cache-Control": "no-store, max-age=0",        
       },
     }
   );
@@ -42,7 +41,7 @@ const isPlainObject = (
 const CUSTOMER_TYPES = ["REGISTERED", "UNREGISTERED"] as const;
 
 const GSTIN_REGEX =
-  /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+  /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;  
 
 const ADDRESS_FIELDS = [
   "addressLine1",
@@ -82,13 +81,13 @@ const getCurrentBalance = (
     openingEntries?: number;
   }
 ) => {
-  const debit = Number(ledgerSummary?.debit || 0);
-  const credit = Number(ledgerSummary?.credit || 0);
+  const debit = Number(ledgerSummary?.debit || 0);     
+  const credit = Number(ledgerSummary?.credit || 0);   
 
   const openingBalance = Number(customer.openingBalance || 0);
 
   const openingFallback =
-    Number(ledgerSummary?.openingEntries || 0) === 0
+    Number(ledgerSummary?.openingEntries || 0) === 0   
       ? customer.balanceType === "PAYABLE"
         ? -openingBalance
         : openingBalance
@@ -97,7 +96,7 @@ const getCurrentBalance = (
   return Number((debit - credit + openingFallback).toFixed(2));
 };
 
-const getBalanceStatus = (balance: number) => {
+const getBalanceStatus = (balance: number) => {        
   if (balance > 0) return "RECEIVABLE";
   if (balance < 0) return "ADVANCE";
   return "SETTLED";
@@ -109,17 +108,19 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await connectDB();
-
-    const admin = await getAuthUser("admin-token");
+    const admin = await requireAdminPermission(
+      "admin.distributor.customers.view"
+    );
 
     if (
-      !admin ||
+      !admin?.id ||
       admin.role !== "admin" ||
       !mongoose.Types.ObjectId.isValid(admin.id)
     ) {
       return respond(false, "Unauthorized access.", null, 401);
     }
+
+    await connectDB();
 
     const { id } = await context.params;
 
@@ -133,7 +134,7 @@ export async function GET(
     if (!businessProfileId || !isValidObjectId(businessProfileId)) {
       return respond(
         false,
-        "A valid businessProfileId is required.",
+        "A valid businessProfileId is required.",      
         null,
         400
       );
@@ -143,7 +144,7 @@ export async function GET(
     const profileObjectId = new mongoose.Types.ObjectId(businessProfileId);
     const customerObjectId = new mongoose.Types.ObjectId(id);
 
-    const profile = await BusinessProfile.findOne({
+    const profile = await BusinessProfile.findOne({    
       _id: profileObjectId,
       ownerId: ownerObjectId,
       isActive: true,
@@ -154,13 +155,13 @@ export async function GET(
     if (!profile) {
       return respond(
         false,
-        "Business profile not found or inactive.",
+        "Business profile not found or inactive.",     
         null,
         404
       );
     }
 
-    const customer = await BillingCustomer.findOne({
+    const customer = await BillingCustomer.findOne({   
       _id: customerObjectId,
       ownerId: ownerObjectId,
       businessProfileId: profileObjectId,
@@ -170,7 +171,7 @@ export async function GET(
       return respond(false, "Customer not found.", null, 404);
     }
 
-    const searchParams = request.nextUrl.searchParams;
+    const searchParams = request.nextUrl.searchParams; 
 
     const page = Math.max(
       1,
@@ -192,7 +193,7 @@ export async function GET(
 
     const [ledgerEntries, totalLedgerEntries, ledgerSummaryResult] =
       await Promise.all([
-        BillingCustomerLedger.find(ledgerFilter)
+        BillingCustomerLedger.find(ledgerFilter)       
           .sort({ transactionDate: -1, createdAt: -1, _id: -1 })
           .skip(skip)
           .limit(limit)
@@ -206,7 +207,7 @@ export async function GET(
             $group: {
               _id: null,
               debit: { $sum: "$debitAmount" },
-              credit: { $sum: "$creditAmount" },
+              credit: { $sum: "$creditAmount" },       
               openingEntries: {
                 $sum: {
                   $cond: [
@@ -222,7 +223,7 @@ export async function GET(
         ]),
       ]);
 
-    const ledgerSummary = ledgerSummaryResult[0] || {
+    const ledgerSummary = ledgerSummaryResult[0] || {  
       debit: 0,
       credit: 0,
       openingEntries: 0,
@@ -235,13 +236,13 @@ export async function GET(
 
     return respond(
       true,
-      "Customer details fetched successfully.",
+      "Customer details fetched successfully.",        
       {
         businessProfile: {
           id: String(profile._id),
           legalName: profile.legalName,
           tradeName: profile.tradeName,
-          registrationType: profile.registrationType,
+          registrationType: profile.registrationType,  
         },
 
         customer: {
@@ -258,7 +259,7 @@ export async function GET(
           currentBalance,
           balanceStatus: getBalanceStatus(currentBalance),
           totalTransactions: Number(
-            ledgerSummary.totalTransactions || 0
+            ledgerSummary.totalTransactions || 0       
           ),
         },
 
@@ -293,17 +294,19 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await connectDB();
-
-    const admin = await getAuthUser("admin-token");
+    const admin = await requireAdminPermission(
+      "admin.distributor.customers.manage"
+    );
 
     if (
-      !admin ||
+      !admin?.id ||
       admin.role !== "admin" ||
       !mongoose.Types.ObjectId.isValid(admin.id)
     ) {
       return respond(false, "Unauthorized access.", null, 401);
     }
+
+    await connectDB();
 
     const { id } = await context.params;
 
@@ -317,7 +320,7 @@ export async function PATCH(
     if (!businessProfileId || !isValidObjectId(businessProfileId)) {
       return respond(
         false,
-        "A valid businessProfileId is required.",
+        "A valid businessProfileId is required.",      
         null,
         400
       );
@@ -327,7 +330,7 @@ export async function PATCH(
     const profileObjectId = new mongoose.Types.ObjectId(businessProfileId);
     const customerObjectId = new mongoose.Types.ObjectId(id);
 
-    const profile = await BusinessProfile.findOne({
+    const profile = await BusinessProfile.findOne({    
       _id: profileObjectId,
       ownerId: ownerObjectId,
       isActive: true,
@@ -338,7 +341,7 @@ export async function PATCH(
     if (!profile) {
       return respond(
         false,
-        "Business profile not found or inactive.",
+        "Business profile not found or inactive.",     
         null,
         404
       );
@@ -366,33 +369,33 @@ export async function PATCH(
       return respond(false, "Invalid request body.", null, 400);
     }
 
-    const update: Record<string, unknown> = {};
+    const update: Record<string, unknown> = {};        
 
     // Customer name
     if (body.customerName !== undefined) {
       if (
-        typeof body.customerName !== "string" ||
+        typeof body.customerName !== "string" ||       
         !body.customerName.trim()
       ) {
         return respond(false, "Valid customerName is required.", null, 400);
       }
 
-      update.customerName = body.customerName.trim();
+      update.customerName = body.customerName.trim();  
     }
 
     // Business name
     if (body.businessName !== undefined) {
-      if (typeof body.businessName !== "string") {
+      if (typeof body.businessName !== "string") {     
         return respond(false, "Invalid businessName.", null, 400);
       }
 
-      update.businessName = body.businessName.trim();
+      update.businessName = body.businessName.trim();  
     }
 
     // Customer type
     if (body.customerType !== undefined) {
       if (
-        typeof body.customerType !== "string" ||
+        typeof body.customerType !== "string" ||       
         !CUSTOMER_TYPES.includes(
           body.customerType as (typeof CUSTOMER_TYPES)[number]
         )
@@ -412,10 +415,10 @@ export async function PATCH(
       const phone = body.phone.trim();
       const normalizedPhone = phone.replace(/[\s()+-]/g, "");
 
-      if (!/^\d{7,15}$/.test(normalizedPhone)) {
+      if (!/^\d{7,15}$/.test(normalizedPhone)) {       
         return respond(
           false,
-          "Phone number must contain 7 to 15 digits.",
+          "Phone number must contain 7 to 15 digits.", 
           null,
           400
         );
@@ -444,7 +447,7 @@ export async function PATCH(
 
     // Alternate phone
     if (body.alternatePhone !== undefined) {
-      if (typeof body.alternatePhone !== "string") {
+      if (typeof body.alternatePhone !== "string") {   
         return respond(false, "Invalid alternate phone.", null, 400);
       }
 
@@ -457,11 +460,11 @@ export async function PATCH(
         return respond(false, "Invalid email.", null, 400);
       }
 
-      const email = body.email.trim().toLowerCase();
+      const email = body.email.trim().toLowerCase();   
 
       if (
         email &&
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)      
       ) {
         return respond(false, "Invalid email format.", null, 400);
       }
@@ -475,7 +478,7 @@ export async function PATCH(
         return respond(false, "Invalid GSTIN.", null, 400);
       }
 
-      const gstin = body.gstin.trim().toUpperCase();
+      const gstin = body.gstin.trim().toUpperCase();   
 
       if (gstin && !GSTIN_REGEX.test(gstin)) {
         return respond(false, "Invalid GSTIN format.", null, 400);
@@ -484,7 +487,7 @@ export async function PATCH(
       const duplicateGSTIN = gstin
         ? await BillingCustomer.findOne({
             ownerId: ownerObjectId,
-            businessProfileId: profileObjectId,
+            businessProfileId: profileObjectId,        
             gstin,
             _id: { $ne: customerObjectId },
           })
@@ -506,7 +509,7 @@ export async function PATCH(
 
     // Addresses
     if (body.billingAddress !== undefined) {
-      if (!isPlainObject(body.billingAddress)) {
+      if (!isPlainObject(body.billingAddress)) {       
         return respond(false, "Invalid billingAddress.", null, 400);
       }
 
@@ -514,7 +517,7 @@ export async function PATCH(
     }
 
     if (body.shippingAddress !== undefined) {
-      if (!isPlainObject(body.shippingAddress)) {
+      if (!isPlainObject(body.shippingAddress)) {      
         return respond(false, "Invalid shippingAddress.", null, 400);
       }
 
@@ -523,17 +526,17 @@ export async function PATCH(
 
     // Same as billing
     if (body.sameAsBilling !== undefined) {
-      if (typeof body.sameAsBilling !== "boolean") {
+      if (typeof body.sameAsBilling !== "boolean") {   
         return respond(false, "Invalid sameAsBilling value.", null, 400);
       }
 
-      update.sameAsBilling = body.sameAsBilling;
+      update.sameAsBilling = body.sameAsBilling;       
 
       if (body.sameAsBilling) {
         const billingAddress =
           update.billingAddress || existingCustomer.billingAddress;
 
-        update.shippingAddress = billingAddress;
+        update.shippingAddress = billingAddress;       
       }
     }
 
@@ -548,7 +551,7 @@ export async function PATCH(
 
     // Active / inactive
     if (body.isActive !== undefined) {
-      if (typeof body.isActive !== "boolean") {
+      if (typeof body.isActive !== "boolean") {        
         return respond(false, "isActive must be a boolean.", null, 400);
       }
 
@@ -558,14 +561,14 @@ export async function PATCH(
     if (Object.keys(update).length === 0) {
       return respond(
         false,
-        "No valid fields provided for update.",
+        "No valid fields provided for update.",        
         null,
         400
       );
     }
 
     const finalCustomerType =
-      (update.customerType as string | undefined) ||
+      (update.customerType as string | undefined) ||   
       existingCustomer.customerType;
 
     const finalGSTIN =
@@ -604,7 +607,7 @@ export async function PATCH(
       "Customer updated successfully.",
       {
         customer: updatedCustomer,
-        businessProfileId: String(profileObjectId),
+        businessProfileId: String(profileObjectId),    
       }
     );
   } catch (error) {
@@ -612,7 +615,7 @@ export async function PATCH(
 
     if (
       error instanceof mongoose.Error.ValidationError ||
-      error instanceof mongoose.Error.CastError
+      error instanceof mongoose.Error.CastError        
     ) {
       return respond(false, "Customer validation failed.", null, 400);
     }

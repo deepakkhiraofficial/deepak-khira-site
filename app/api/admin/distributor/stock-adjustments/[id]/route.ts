@@ -1,9 +1,8 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 import BusinessProfile from "@/models/BusinessProfile";
 import BillingStockLedger from "@/models/BillingStockLedger";
@@ -32,10 +31,12 @@ export async function GET(
   { params }: RouteContext
 ) {
   try {
-    const admin = await getAuthUser("admin-token");
+    const admin = await requireAdminPermission(
+      "admin.distributor.stock-ledger.view"
+    );
 
     if (
-      !admin ||
+      !admin?.id ||
       admin.role !== "admin" ||
       !mongoose.Types.ObjectId.isValid(admin.id)
     ) {

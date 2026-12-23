@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
+
 import {
   LayoutDashboard,
   Users,
@@ -37,8 +38,15 @@ import {
   ADMIN_NAVIGATION,
 } from "@/config/admin/navigation";
 
+import { ADMIN_MODULE_PERMISSION } from "@/config/admin/permissions";
+
+import type { AdminPermission } from "@/config/admin/permissions";
 import type { AdminNavigationItem } from "@/config/admin/navigation";
 import type { AdminModuleId } from "@/config/admin/modules";
+
+// -----------------------------------------------------------------------------
+// Types
+// -----------------------------------------------------------------------------
 
 type NavLinkItem = {
   id: string;
@@ -46,6 +54,7 @@ type NavLinkItem = {
   label: string;
   description?: string;
   icon: LucideIcon;
+  permission?: AdminPermission;
 };
 
 type NavSection = {
@@ -53,8 +62,13 @@ type NavSection = {
   label: string;
   description: string;
   icon: LucideIcon;
+  modulePermission: AdminPermission;
   links: NavLinkItem[];
 };
+
+// -----------------------------------------------------------------------------
+// Icon Registry
+// -----------------------------------------------------------------------------
 
 const ICON_REGISTRY: Record<string, LucideIcon> = {
   "layout-dashboard": LayoutDashboard,
@@ -72,7 +86,6 @@ const ICON_REGISTRY: Record<string, LucideIcon> = {
   wallet: Wallet,
   "rotate-ccw": RotateCcw,
   "building-2": Building2,
-  // Additional Distributor icons
   contact: Contact,
   "package-minus": PackageMinus,
   "hand-coins": HandCoins,
@@ -82,6 +95,10 @@ function resolveIcon(iconName: string): LucideIcon {
   return ICON_REGISTRY[iconName] ?? LayoutDashboard;
 }
 
+// -----------------------------------------------------------------------------
+// Dashboard Navigation
+// -----------------------------------------------------------------------------
+
 const dashboardLink: NavLinkItem = {
   id: ADMIN_DASHBOARD_LINK.id,
   href: ADMIN_DASHBOARD_LINK.href,
@@ -90,27 +107,37 @@ const dashboardLink: NavLinkItem = {
   icon: resolveIcon(ADMIN_DASHBOARD_LINK.icon),
 };
 
+// -----------------------------------------------------------------------------
+// Static Navigation Configuration
+// -----------------------------------------------------------------------------
+
 const ADMIN_SECTIONS: NavSection[] = ADMIN_NAVIGATION.map((section) => ({
   id: section.moduleId,
   label: section.label,
   description: section.description,
   icon: resolveIcon(section.icon),
+  modulePermission: ADMIN_MODULE_PERMISSION[section.moduleId],
   links: section.items.map((item: AdminNavigationItem) => ({
     id: item.id,
     href: item.href,
     label: item.label,
     description: item.description,
     icon: resolveIcon(item.icon),
+    permission: item.permission,
   })),
 }));
+
+// -----------------------------------------------------------------------------
+// Route Helpers
+// -----------------------------------------------------------------------------
 
 function isPathActive(pathname: string, href: string): boolean {
   if (href === "/admin") {
     return pathname === href;
   }
 
-  // The billing dashboard is an exact route. Its nested pages are split
-  // between Distributor operations and GST management.
+  // Billing dashboard routes are exact routes.
+  // Distributor and GST nested routes are handled separately.
   if (href === "/admin/billing" || href === "/admin/distributor") {
     return pathname === href;
   }
@@ -121,6 +148,10 @@ function isPathActive(pathname: string, href: string): boolean {
 function sectionHasActiveRoute(pathname: string, section: NavSection): boolean {
   return section.links.some((item) => isPathActive(pathname, item.href));
 }
+
+// -----------------------------------------------------------------------------
+// Navigation Link Component
+// -----------------------------------------------------------------------------
 
 function NavLink({
   item,
@@ -162,9 +193,14 @@ function NavLink({
 
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{item.label}</span>
+
         {!compact && item.description ? (
           <span
-            className={`mt-0.5 block truncate text-[10px] ${active ? "text-blue-100/70" : "text-slate-600 group-hover:text-slate-500"}`}
+            className={`mt-0.5 block truncate text-[10px] ${
+              active
+                ? "text-blue-100/70"
+                : "text-slate-600 group-hover:text-slate-500"
+            }`}
           >
             {item.description}
           </span>
@@ -178,55 +214,202 @@ function NavLink({
   );
 }
 
+// -----------------------------------------------------------------------------
+// Main Sidebar
+// -----------------------------------------------------------------------------
+
 export default function Sidebar() {
   const pathname = usePathname() || "/admin";
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  // null means permissions are still loading.
+  const [adminPermissions, setAdminPermissions] = useState<string[] | null>(
+    null
+  );
+
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(
     () =>
       Object.fromEntries(ADMIN_SECTIONS.map((section) => [section.id, false]))
   );
 
-  const sections = useMemo(() => ADMIN_SECTIONS, []);
+  // ---------------------------------------------------------------------------
+  // Fetch Current Admin Permissions
+  // ---------------------------------------------------------------------------
 
-  // Automatically reveal the section containing the current route.
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchAdminPermissions() {
+      try {
+        const response = await fetch("/api/admin/me", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            `Unable to fetch admin permissions: ${response.status}`
+          );
+        }
+
+        const result = await response.json();
+
+        if (!result.success || !result.user) {
+          throw new Error("Invalid admin session.");
+        }
+
+        const user = result.user;
+
+        if (user.role !== "admin") {
+          throw new Error("Admin access is required.");
+        }
+
+        const modulePermissions = Array.isArray(user.adminPermissions)
+          ? user.adminPermissions.filter(
+              (permission: unknown): permission is string =>
+                typeof permission === "string"
+            )
+          : [];
+
+        const systemPermissions = Array.isArray(user.systemPermissions)
+          ? user.systemPermissions.filter(
+              (permission: unknown): permission is string =>
+                typeof permission === "string"
+            )
+          : [];
+
+        const combinedPermissions = [
+          ...new Set([...modulePermissions, ...systemPermissions]),
+        ];
+
+        if (isMounted) {
+          setAdminPermissions(combinedPermissions);
+        }
+      } catch (error) {
+        console.error("Admin permissions fetch failed:", error);
+
+        if (isMounted) {
+          // Fail closed: do not display protected modules.
+          setAdminPermissions([]);
+        }
+      }
+    }
+
+    fetchAdminPermissions();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // ---------------------------------------------------------------------------
+  // Filter Navigation Based on Permissions
+  // ---------------------------------------------------------------------------
+
+  const sections = useMemo(() => {
+    // Hide protected modules until permissions are loaded.
+    if (adminPermissions === null) {
+      return [];
+    }
+
+    return ADMIN_SECTIONS.map((section) => {
+      const hasModuleAccess = adminPermissions.includes(
+        section.modulePermission
+      );
+
+      if (!hasModuleAccess) {
+        return null;
+      }
+
+      const permittedLinks = section.links.filter((item) => {
+        return !!item.permission && adminPermissions.includes(item.permission);
+      });
+
+      // Do not show empty modules.
+      if (permittedLinks.length === 0) {
+        return null;
+      }
+
+      return {
+        ...section,
+        links: permittedLinks,
+      };
+    }).filter((section): section is NavSection => section !== null);
+  }, [adminPermissions]);
+
+  // ---------------------------------------------------------------------------
+  // Automatically Open Active Navigation Section
+  // ---------------------------------------------------------------------------
+
   useEffect(() => {
     setOpenSections((current) => {
       const next = { ...current };
+
       for (const section of sections) {
-        if (sectionHasActiveRoute(pathname, section)) next[section.id] = true;
+        if (sectionHasActiveRoute(pathname, section)) {
+          next[section.id] = true;
+        }
       }
+
       return next;
     });
   }, [pathname, sections]);
 
-  // Close the mobile drawer after navigation.
+  // ---------------------------------------------------------------------------
+  // Close Mobile Drawer After Navigation
+  // ---------------------------------------------------------------------------
+
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
-  // Support Escape while the mobile drawer is open.
+  // ---------------------------------------------------------------------------
+  // Escape Key Support
+  // ---------------------------------------------------------------------------
+
   useEffect(() => {
     if (!mobileOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileOpen(false);
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+      }
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [mobileOpen]);
 
-  const closeMobile = () => setMobileOpen(false);
+  // ---------------------------------------------------------------------------
+  // Navigation Actions
+  // ---------------------------------------------------------------------------
+
+  const closeMobile = () => {
+    setMobileOpen(false);
+  };
 
   const toggleSection = (id: NavSection["id"]) => {
-    setOpenSections((current) => ({ ...current, [id]: !current[id] }));
+    setOpenSections((current) => ({
+      ...current,
+      [id]: !current[id],
+    }));
   };
+
+  // ---------------------------------------------------------------------------
+  // Logout
+  // ---------------------------------------------------------------------------
 
   async function handleLogout() {
     if (loggingOut) return;
 
     setLoggingOut(true);
+
     try {
       const response = await fetch("/api/auth/logout", {
         method: "POST",
@@ -247,9 +430,14 @@ export default function Sidebar() {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
+
   return (
     <>
-      {/* Mobile top bar */}
+      {/* Mobile Top Bar */}
+
       <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 shadow-sm backdrop-blur lg:hidden">
         <Link
           href="/admin"
@@ -260,10 +448,12 @@ export default function Sidebar() {
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/20">
             <Store size={20} strokeWidth={2.2} />
           </span>
+
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-sm font-bold tracking-tight text-slate-900">
               DEEPAK KHIRA
             </span>
+
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Admin Panel
             </span>
@@ -282,7 +472,8 @@ export default function Sidebar() {
         </button>
       </header>
 
-      {/* Mobile backdrop */}
+      {/* Mobile Backdrop */}
+
       {mobileOpen ? (
         <button
           type="button"
@@ -291,6 +482,8 @@ export default function Sidebar() {
           className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] lg:hidden"
         />
       ) : null}
+
+      {/* Sidebar */}
 
       <aside
         id="admin-sidebar"
@@ -305,6 +498,7 @@ export default function Sidebar() {
         ].join(" ")}
       >
         {/* Brand */}
+
         <div className="flex h-[76px] shrink-0 items-center border-b border-white/[0.07] px-5">
           <Link
             href="/admin"
@@ -313,12 +507,15 @@ export default function Sidebar() {
           >
             <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/20">
               <Store size={22} strokeWidth={2.2} />
+
               <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-emerald-400" />
             </span>
+
             <span className="min-w-0">
               <span className="block truncate text-sm font-bold tracking-wide text-white">
                 DEEPAK KHIRA
               </span>
+
               <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">
                 Enterprises
               </span>
@@ -335,21 +532,32 @@ export default function Sidebar() {
           </button>
         </div>
 
-        {/* Admin identity */}
+        {/* Admin Identity */}
+
         <div className="mx-3 mt-4 shrink-0 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-3">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-400">
               <ShieldCheck size={18} />
             </span>
+
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-semibold text-slate-200">
                 Administrator
               </span>
+
               <span className="mt-1 flex items-center gap-1.5">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                <span className="text-[10px] text-slate-500">Admin access</span>
+
+                <span className="text-[10px] text-slate-500">
+                  {adminPermissions === null
+                    ? "Checking access..."
+                    : adminPermissions.length > 0
+                      ? "Access verified"
+                      : "Limited access"}
+                </span>
               </span>
             </span>
+
             <span className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-emerald-400">
               Secure
             </span>
@@ -357,6 +565,7 @@ export default function Sidebar() {
         </div>
 
         {/* Navigation */}
+
         <nav
           aria-label="Main menu"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-5 [scrollbar-width:thin] [scrollbar-color:#334155_transparent]"
@@ -365,17 +574,23 @@ export default function Sidebar() {
             Main Menu
           </p>
 
+          {/* Admin Dashboard */}
+
           <NavLink
             item={dashboardLink}
             pathname={pathname}
             onNavigate={closeMobile}
           />
 
+          {/* Permission Filtered Modules */}
+
           <div className="mt-3 space-y-2">
             {sections.map((section) => {
               const SectionIcon = section.icon;
-              const expanded = openSections[section.id];
+              const expanded = !!openSections[section.id];
+
               const activeSection = sectionHasActiveRoute(pathname, section);
+
               const panelId = `sidebar-section-${section.id}`;
 
               return (
@@ -402,14 +617,17 @@ export default function Sidebar() {
                     >
                       <SectionIcon size={18} />
                     </span>
+
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs font-semibold leading-5">
                         {section.label}
                       </span>
+
                       <span className="block truncate text-[10px] text-slate-600 group-hover:text-slate-500">
                         {section.description}
                       </span>
                     </span>
+
                     <ChevronDown
                       size={16}
                       className={[
@@ -420,6 +638,8 @@ export default function Sidebar() {
                       ].join(" ")}
                     />
                   </button>
+
+                  {/* Section Links */}
 
                   <div
                     id={panelId}
@@ -451,7 +671,8 @@ export default function Sidebar() {
           </div>
         </nav>
 
-        {/* Footer actions */}
+        {/* Footer Actions */}
+
         <div className="shrink-0 border-t border-white/[0.07] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <Link
             href="/"
@@ -463,12 +684,16 @@ export default function Sidebar() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.035] text-slate-500 transition group-hover:bg-white/[0.07] group-hover:text-white">
               <Store size={17} />
             </span>
+
             <span className="flex-1">View Website</span>
+
             <ExternalLink
               size={14}
               className="text-slate-600 transition group-hover:text-slate-400"
             />
           </Link>
+
+          {/* Logout */}
 
           <button
             type="button"
@@ -483,6 +708,7 @@ export default function Sidebar() {
                 <LogOut size={17} />
               )}
             </span>
+
             <span>{loggingOut ? "Signing out..." : "Logout"}</span>
           </button>
 

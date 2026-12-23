@@ -1,0 +1,3768 @@
+
+========== FILE: .\app\api\admin\billing\credit-notes\route.ts ==========
+
+import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
+
+import connectDB from "@/lib/db";
+import { requireAdminPermission } from "@/lib/auth";
+
+import BillingInvoice from "@/models/BillingInvoice";
+import BillingCreditNote from "@/models/BillingCreditNote";
+import BillingCreditNoteCounter from "@/models/BillingCreditNoteCounter";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const GST_RATES = [0, 0.1, 0.25, 3, 5, 12, 18, 28];
+
+function respond(
+  success: boolean,
+  message: string,
+  data: unknown = null,
+  status = 200
+) {
+  return NextResponse.json({ success, message, data }, { status });
+}
+
+function roundMoney(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function getFinancialYear(date: Date) {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+
+  const startYear = month >= 3 ? year : year - 1;
+  const endYear = startYear + 1;
+
+  return `${startYear}-${endYear}`;
+}
+
+function validDate(value: unknown) {
+  if (!value) return null;
+
+  const date = new Date(String(value));
+
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  return date;
+}
+
+function getIndiaDate(date: Date) {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  }
+
+
+// GET: List credit notes
+export async function GET(request: NextRequest) {
+  try {
+    const admin = await requireAdminPermission(
+      "admin.gst.credit-notes.view"
+    );
+
+    if (!admin) {
+      return respond(false, "Unauthorized admin access.", null, 401);
+    }
+
+    await connectDB();
+
+    const params = request.nextUrl.searchParams;
+
+    const page = Math.max(1, Number(params.get("page")) || 1);
+    const limit = Math.min(
+      100,
+      Math.max(1, Number(params.get("limit")) || 10)
+    );
+
+    const search = (params.get("search") || "").trim();
+    const status = (params.get("status") || "").trim();
+    const invoiceId = (params.get("invoiceId") || "").trim();
+    const businessProfileId = (
+      params.get("businessProfileId") || ""
+    ).trim();
+
+    const filter: Record<string, any> = {
+      ownerId: admin.id,
+    };
+
+    if (businessProfileId) {
+      if (!mongoose.Types.ObjectId.isValid(businessProfileId)) {
+        return respond(false, "Invalid business profile ID.", null, 400);
+      }
+
+      filter.businessProfileId = businessProfileId;
+    }
+
+    if (invoiceId) {
+      if (!mongoose.Types.ObjectId.isValid(invoiceId)) {
+        return respond(false, "Invalid invoice ID.", null, 400);
+      }
+
+      filter.invoiceId = invoiceId;
+    }
+
+    if (status) {
+      if (!["DRAFT", "ISSUED", "CANCELLED"].includes(status)) {
+        return respond(false, "Invalid credit note status.", null, 400);
+      }
+
+      filter.status = status;
+    }
+
+    if (search) {
+      filter.$or = [
+        { creditNoteNumber: { $regex: search, $options: "i" } },
+        { invoiceNumber: { $regex: search, $options: "i" } },
+        { "customerSnapshot.customerName": { $regex: search, $options: "i" } },
+      ];
+    }
+
+    const [creditNotes, total] = await Promise.all([
+      BillingCreditNote.find(filter)
+        .sort({ creditNoteDate: -1, createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+
+      BillingCreditNote.countDocuments(filter),
+    ]);
+
+    return respond(
+      true,
+      "Credit notes fetched successfully.",
+      {
+        creditNotes,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      }
+    );
+  } catch (error) {
+    console.error("[CREDIT NOTES GET ERROR]", error);
+
+    return respond(
+      false,
+      "Unable to fetch credit notes.",
+      null,
+      500
+    );
+  }
+}
+
+// POST: Create a draft credit note
+export async function POST(request: NextRequest) {
+  try {
+    const admin = await requireAdminPermission(
+      "admin.gst.credit-notes.manage"
+    );
+
+    if (!admin) {
+      return respond(false, "Unauthorized admin access.", null, 401);
+    }
+
+    await connectDB();
+
+    const body = await request.json();
+
+    const invoiceId = String(body.invoiceId || "").trim();
+
+    if (!mongoose.Types.ObjectId.isValid(invoiceId)) {
+      return respond(false, "Valid invoice ID is required.", null, 400);
+    }
+
+    const reason = String(body.reason || "").trim();
+
+    const allowedReasons = [
+      "SALES_RETURN",
+      "DISCOUNT",
+      "PRICE_DIFFERENCE",
+      "QUALITY_ISSUE",
+      "OTHER",
+    ];
+
+    if (!allowedReasons.includes(reason)) {
+      return respond(false, "Invalid credit note reason.", null, 400);
+    }
+
+    const reasonDescription = String(
+      body.reasonDescription || ""
+    ).trim();
+
+    if (reason === "OTHER" && !reasonDescription) {
+      return respond(
+        false,
+        "Please provide a description for the selected reason.",
+        null,
+        400
+      );
+    }
+
+    const creditNoteDate = body.creditNoteDate
+      ? validDate(body.creditNoteDate)
+      : new Date();
+
+    if (!creditNoteDate) {
+      return respond(false, "Invalid credit note date.", null, 400);
+    }
+
+    const selectedDate = getIndiaDate(creditNoteDate);
+const todayDate = getIndiaDate(new Date());
+
+if (selectedDate > todayDate) {
+  return respond(
+    false,
+    "Credit note date cannot be in the future.",
+    null,
+    400
+  );
+}
+
+    if (!Array.isArray(body.items) || body.items.length === 0) {
+      return respond(
+        false,
+        "At least one credit note item is required.",
+        null,
+        400
+      );
+    }
+
+    if (body.items.length > 100) {
+      return respond(
+        false,
+        "Maximum 100 items are allowed.",
+        null,
+        400
+      );
+    }
+
+    const invoice = await BillingInvoice.findOne({
+      _id: invoiceId,
+      ownerId: admin.id,
+    }).lean();
+
+    if (!invoice) {
+      return respond(false, "Invoice not found.", null, 404);
+    }
+
+    if (invoice.status !== "ISSUED") {
+      return respond(
+        false,
+        "Credit note can only be created against an issued invoice.",
+        null,
+        400
+      );
+    }
+
+    if (
+      !invoice.customerId ||
+      !invoice.businessProfileId ||
+      !Array.isArray(invoice.items) ||
+      invoice.items.length === 0
+    ) {
+      return respond(
+        false,
+        "Invoice is missing customer, business or item information.",
+        null,
+        400
+      );
+    }
+
+    if (
+      !["INTRA_STATE", "INTER_STATE"].includes(invoice.supplyType)
+    ) {
+      return respond(
+        false,
+        "Invoice has an invalid supply type.",
+        null,
+        400
+      );
+    }
+
+    // Prevent duplicate invoice item indexes in one request.
+    const requestedIndexes = body.items.map((item: any) =>
+      Number(item.invoiceItemIndex)
+    );
+
+    if (
+      requestedIndexes.some(
+        (index: number) =>
+          !Number.isInteger(index) ||
+          index < 0 ||
+          index >= invoice.items.length
+      )
+    ) {
+      return respond(
+        false,
+        "One or more invoice item indexes are invalid.",
+        null,
+        400
+      );
+    }
+
+    if (new Set(requestedIndexes).size !== requestedIndexes.length) {
+      return respond(
+        false,
+        "Duplicate invoice items are not allowed in one credit note.",
+        null,
+        400
+      );
+    }
+
+    // Include both DRAFT and ISSUED notes.
+    // This reserves quantities while a draft is pending.
+    const existingCreditNotes = await BillingCreditNote.find({
+      ownerId: admin.id,
+      businessProfileId: invoice.businessProfileId,
+      invoiceId: invoice._id,
+      status: { $in: ["DRAFT", "ISSUED"] },
+    })
+      .select("items.invoiceItemIndex items.quantity")
+      .lean();
+
+    const alreadyCredited = new Map<number, number>();
+
+    for (const note of existingCreditNotes) {
+      for (const item of note.items || []) {
+        const index = Number(item.invoiceItemIndex);
+        const quantity = Number(item.quantity || 0);
+
+        alreadyCredited.set(
+          index,
+          roundMoney((alreadyCredited.get(index) || 0) + quantity)
+        );
+      }
+    }
+
+    const calculatedItems: any[] = [];
+
+    for (const requestedItem of body.items) {
+      const invoiceItemIndex = Number(
+        requestedItem.invoiceItemIndex
+      );
+
+      const originalItem = invoice.items[invoiceItemIndex] as any;
+
+      const quantity = Number(requestedItem.quantity);
+
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        return respond(
+          false,
+          `Invalid return quantity for ${originalItem.name}.`,
+          null,
+          400
+        );
+      }
+
+      const originalQuantity = Number(originalItem.quantity || 0);
+
+      if (!Number.isFinite(originalQuantity) || originalQuantity <= 0) {
+        return respond(
+          false,
+          `Original invoice quantity is invalid for ${originalItem.name}.`,
+          null,
+          400
+        );
+      }
+
+      const alreadyQuantity =
+        alreadyCredited.get(invoiceItemIndex) || 0;
+
+      const remainingQuantity = roundMoney(
+        originalQuantity - alreadyQuantity
+      );
+
+      if (quantity > remainingQuantity + 0.000001) {
+        return respond(
+          false,
+          `Return quantity for ${originalItem.name} exceeds the remaining invoice quantity. Remaining: ${remainingQuantity}.`,
+          null,
+          400
+        );
+      }
+
+      const rate = Number(originalItem.rate || 0);
+      const originalDiscount = Number(originalItem.discount || 0);
+      const originalTaxable = Number(originalItem.taxableValue || 0);
+      const originalCgst = Number(originalItem.cgstAmount || 0);
+      const originalSgst = Number(originalItem.sgstAmount || 0);
+      const originalIgst = Number(originalItem.igstAmount || 0);
+      const originalTotal = Number(originalItem.totalAmount || 0);
+      const gstRate = Number(originalItem.gstRate || 0);
+
+      if (
+        ![
+          rate,
+          originalDiscount,
+          originalTaxable,
+          originalCgst,
+          originalSgst,
+          originalIgst,
+          originalTotal,
+          gstRate,
+        ].every(Number.isFinite) ||
+        rate < 0 ||
+        originalDiscount < 0 ||
+        originalTaxable < 0 ||
+        originalCgst < 0 ||
+        originalSgst < 0 ||
+        originalIgst < 0 ||
+        originalTotal < 0 ||
+        !GST_RATES.includes(gstRate)
+      ) {
+        return respond(
+          false,
+          `Original invoice amounts are invalid for ${originalItem.name}.`,
+          null,
+          400
+        );
+      }
+
+      const ratio = quantity / originalQuantity;
+
+      const subtotal = roundMoney(rate * quantity);
+      const discount = roundMoney(originalDiscount * ratio);
+      const taxableValue = roundMoney(originalTaxable * ratio);
+      const cgstAmount = roundMoney(originalCgst * ratio);
+      const sgstAmount = roundMoney(originalSgst * ratio);
+      const igstAmount = roundMoney(originalIgst * ratio);
+      const totalAmount = roundMoney(
+        taxableValue + cgstAmount + sgstAmount + igstAmount
+      );
+
+      const restock =
+        originalItem.productType === "GOODS" &&
+        requestedItem.restock !== false;
+
+      calculatedItems.push({
+        invoiceItemIndex,
+        productId: originalItem.productId || null,
+        name: originalItem.name,
+        productType: originalItem.productType || "GOODS",
+        hsnSacCode: originalItem.hsnSacCode || "",
+        quantity,
+        unit: originalItem.unit || "PCS",
+        rate,
+        discount,
+        gstRate,
+        taxableValue,
+        cgstAmount,
+        sgstAmount,
+        igstAmount,
+        totalAmount,
+        taxType: originalItem.taxType || "EXCLUSIVE",
+        restock,
+      });
+    }
+
+    const subtotal = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.rate * item.quantity,
+        0
+      )
+    );
+
+    const totalDiscount = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.discount,
+        0
+      )
+    );
+
+    const taxableAmount = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.taxableValue,
+        0
+      )
+    );
+
+    const totalCgst = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.cgstAmount,
+        0
+      )
+    );
+
+    const totalSgst = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.sgstAmount,
+        0
+      )
+    );
+
+    const totalIgst = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.igstAmount,
+        0
+      )
+    );
+
+    const exactTotal = roundMoney(
+      taxableAmount + totalCgst + totalSgst + totalIgst
+    );
+
+    const grandTotal = Math.round(exactTotal);
+    const roundOff = roundMoney(grandTotal - exactTotal);
+
+    const financialYear = getFinancialYear(creditNoteDate);
+
+    // Generate a unique credit note number.
+    let counter;
+
+    try {
+      counter = await BillingCreditNoteCounter.findOneAndUpdate(
+        {
+          ownerId: admin.id,
+          businessProfileId: invoice.businessProfileId,
+          financialYear,
+        },
+        {
+          $inc: { sequence: 1 },
+          $setOnInsert: {
+            ownerId: admin.id,
+            businessProfileId: invoice.businessProfileId,
+            financialYear,
+          },
+        },
+        {
+          upsert: true,
+          returnDocument: "after",
+          runValidators: true,
+        }
+      );
+    } catch (counterError: any) {
+      if (counterError?.code !== 11000) {
+        throw counterError;
+      }
+
+      counter = await BillingCreditNoteCounter.findOneAndUpdate(
+        {
+          ownerId: admin.id,
+          businessProfileId: invoice.businessProfileId,
+          financialYear,
+        },
+        { $inc: { sequence: 1 } },
+        {
+          returnDocument: "after",
+          runValidators: true,
+        }
+      );
+    }
+
+    if (!counter) {
+      throw new Error("Unable to generate credit note number.");
+    }
+
+    const creditNoteNumber =
+      `CN-${financialYear}-${String(counter.sequence).padStart(4, "0")}`;
+
+    const creditNote = await BillingCreditNote.create({
+      ownerId: admin.id,
+      businessProfileId: invoice.businessProfileId,
+      customerId: invoice.customerId,
+      invoiceId: invoice._id,
+      invoiceNumber: invoice.invoiceNumber,
+      creditNoteNumber,
+      creditNoteDate,
+      reason,
+      reasonDescription,
+      sellerSnapshot: invoice.sellerSnapshot || {},
+      customerSnapshot: invoice.customerSnapshot || {},
+      placeOfSupply: invoice.placeOfSupply || "",
+      stateCode: invoice.placeOfSupplyStateCode || "",
+      supplyType: invoice.supplyType,
+      items: calculatedItems,
+      subtotal,
+      totalDiscount,
+      taxableAmount,
+      totalCgst,
+      totalSgst,
+      totalIgst,
+      roundOff,
+      grandTotal,
+      status: "DRAFT",
+      notes: String(body.notes || "").trim(),
+    });
+
+    return respond(
+      true,
+      "Draft credit note created successfully.",
+      creditNote,
+      201
+    );
+  } catch (error: any) {
+    if (error?.code === 11000) {
+      return respond(
+        false,
+        "Duplicate credit note number. Please retry.",
+        null,
+        409
+      );
+    }
+
+    if (error?.name === "ValidationError") {
+      return respond(false, error.message, null, 400);
+    }
+
+    console.error("[CREDIT NOTES POST ERROR]", error);
+
+    return respond(
+      false,
+      error?.message || "Unable to create credit note.",
+      null,
+      500
+    );
+  }
+}
+
+========== FILE: .\app\api\admin\billing\credit-notes\[id]\route.ts ==========
+
+import mongoose from "mongoose";
+import { NextRequest, NextResponse } from "next/server";
+
+import connectDB from "@/lib/db";
+import { requireAdminPermission } from "@/lib/auth";
+
+import BillingCreditNote from "@/models/BillingCreditNote";
+import BillingInvoice from "@/models/BillingInvoice";
+import BillingProduct from "@/models/BillingProduct";
+import BillingStockLedger from "@/models/BillingStockLedger";
+import BillingCustomer from "@/models/BillingCustomer";
+import BillingCustomerLedger from "@/models/BillingCustomerLedger";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function respond(
+  success: boolean,
+  message: string,
+  data: unknown = null,
+  status = 200
+) {
+  return NextResponse.json({ success, message, data }, { status });
+}
+
+function roundMoney(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function validateCreditNoteTotals(creditNote: any) {
+  if (!Array.isArray(creditNote.items) || creditNote.items.length === 0) {
+    throw new Error("CREDIT_NOTE_EMPTY");
+  }
+
+  let subtotal = 0;
+  let discount = 0;
+  let taxable = 0;
+  let cgst = 0;
+  let sgst = 0;
+  let igst = 0;
+
+  for (const item of creditNote.items) {
+    const values = [
+      Number(item.quantity),
+      Number(item.rate),
+      Number(item.discount || 0),
+      Number(item.gstRate || 0),
+      Number(item.taxableValue),
+      Number(item.cgstAmount || 0),
+      Number(item.sgstAmount || 0),
+      Number(item.igstAmount || 0),
+      Number(item.totalAmount),
+    ];
+
+    if (
+      !values.every(Number.isFinite) ||
+      values[0] <= 0 ||
+      values[1] < 0 ||
+      values[2] < 0 ||
+      values[3] < 0 ||
+      values[4] < 0 ||
+      values[5] < 0 ||
+      values[6] < 0 ||
+      values[7] < 0 ||
+      values[8] < 0
+    ) {
+      throw new Error("INVALID_CREDIT_NOTE_ITEM");
+    }
+
+    if (!Number.isInteger(Number(item.invoiceItemIndex)) ||
+        Number(item.invoiceItemIndex) < 0) {
+      throw new Error("INVALID_INVOICE_ITEM_INDEX");
+    }
+
+    const itemSubtotal = roundMoney(values[0] * values[1]);
+
+    if (values[2] > itemSubtotal + 0.01) {
+      throw new Error("INVALID_CREDIT_ITEM_DISCOUNT");
+    }
+
+    const calculatedTotal = roundMoney(
+      values[4] + values[5] + values[6] + values[7]
+    );
+
+    if (Math.abs(calculatedTotal - values[8]) > 0.02) {
+      throw new Error("CREDIT_ITEM_TOTAL_MISMATCH");
+    }
+
+    if (
+      creditNote.supplyType === "INTRA_STATE" &&
+      values[7] > 0.01
+    ) {
+      throw new Error("INVALID_INTRA_STATE_TAX");
+    }
+
+    if (
+      creditNote.supplyType === "INTER_STATE" &&
+      (values[5] > 0.01 || values[6] > 0.01)
+    ) {
+      throw new Error("INVALID_INTER_STATE_TAX");
+    }
+
+    subtotal += itemSubtotal;
+    discount += values[2];
+    taxable += values[4];
+    cgst += values[5];
+    sgst += values[6];
+    igst += values[7];
+  }
+
+  subtotal = roundMoney(subtotal);
+  discount = roundMoney(discount);
+  taxable = roundMoney(taxable);
+  cgst = roundMoney(cgst);
+  sgst = roundMoney(sgst);
+  igst = roundMoney(igst);
+
+  const documentValues = [
+    Number(creditNote.subtotal),
+    Number(creditNote.totalDiscount),
+    Number(creditNote.taxableAmount),
+    Number(creditNote.totalCgst),
+    Number(creditNote.totalSgst),
+    Number(creditNote.totalIgst),
+    Number(creditNote.roundOff || 0),
+    Number(creditNote.grandTotal),
+  ];
+
+  if (!documentValues.every(Number.isFinite)) {
+    throw new Error("INVALID_CREDIT_NOTE_TOTALS");
+  }
+
+  if (
+    Math.abs(subtotal - documentValues[0]) > 0.02 ||
+    Math.abs(discount - documentValues[1]) > 0.02 ||
+    Math.abs(taxable - documentValues[2]) > 0.02 ||
+    Math.abs(cgst - documentValues[3]) > 0.02 ||
+    Math.abs(sgst - documentValues[4]) > 0.02 ||
+    Math.abs(igst - documentValues[5]) > 0.02
+  ) {
+    throw new Error("CREDIT_NOTE_TOTALS_MISMATCH");
+  }
+
+  if (
+    documentValues[0] < 0 ||
+    documentValues[1] < 0 ||
+    documentValues[2] < 0 ||
+    documentValues[3] < 0 ||
+    documentValues[4] < 0 ||
+    documentValues[5] < 0 ||
+    documentValues[6] < -1 ||
+    documentValues[6] > 1
+  ) {
+    throw new Error("INVALID_CREDIT_NOTE_TOTALS");
+  }
+
+  const expectedGrandTotal = roundMoney(
+    taxable + cgst + sgst + igst + documentValues[6]
+  );
+
+  if (
+    Math.abs(expectedGrandTotal - documentValues[7]) > 0.02 ||
+    documentValues[7] <= 0
+  ) {
+    throw new Error("INVALID_CREDIT_AMOUNT");
+  }
+}
+
+type RouteContext = {
+  params: Promise<{ id: string }>;
+};
+
+// GET: Credit Note details
+export async function GET(
+  _request: NextRequest,
+  context: RouteContext
+) {
+  try {
+    const admin = await requireAdminPermission(
+      "admin.gst.credit-notes.view"
+    );
+
+    if (!admin) {
+      return respond(false, "Unauthorized admin access.", null, 401);
+    }
+
+    await connectDB();
+
+    const { id } = await context.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return respond(false, "Invalid credit note ID.", null, 400);
+    }
+
+    const creditNote = await BillingCreditNote.findOne({
+      _id: id,
+      ownerId: admin.id,
+    }).lean();
+
+    if (!creditNote) {
+      return respond(false, "Credit note not found.", null, 404);
+    }
+
+    return respond(
+      true,
+      "Credit note fetched successfully.",
+      creditNote
+    );
+  } catch (error) {
+    console.error("[CREDIT NOTE GET ERROR]", error);
+
+    return respond(
+      false,
+      "Unable to fetch credit note.",
+      null,
+      500
+    );
+  }
+}
+
+// PATCH: ISSUE or CANCEL Credit Note
+export async function PATCH(
+  request: NextRequest,
+  context: RouteContext
+) {
+  const admin = await requireAdminPermission(
+    "admin.gst.credit-notes.manage"
+  );
+
+  if (!admin) {
+    return respond(false, "Unauthorized admin access.", null, 401);
+  }
+
+  let session: mongoose.ClientSession | null = null;
+
+  try {
+    await connectDB();
+
+    const { id } = await context.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return respond(false, "Invalid credit note ID.", null, 400);
+    }
+
+    const body = await request.json();
+    const action = String(body.action || "").trim().toUpperCase();
+
+    if (action === "CANCEL") {
+      const cancellationReason = String(body.cancellationReason || "").trim();
+
+      if (cancellationReason.length < 5 || cancellationReason.length > 500) {
+        return respond(
+          false,
+          "Cancellation reason must be between 5 and 500 characters.",
+          null,
+          400
+        );
+      }
+
+      session = await mongoose.startSession();
+
+      let cancelledCreditNote: any = null;
+      let cancellationHadFinancialReversal = false;
+
+      await session.withTransaction(
+        async () => {
+          const creditNote = await BillingCreditNote.findOne({
+            _id: id,
+            ownerId: admin.id,
+          }).session(session);
+
+          if (!creditNote) {
+            throw new Error("CREDIT_NOTE_NOT_FOUND");
+          }
+
+          if (creditNote.status === "CANCELLED") {
+            throw new Error("CREDIT_NOTE_ALREADY_CANCELLED");
+          }
+
+          if (!["DRAFT", "ISSUED"].includes(creditNote.status)) {
+            throw new Error("CREDIT_NOTE_INVALID_STATUS");
+          }
+
+          // A DRAFT has not posted stock, customer-ledger or invoice entries.
+          // It can be cancelled by changing its status only.
+          if (creditNote.status === "DRAFT") {
+            creditNote.status = "CANCELLED";
+            creditNote.cancellationReason = cancellationReason;
+            await creditNote.save({ session });
+
+            cancelledCreditNote = creditNote.toObject();
+            cancellationHadFinancialReversal = false;
+            return;
+          }
+
+          const invoice = await BillingInvoice.findOne({
+            _id: creditNote.invoiceId,
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+          }).session(session);
+
+          if (!invoice) {
+            throw new Error("ORIGINAL_INVOICE_NOT_FOUND");
+          }
+
+          if (invoice.status !== "ISSUED") {
+            throw new Error("ORIGINAL_INVOICE_NOT_ISSUED");
+          }
+
+          if (
+            invoice.customerId.toString() !== creditNote.customerId.toString()
+          ) {
+            throw new Error("CUSTOMER_MISMATCH");
+          }
+
+          const customer = await BillingCustomer.findOne({
+            _id: creditNote.customerId,
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+          }).session(session);
+
+          if (!customer) {
+            throw new Error("CUSTOMER_NOT_FOUND");
+          }
+
+          // The original CREDIT_NOTE ledger row is the authoritative posted
+          // customer-credit entry. Never reverse based on an unverified amount.
+          const creditLedger = await BillingCustomerLedger.findOne({
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+            customerId: creditNote.customerId,
+            referenceModel: "BillingCreditNote",
+            referenceId: creditNote._id,
+            transactionType: "CREDIT_NOTE",
+          }).session(session);
+
+          if (!creditLedger) {
+            throw new Error("CREDIT_NOTE_LEDGER_NOT_FOUND");
+          }
+
+          const creditAmount = roundMoney(Number(creditLedger.creditAmount));
+
+          if (
+            !Number.isFinite(creditAmount) ||
+            creditAmount <= 0 ||
+            Math.abs(creditAmount - Number(creditNote.grandTotal)) > 0.02
+          ) {
+            throw new Error("CREDIT_NOTE_LEDGER_AMOUNT_MISMATCH");
+          }
+
+          const existingReversalLedger = await BillingCustomerLedger.findOne({
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+            customerId: creditNote.customerId,
+            referenceModel: "BillingCreditNote",
+            referenceId: creditNote._id,
+            transactionType: "ADJUSTMENT",
+          }).session(session);
+
+          if (existingReversalLedger) {
+            throw new Error("CREDIT_NOTE_REVERSAL_ALREADY_EXISTS");
+          }
+
+          // Reconstruct the exact stock quantity posted by ISSUE.
+          const expectedRestockByProduct = new Map<
+            string,
+            { quantity: number; unit: string }
+          >();
+
+          for (const item of creditNote.items as any[]) {
+            if (item.restock !== true || item.productType !== "GOODS") {
+              continue;
+            }
+
+            if (!item.productId) {
+              throw new Error("RESTOCK_PRODUCT_ID_MISSING");
+            }
+
+            const productId = item.productId.toString();
+            const existing = expectedRestockByProduct.get(productId);
+
+            if (existing) {
+              existing.quantity = roundMoney(
+                existing.quantity + Number(item.quantity)
+              );
+            } else {
+              expectedRestockByProduct.set(productId, {
+                quantity: Number(item.quantity),
+                unit: item.unit || "PCS",
+              });
+            }
+          }
+
+          const postedStockReturns = await BillingStockLedger.find({
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+            referenceModel: "BillingCreditNote",
+            referenceId: creditNote._id,
+            movementType: "SALE_RETURN",
+          })
+            .session(session)
+            .lean();
+
+          const postedByProduct = new Map<string, number>();
+
+          for (const entry of postedStockReturns) {
+            const productId = entry.productId.toString();
+            const quantityIn = Number(entry.quantityIn || 0);
+
+            if (!Number.isFinite(quantityIn) || quantityIn <= 0) {
+              throw new Error("CREDIT_NOTE_STOCK_LEDGER_INVALID");
+            }
+
+            postedByProduct.set(
+              productId,
+              roundMoney((postedByProduct.get(productId) || 0) + quantityIn)
+            );
+          }
+
+          if (postedByProduct.size !== expectedRestockByProduct.size) {
+            throw new Error("CREDIT_NOTE_STOCK_LEDGER_MISMATCH");
+          }
+
+          for (const [productId, expected] of expectedRestockByProduct) {
+            const postedQuantity = postedByProduct.get(productId);
+
+            if (
+              postedQuantity === undefined ||
+              Math.abs(postedQuantity - expected.quantity) > 0.000001
+            ) {
+              throw new Error("CREDIT_NOTE_STOCK_LEDGER_MISMATCH");
+            }
+          }
+
+          // Reverse the stock originally added by this credit note.
+          // If some returned stock has already been consumed, fail safely
+          // rather than allowing inventory to become negative.
+          const cancellationDate = new Date();
+
+          for (const [productId, returnData] of expectedRestockByProduct) {
+            const product = await BillingProduct.findOneAndUpdate(
+              {
+                _id: productId,
+                ownerId: admin.id,
+                businessProfileId: creditNote.businessProfileId,
+                productType: "GOODS",
+                currentStock: { $gte: returnData.quantity },
+              },
+              {
+                $inc: { currentStock: -returnData.quantity },
+              },
+              {
+                new: true,
+                session,
+                runValidators: true,
+              }
+            );
+
+            if (!product) {
+              const scopedProduct = await BillingProduct.findOne({
+                _id: productId,
+                ownerId: admin.id,
+                businessProfileId: creditNote.businessProfileId,
+                productType: "GOODS",
+              })
+                .select("_id currentStock")
+                .session(session)
+                .lean();
+
+              if (!scopedProduct) {
+                throw new Error("RESTOCK_PRODUCT_NOT_FOUND");
+              }
+
+              throw new Error("RESTOCKED_STOCK_ALREADY_CONSUMED");
+            }
+
+            await BillingStockLedger.create(
+              [
+                {
+                  ownerId: admin.id,
+                  businessProfileId: creditNote.businessProfileId,
+                  productId: product._id,
+                  movementType: "ADJUSTMENT_OUT",
+                  referenceModel: "BillingCreditNote",
+                  referenceId: creditNote._id,
+                  referenceNumber: creditNote.creditNoteNumber,
+                  quantityIn: 0,
+                  quantityOut: returnData.quantity,
+                  balanceAfter: Number(product.currentStock),
+                  unit: returnData.unit,
+                  movementDate: cancellationDate,
+                  notes: `Stock reversal for cancelled credit note ${creditNote.creditNoteNumber}.`,
+                },
+              ],
+              { session }
+            );
+          }
+
+          // Reverse the customer credit by posting an equal debit adjustment.
+          const openingLedger = await BillingCustomerLedger.findOne({
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+            customerId: creditNote.customerId,
+            transactionType: "OPENING_BALANCE",
+          }).session(session);
+
+          const ledgerTotals = await BillingCustomerLedger.aggregate([
+            {
+              $match: {
+                ownerId: new mongoose.Types.ObjectId(admin.id),
+                businessProfileId: creditNote.businessProfileId,
+                customerId: creditNote.customerId,
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                debitTotal: { $sum: "$debitAmount" },
+                creditTotal: { $sum: "$creditAmount" },
+              },
+            },
+          ]).session(session);
+
+          let openingBalanceAdjustment = 0;
+
+          if (!openingLedger) {
+            const openingBalance = Number(customer.openingBalance || 0);
+
+            openingBalanceAdjustment =
+              customer.balanceType === "PAYABLE"
+                ? -openingBalance
+                : openingBalance;
+          }
+
+          const currentCustomerBalance = roundMoney(
+            openingBalanceAdjustment +
+              Number(ledgerTotals[0]?.debitTotal || 0) -
+              Number(ledgerTotals[0]?.creditTotal || 0)
+          );
+
+          const reversedCustomerBalance = roundMoney(
+            currentCustomerBalance + creditAmount
+          );
+
+          await BillingCustomerLedger.create(
+            [
+              {
+                ownerId: admin.id,
+                businessProfileId: creditNote.businessProfileId,
+                customerId: creditNote.customerId,
+                transactionType: "ADJUSTMENT",
+                entrySide: "DEBIT",
+                referenceModel: "BillingCreditNote",
+                referenceId: creditNote._id,
+                referenceNumber: creditNote.creditNoteNumber,
+                debitAmount: creditAmount,
+                creditAmount: 0,
+                balanceAfter: reversedCustomerBalance,
+                transactionDate: cancellationDate,
+                notes: `Reversal of credit note ${creditNote.creditNoteNumber}. Reason: ${cancellationReason}`,
+              },
+            ],
+            { session }
+          );
+
+          // Remove this credit note's amount from invoice creditedAmount.
+          const currentCreditedAmount = Number(invoice.creditedAmount || 0);
+          const currentDebitedAmount = Number(invoice.debitedAmount || 0);
+          const amountPaid = Number(invoice.amountPaid || 0);
+          const invoiceGrandTotal = Number(invoice.grandTotal);
+
+          if (
+            ![
+              currentCreditedAmount,
+              currentDebitedAmount,
+              amountPaid,
+              invoiceGrandTotal,
+            ].every(Number.isFinite) ||
+            currentCreditedAmount < 0 ||
+            currentDebitedAmount < 0 ||
+            amountPaid < 0 ||
+            invoiceGrandTotal <= 0 ||
+            currentCreditedAmount + 0.01 < creditAmount
+          ) {
+            throw new Error("INVALID_INVOICE_BALANCE");
+          }
+
+          const newCreditedAmount = roundMoney(
+            Math.max(0, currentCreditedAmount - creditAmount)
+          );
+
+          const newBalanceDue = roundMoney(
+            Math.max(
+              0,
+              invoiceGrandTotal +
+                currentDebitedAmount -
+                amountPaid -
+                newCreditedAmount
+            )
+          );
+
+          invoice.creditedAmount = newCreditedAmount;
+          invoice.balanceDue = newBalanceDue;
+          invoice.paymentStatus =
+            newBalanceDue <= 0
+              ? "PAID"
+              : amountPaid > 0 || newCreditedAmount > 0
+                ? "PARTIAL"
+                : "UNPAID";
+
+          await invoice.save({ session });
+
+          creditNote.status = "CANCELLED";
+          creditNote.cancellationReason = cancellationReason;
+          await creditNote.save({ session });
+
+          cancelledCreditNote = creditNote.toObject();
+          cancellationHadFinancialReversal = true;
+        },
+        {
+          readConcern: { level: "snapshot" },
+          writeConcern: { w: "majority" },
+        }
+      );
+
+      return respond(
+        true,
+        cancellationHadFinancialReversal
+          ? "Credit note cancelled successfully. Stock, customer ledger and invoice balance reversed."
+          : "Draft credit note cancelled successfully.",
+        cancelledCreditNote
+      );
+    }
+
+    if (action !== "ISSUE") {
+      return respond(
+        false,
+        "Invalid action. Supported action: ISSUE.",
+        null,
+        400
+      );
+    }
+
+    session = await mongoose.startSession();
+
+    let issuedCreditNote: any = null;
+
+    await session.withTransaction(
+      async () => {
+        const creditNote = await BillingCreditNote.findOne({
+          _id: id,
+          ownerId: admin.id,
+        }).session(session);
+
+        if (!creditNote) {
+          throw new Error("CREDIT_NOTE_NOT_FOUND");
+        }
+
+        if (creditNote.status !== "DRAFT") {
+          throw new Error("CREDIT_NOTE_NOT_DRAFT");
+        }
+
+        validateCreditNoteTotals(creditNote);
+
+        const invoice = await BillingInvoice.findOne({
+          _id: creditNote.invoiceId,
+          ownerId: admin.id,
+          businessProfileId: creditNote.businessProfileId,
+        }).session(session);
+
+        if (!invoice) {
+          throw new Error("ORIGINAL_INVOICE_NOT_FOUND");
+        }
+
+        if (invoice.status !== "ISSUED") {
+          throw new Error("ORIGINAL_INVOICE_NOT_ISSUED");
+        }
+
+        if (    
+          invoice.customerId.toString() !==
+          creditNote.customerId.toString()
+        ) {
+          throw new Error("CUSTOMER_MISMATCH");
+        }
+
+        const customer = await BillingCustomer.findOne({
+          _id: creditNote.customerId,
+          ownerId: admin.id,
+          businessProfileId: creditNote.businessProfileId,
+        }).session(session);
+
+        if (!customer) {
+          throw new Error("CUSTOMER_NOT_FOUND");
+        }
+
+        const creditAmount = roundMoney(
+          Number(creditNote.grandTotal)
+        );
+
+        if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
+          throw new Error("INVALID_CREDIT_AMOUNT");
+        }
+
+        // Recheck cumulative quantities against all already-issued notes.
+        const issuedNotes = await BillingCreditNote.find({
+          ownerId: admin.id,
+          businessProfileId: creditNote.businessProfileId,
+          invoiceId: invoice._id,
+          status: "ISSUED",
+        })
+          .select("items.invoiceItemIndex items.quantity")
+          .session(session)
+          .lean();
+
+        const issuedQuantityByIndex = new Map<number, number>();
+
+        for (const note of issuedNotes) {
+          for (const item of note.items || []) {
+            const index = Number(item.invoiceItemIndex);
+            const quantity = Number(item.quantity || 0);
+
+            issuedQuantityByIndex.set(
+              index,
+              roundMoney(
+                (issuedQuantityByIndex.get(index) || 0) + quantity
+              )
+            );
+          }
+        }
+
+        for (const item of creditNote.items as any[]) {
+          const index = Number(item.invoiceItemIndex);
+          const originalItem = invoice.items[index];
+
+          if (!originalItem) {
+            throw new Error("ORIGINAL_INVOICE_ITEM_NOT_FOUND");
+          }
+
+          if (
+            String(originalItem.productId || "") !==
+              String(item.productId || "") ||
+            originalItem.productType !== item.productType
+          ) {
+            throw new Error("INVOICE_PRODUCT_MISMATCH");
+          }
+
+          const originalQuantity = Number(originalItem.quantity || 0);
+          const alreadyIssued =
+            issuedQuantityByIndex.get(index) || 0;
+          const currentQuantity = Number(item.quantity || 0);
+
+          if (
+            !Number.isFinite(currentQuantity) ||
+            currentQuantity <= 0 ||
+            alreadyIssued + currentQuantity >
+              originalQuantity + 0.000001
+          ) {
+            throw new Error("RETURN_QUANTITY_EXCEEDED");
+          }
+
+          issuedQuantityByIndex.set(
+            index,
+            roundMoney(alreadyIssued + currentQuantity)
+          );
+
+          if (
+            item.restock === true &&
+            item.productType !== "GOODS"
+          ) {
+            throw new Error("SERVICE_CANNOT_BE_RESTOCKED");
+          }
+        }
+
+        // Group restock quantities by product.
+        const restockByProduct = new Map<
+          string,
+          { quantity: number; unit: string }
+        >();
+
+        for (const item of creditNote.items as any[]) {
+          if (
+            item.restock !== true ||
+            item.productType !== "GOODS"
+          ) {
+            continue;
+          }
+
+          if (!item.productId) {
+            throw new Error("RESTOCK_PRODUCT_ID_MISSING");
+          }
+
+          const productId = item.productId.toString();
+          const existing = restockByProduct.get(productId);
+
+          if (existing) {
+            existing.quantity = roundMoney(
+              existing.quantity + Number(item.quantity)
+            );
+          } else {
+            restockByProduct.set(productId, {
+              quantity: Number(item.quantity),
+              unit: item.unit || "PCS",
+            });
+          }
+        }
+
+        // Verify original sale ledger and prevent excess stock returns.
+        const saleLedgers = await BillingStockLedger.find({
+          ownerId: admin.id,
+          businessProfileId: creditNote.businessProfileId,
+          referenceModel: "BillingInvoice",
+          referenceId: invoice._id,
+          movementType: "SALE",
+        })
+          .session(session)
+          .lean();
+
+        const soldQuantityByProduct = new Map<string, number>();
+
+        for (const entry of saleLedgers) {
+          const productId = entry.productId.toString();
+
+          soldQuantityByProduct.set(
+            productId,
+            roundMoney(
+              (soldQuantityByProduct.get(productId) || 0) +
+                Number(entry.quantityOut || 0)
+            )
+          );
+        }
+
+        // Calculate previously restocked quantities from issued credit notes.
+        const allIssuedNotes = await BillingCreditNote.find({
+          ownerId: admin.id,
+          businessProfileId: creditNote.businessProfileId,
+          invoiceId: invoice._id,
+          status: "ISSUED",
+        })
+          .select("items.productId items.productType items.restock items.quantity")
+          .session(session)
+          .lean();
+
+        const alreadyRestockedByProduct = new Map<string, number>();
+
+        for (const note of allIssuedNotes) {
+          for (const item of note.items || []) {
+            if (
+              item.restock !== true ||
+              item.productType !== "GOODS" ||
+              !item.productId
+            ) {
+              continue;
+            }
+
+            const productId = item.productId.toString();
+
+            alreadyRestockedByProduct.set(
+              productId,
+              roundMoney(
+                (alreadyRestockedByProduct.get(productId) || 0) +
+                  Number(item.quantity || 0)
+              )
+            );
+          }
+        }
+
+        for (const [productId, returnData] of restockByProduct) {
+          const soldQuantity =
+            soldQuantityByProduct.get(productId) || 0;
+
+          const alreadyRestocked =
+            alreadyRestockedByProduct.get(productId) || 0;
+
+          if (
+            soldQuantity <= 0 ||
+            alreadyRestocked + returnData.quantity >
+              soldQuantity + 0.000001
+          ) {
+            throw new Error("ORIGINAL_SALE_STOCK_LEDGER_INVALID");
+          }
+
+          const product = await BillingProduct.findOne({
+            _id: productId,
+            ownerId: admin.id,
+            businessProfileId: creditNote.businessProfileId,
+            productType: "GOODS",
+          }).session(session);
+
+          if (!product) {
+            throw new Error("RESTOCK_PRODUCT_NOT_FOUND");
+          }
+
+          const currentStock = Number(product.currentStock);
+
+          if (!Number.isFinite(currentStock) || currentStock < 0) {
+            throw new Error("INVALID_CURRENT_STOCK");
+          }
+
+          const newStock = roundMoney(
+            currentStock + returnData.quantity
+          );
+
+          product.currentStock = newStock;
+          await product.save({ session });
+
+          await BillingStockLedger.create(
+            [
+              {
+                ownerId: admin.id,
+                businessProfileId: creditNote.businessProfileId,
+                productId: product._id,
+                movementType: "SALE_RETURN",
+                referenceModel: "BillingCreditNote",
+                referenceId: creditNote._id,
+                quantityIn: returnData.quantity,
+                quantityOut: 0,
+                balanceAfter: newStock,
+                unit: returnData.unit,
+                movementDate: creditNote.creditNoteDate,
+              },
+            ],
+            { session }
+          );
+        }
+
+        // Check for an existing customer ledger posting.
+        const existingLedger = await BillingCustomerLedger.findOne({
+          ownerId: admin.id,
+          businessProfileId: creditNote.businessProfileId,
+          customerId: creditNote.customerId,
+          referenceModel: "BillingCreditNote",
+          referenceId: creditNote._id,
+          transactionType: "CREDIT_NOTE",
+        }).session(session);
+
+        if (existingLedger) {
+          throw new Error("CREDIT_NOTE_LEDGER_ALREADY_EXISTS");
+        }
+
+        // Calculate customer balance.
+        const openingLedger = await BillingCustomerLedger.findOne({
+          ownerId: admin.id,
+          businessProfileId: creditNote.businessProfileId,
+          customerId: creditNote.customerId,
+          transactionType: "OPENING_BALANCE",
+        }).session(session);
+
+        const ledgerTotals = await BillingCustomerLedger.aggregate([
+          {
+            $match: {
+              ownerId: new mongoose.Types.ObjectId(admin.id),
+              businessProfileId: creditNote.businessProfileId,
+              customerId: creditNote.customerId,
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              debitTotal: { $sum: "$debitAmount" },
+              creditTotal: { $sum: "$creditAmount" },
+            },
+          },
+        ]).session(session);
+
+        let openingBalanceAdjustment = 0;
+
+        if (!openingLedger) {
+          const openingBalance = Number(customer.openingBalance || 0);
+
+          openingBalanceAdjustment =
+            customer.balanceType === "PAYABLE"
+              ? -openingBalance
+              : openingBalance;
+        }
+
+        const previousBalance = roundMoney(
+          openingBalanceAdjustment +
+            Number(ledgerTotals[0]?.debitTotal || 0) -
+            Number(ledgerTotals[0]?.creditTotal || 0)
+        );
+
+        const newCustomerBalance = roundMoney(
+          previousBalance - creditAmount
+        );
+
+        await BillingCustomerLedger.create(
+          [
+            {
+              ownerId: admin.id,
+              businessProfileId: creditNote.businessProfileId,
+              customerId: creditNote.customerId,
+              transactionType: "CREDIT_NOTE",
+              entrySide: "CREDIT",
+              referenceModel: "BillingCreditNote",
+              referenceId: creditNote._id,
+              referenceNumber: creditNote.creditNoteNumber,
+              debitAmount: 0,
+              creditAmount: creditAmount,
+              balanceAfter: newCustomerBalance,
+              transactionDate: creditNote.creditNoteDate,
+              notes: `Credit note issued against invoice ${invoice.invoiceNumber}`,
+            },
+          ],
+          { session }
+        );
+
+        // Update invoice credited amount and outstanding balance.
+        const currentCreditedAmount = Number(
+          invoice.creditedAmount || 0
+        );
+        
+        const currentDebitedAmount = Number(
+          invoice.debitedAmount || 0
+        );
+        
+        const amountPaid = Number(invoice.amountPaid || 0);
+        const grandTotal = Number(invoice.grandTotal);
+        
+        if (
+          ![
+            currentCreditedAmount,
+            currentDebitedAmount,
+            amountPaid,
+            grandTotal,
+          ].every(Number.isFinite) ||
+          currentCreditedAmount < 0 ||
+          currentDebitedAmount < 0 ||
+          amountPaid < 0 ||
+          grandTotal <= 0
+        ) {
+          throw new Error("INVALID_INVOICE_BALANCE");
+        }
+        
+        const newCreditedAmount = roundMoney(
+          currentCreditedAmount + creditAmount
+        );
+
+        // const amountPaid = Number(invoice.amountPaid || 0);
+
+
+        if (
+          newCreditedAmount >
+          Number(invoice.grandTotal) + 0.01
+        ) {
+          throw new Error("CREDIT_EXCEEDS_INVOICE_TOTAL");
+        }
+
+        const newBalanceDue = roundMoney(
+          Math.max(
+            0,
+            grandTotal +
+              currentDebitedAmount -
+              amountPaid -
+              newCreditedAmount
+          )
+        );
+
+        invoice.creditedAmount = newCreditedAmount;
+        invoice.balanceDue = newBalanceDue;
+
+        invoice.paymentStatus =
+          newBalanceDue <= 0
+            ? "PAID"
+            : amountPaid > 0 || newCreditedAmount > 0
+              ? "PARTIAL"
+              : "UNPAID";
+
+        await invoice.save({ session });
+
+        // Mark credit note issued only after all postings succeed.
+        creditNote.status = "ISSUED";
+        await creditNote.save({ session });
+
+        issuedCreditNote = creditNote.toObject();
+      },
+      {
+        readConcern: { level: "snapshot" },
+        writeConcern: { w: "majority" },
+      }
+    );
+
+    return respond(
+      true,
+      "Credit note issued successfully. Stock, customer ledger and invoice balance updated.",
+      issuedCreditNote
+    );
+  } catch (error: any) {
+    console.error("[CREDIT NOTE PATCH ERROR]", error);
+
+    const errors: Record<string, { message: string; status: number }> = {
+      // Credit Note validation
+      CREDIT_NOTE_NOT_FOUND: {
+        message: "Credit note not found.",
+        status: 404,
+      },
+      CREDIT_NOTE_NOT_DRAFT: {
+        message: "Only DRAFT credit notes can be issued.",
+        status: 400,
+      },
+      CREDIT_NOTE_ALREADY_CANCELLED: {
+        message: "This credit note has already been cancelled.",
+        status: 409,
+      },
+      CREDIT_NOTE_INVALID_STATUS: {
+        message: "This credit note cannot be cancelled from its current status.",
+        status: 409,
+      },
+      CREDIT_NOTE_LEDGER_NOT_FOUND: {
+        message: "The original customer ledger entry for this credit note was not found. No changes were made.",
+        status: 409,
+      },
+      CREDIT_NOTE_LEDGER_AMOUNT_MISMATCH: {
+        message: "The original customer ledger amount does not match the credit note. Please review the ledger.",
+        status: 409,
+      },
+      CREDIT_NOTE_REVERSAL_ALREADY_EXISTS: {
+        message: "A reversal entry already exists for this credit note.",
+        status: 409,
+      },
+      CREDIT_NOTE_STOCK_LEDGER_INVALID: {
+        message: "The original stock-return ledger contains invalid quantities.",
+        status: 409,
+      },
+      CREDIT_NOTE_STOCK_LEDGER_MISMATCH: {
+        message: "The original stock-return ledger does not match the credit note items. Please review stock records.",
+        status: 409,
+      },
+      RESTOCKED_STOCK_ALREADY_CONSUMED: {
+        message: "Some stock returned by this credit note has already been consumed. Cancellation was stopped to prevent negative stock. Review inventory before retrying.",
+        status: 409,
+      },
+      CREDIT_NOTE_EMPTY: {
+        message: "Credit note has no items.",
+        status: 400,
+      },
+    
+      // Credit Note item validation
+      INVALID_CREDIT_NOTE_ITEM: {
+        message: "Credit note contains invalid item amounts.",
+        status: 400,
+      },
+      INVALID_INVOICE_ITEM_INDEX: {
+        message: "Invalid original invoice item reference.",
+        status: 400,
+      },
+      INVALID_CREDIT_ITEM_DISCOUNT: {
+        message: "Credit note item discount is invalid.",
+        status: 400,
+      },
+      CREDIT_ITEM_TOTAL_MISMATCH: {
+        message: "Credit note item total does not match its tax breakup.",
+        status: 400,
+      },
+      INVALID_CREDIT_NOTE_TOTALS: {
+        message: "Credit note document totals are invalid.",
+        status: 400,
+      },
+      CREDIT_NOTE_TOTALS_MISMATCH: {
+        message: "Credit note totals do not match its item calculations.",
+        status: 400,
+      },
+    
+      // Original Invoice validation
+      ORIGINAL_INVOICE_NOT_FOUND: {
+        message: "Original invoice not found.",
+        status: 404,
+      },
+      ORIGINAL_INVOICE_NOT_ISSUED: {
+        message: "Original invoice must be ISSUED.",
+        status: 400,
+      },
+      ORIGINAL_INVOICE_ITEM_NOT_FOUND: {
+        message: "An original invoice item could not be found.",
+        status: 400,
+      },
+      INVOICE_PRODUCT_MISMATCH: {
+        message: "Credit note product or product type does not match the original invoice item.",
+        status: 400,
+      },
+      INVALID_INVOICE_BALANCE: {
+        message: "Original invoice payment, credit, debit or total amount is invalid.",
+        status: 400,
+      },
+    
+      // Customer validation
+      CUSTOMER_MISMATCH: {
+        message: "Credit note customer does not match original invoice.",
+        status: 400,
+      },
+      CUSTOMER_NOT_FOUND: {
+        message: "Customer not found.",
+        status: 404,
+      },
+    
+      // Credit amount validation
+      INVALID_CREDIT_AMOUNT: {
+        message: "Credit note amount is invalid.",
+        status: 400,
+      },
+      CREDIT_EXCEEDS_INVOICE_TOTAL: {
+        message: "Total credit notes cannot exceed the original invoice total.",
+        status: 400,
+      },
+    
+      // GST validation
+      INVALID_INTRA_STATE_TAX: {
+        message: "Intra-state credit note cannot contain IGST.",
+        status: 400,
+      },
+      INVALID_INTER_STATE_TAX: {
+        message: "Inter-state credit note cannot contain CGST or SGST.",
+        status: 400,
+      },
+    
+      // Return quantity validation
+      RETURN_QUANTITY_EXCEEDED: {
+        message: "Total issued return quantity exceeds original invoice quantity.",
+        status: 400,
+      },
+    
+      // Stock validation
+      SERVICE_CANNOT_BE_RESTOCKED: {
+        message: "Service items cannot be restocked.",
+        status: 400,
+      },
+      RESTOCK_PRODUCT_ID_MISSING: {
+        message: "A restock item is missing its product ID.",
+        status: 400,
+      },
+      ORIGINAL_SALE_STOCK_LEDGER_INVALID: {
+        message: "Original SALE stock ledger is missing or return quantity exceeds sold quantity. Please review stock records.",
+        status: 409,
+      },
+      RESTOCK_PRODUCT_NOT_FOUND: {
+        message: "A restock product was not found.",
+        status: 404,
+      },
+      INVALID_CURRENT_STOCK: {
+        message: "Product current stock is invalid.",
+        status: 400,
+      },
+    
+      // Customer Ledger validation
+      CREDIT_NOTE_LEDGER_ALREADY_EXISTS: {
+        message: "Customer ledger entry already exists for this credit note.",
+        status: 409,
+      },
+    
+      // Duplicate transaction
+      // MongoDB duplicate key errors are handled separately using error.code === 11000.
+    };
+    
+    const knownError = errors[error?.message];
+
+    if (knownError) {
+      return respond(
+        false,
+        knownError.message,
+        null,
+        knownError.status
+      );
+    }
+
+    if (error?.code === 11000) {
+      return respond(
+        false,
+        "Duplicate ledger or stock transaction detected. No changes were committed.",
+        null,
+        409
+      );
+    }
+
+    return respond(
+      false,
+      "Unable to process credit note action. Transaction was rolled back.",
+      null,
+      500
+    );
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
+  }
+}
+
+========== FILE: .\app\api\admin\billing\debit-notes\route.ts ==========
+
+import mongoose from "mongoose";
+import { NextRequest, NextResponse } from "next/server";
+
+import connectDB from "@/lib/db";
+import { getAuthUser } from "@/lib/auth";
+
+import BillingInvoice from "@/models/BillingInvoice";
+import BillingDebitNote from "@/models/BillingDebitNote";
+import BillingDebitNoteCounter from "@/models/BillingDebitNoteCounter";
+import BillingProduct from "@/models/BillingProduct";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const GST_RATES = [0, 0.1, 0.25, 3, 5, 12, 18, 28];
+
+function respond(
+  success: boolean,
+  message: string,
+  data: unknown = null,
+  status = 200
+) {
+  return NextResponse.json({ success, message, data }, { status });
+}
+
+function roundMoney(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+async function authorizeAdmin() {
+  const admin = await getAuthUser("admin-token");
+
+  if (
+    !admin ||
+    admin.role !== "admin" ||
+    !mongoose.Types.ObjectId.isValid(admin.id)
+  ) {
+    return null;
+  }
+
+  return admin;
+}
+
+function validDate(value: unknown) {
+  if (!value) return null;
+
+  const date = new Date(String(value));
+
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  return date;
+}
+
+function getIndiaDate(date: Date) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function getFinancialYear(date: Date) {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+
+  const startYear = month >= 3 ? year : year - 1;
+
+  return `${startYear}-${startYear + 1}`;
+}
+
+// GET: Debit Note list
+export async function GET(request: NextRequest) {
+  try {
+    const admin = await authorizeAdmin();
+
+    if (!admin) {
+      return respond(false, "Unauthorized admin access.", null, 401);
+    }
+
+    await connectDB();
+
+    const params = request.nextUrl.searchParams;
+
+    const page = Math.max(1, Number(params.get("page")) || 1);
+    const limit = Math.min(
+      100,
+      Math.max(1, Number(params.get("limit")) || 10)
+    );
+
+    const search = (params.get("search") || "").trim();
+    const status = (params.get("status") || "").trim();
+    const invoiceId = (params.get("invoiceId") || "").trim();
+    const businessProfileId = (
+      params.get("businessProfileId") || ""
+    ).trim();
+
+    const filter: Record<string, any> = {
+      ownerId: admin.id,
+    };
+
+    if (businessProfileId) {
+      if (!mongoose.Types.ObjectId.isValid(businessProfileId)) {
+        return respond(false, "Invalid business profile ID.", null, 400);
+      }
+
+      filter.businessProfileId = businessProfileId;
+    }
+
+    if (invoiceId) {
+      if (!mongoose.Types.ObjectId.isValid(invoiceId)) {
+        return respond(false, "Invalid invoice ID.", null, 400);
+      }
+
+      filter.invoiceId = invoiceId;
+    }
+
+    if (status) {
+      if (!["DRAFT", "ISSUED", "CANCELLED"].includes(status)) {
+        return respond(false, "Invalid debit note status.", null, 400);
+      }
+
+      filter.status = status;
+    }
+
+    if (search) {
+      filter.$or = [
+        { debitNoteNumber: { $regex: search, $options: "i" } },
+        { invoiceNumber: { $regex: search, $options: "i" } },
+        {
+          "customerSnapshot.customerName": {
+            $regex: search,
+            $options: "i",
+          },
+        },
+      ];
+    }
+
+    const [debitNotes, total] = await Promise.all([
+      BillingDebitNote.find(filter)
+        .sort({ debitNoteDate: -1, createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+
+      BillingDebitNote.countDocuments(filter),
+    ]);
+
+    return respond(
+      true,
+      "Debit notes fetched successfully.",
+      {
+        debitNotes,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      }
+    );
+  } catch (error) {
+    console.error("[DEBIT NOTES GET ERROR]", error);
+
+    return respond(
+      false,
+      "Unable to fetch debit notes.",
+      null,
+      500
+    );
+  }
+}
+
+// POST: Create DRAFT Debit Note
+export async function POST(request: NextRequest) {
+  try {
+    const admin = await authorizeAdmin();
+
+    if (!admin) {
+      return respond(false, "Unauthorized admin access.", null, 401);
+    }
+
+    await connectDB();
+
+    const body = await request.json();
+
+    const invoiceId = String(body.invoiceId || "").trim();
+
+    if (!mongoose.Types.ObjectId.isValid(invoiceId)) {
+      return respond(false, "Valid invoice ID is required.", null, 400);
+    }
+
+    const allowedReasons = [
+      "UNDER_BILLING",
+      "PRICE_DIFFERENCE",
+      "ADDITIONAL_CHARGES",
+      "FREIGHT_CHARGES",
+      "TAX_ADJUSTMENT",
+      "OTHER",
+    ];
+
+    const reason = String(body.reason || "").trim();
+
+    if (!allowedReasons.includes(reason)) {
+      return respond(false, "Invalid debit note reason.", null, 400);
+    }
+
+    const reasonDescription = String(
+      body.reasonDescription || ""
+    ).trim();
+
+    if (reason === "OTHER" && !reasonDescription) {
+      return respond(
+        false,
+        "Please provide a description for the selected reason.",
+        null,
+        400
+      );
+    }
+
+    const debitNoteDate = body.debitNoteDate
+      ? validDate(body.debitNoteDate)
+      : new Date();
+
+    if (!debitNoteDate) {
+      return respond(false, "Invalid debit note date.", null, 400);
+    }
+
+    if (
+      getIndiaDate(debitNoteDate) >
+      getIndiaDate(new Date())
+    ) {
+      return respond(
+        false,
+        "Debit note date cannot be in the future.",
+        null,
+        400
+      );
+    }
+
+    if (!Array.isArray(body.items) || body.items.length === 0) {
+      return respond(
+        false,
+        "At least one debit note item is required.",
+        null,
+        400
+      );
+    }
+
+    if (body.items.length > 100) {
+      return respond(
+        false,
+        "Maximum 100 items are allowed.",
+        null,
+        400
+      );
+    }
+
+    const invoice = await BillingInvoice.findOne({
+      _id: invoiceId,
+      ownerId: admin.id,
+    }).lean();
+
+    if (!invoice) {
+      return respond(false, "Invoice not found.", null, 404);
+    }
+
+    if (invoice.status !== "ISSUED") {
+      return respond(
+        false,
+        "Debit note can only be created against an issued invoice.",
+        null,
+        400
+      );
+    }
+
+    if (
+      !invoice.customerId ||
+      !invoice.businessProfileId ||
+      !["INTRA_STATE", "INTER_STATE"].includes(invoice.supplyType)
+    ) {
+      return respond(
+        false,
+        "Original invoice information is incomplete.",
+        null,
+        400
+      );
+    }
+
+    const calculatedItems: any[] = [];
+
+    for (const requestedItem of body.items) {
+      const name = String(requestedItem.name || "").trim();
+
+      if (!name) {
+        return respond(
+          false,
+          "Every debit note item must have a name.",
+          null,
+          400
+        );
+      }
+
+      const quantity = Number(requestedItem.quantity);
+      const rate = Number(requestedItem.rate);
+      const discount = Number(requestedItem.discount ?? 0);
+      const gstRate = Number(requestedItem.gstRate ?? 0);
+
+      if (
+        !Number.isFinite(quantity) ||
+        quantity <= 0 ||
+        !Number.isFinite(rate) ||
+        rate < 0 ||
+        !Number.isFinite(discount) ||
+        discount < 0 ||
+        !Number.isFinite(gstRate) ||
+        !GST_RATES.includes(gstRate)
+      ) {
+        return respond(
+          false,
+          `Invalid quantity, rate, discount or GST rate for ${name}.`,
+          null,
+          400
+        );
+      }
+
+      const taxType = String(
+        requestedItem.taxType || "EXCLUSIVE"
+      ).toUpperCase();
+
+      if (!["EXCLUSIVE", "INCLUSIVE"].includes(taxType)) {
+        return respond(
+          false,
+          `Invalid tax type for ${name}.`,
+          null,
+          400
+        );
+      }
+
+      const productType = String(
+        requestedItem.productType || "SERVICE"
+      ).toUpperCase();
+
+      if (!["GOODS", "SERVICE"].includes(productType)) {
+        return respond(
+          false,
+          `Invalid product type for ${name}.`,
+          null,
+          400
+        );
+      }
+
+      const itemSubtotal = roundMoney(quantity * rate);
+
+      if (discount > itemSubtotal) {
+        return respond(
+          false,
+          `Discount cannot exceed item subtotal for ${name}.`,
+          null,
+          400
+        );
+      }
+
+      let productId: mongoose.Types.ObjectId | null = null;
+      let finalName = name;
+
+      let hsnSacCode = String(
+        requestedItem.hsnSacCode || ""
+      ).trim();
+
+      let unit = String(requestedItem.unit || "PCS").trim();
+      let finalProductType = productType;
+
+      if (requestedItem.productId) {
+        if (
+          !mongoose.Types.ObjectId.isValid(
+            String(requestedItem.productId)
+          )
+        ) {
+          return respond(
+            false,
+            `Invalid product ID for ${name}.`,
+            null,
+            400
+          );
+        }
+
+        const product = await BillingProduct.findOne({
+          _id: requestedItem.productId,
+          ownerId: admin.id,
+          businessProfileId: invoice.businessProfileId,
+          isActive: true,
+        }).lean();
+
+        if (!product) {
+          return respond(
+            false,
+            `Product not found or inactive: ${name}.`,
+            null,
+            404
+          );
+        }
+
+        productId = product._id as mongoose.Types.ObjectId;
+        finalName = product.name;
+        hsnSacCode = product.hsnSacCode;
+        unit = product.unit;
+        finalProductType = product.productType;
+      }
+
+      // Discount is treated as a currency amount.
+      const amountAfterDiscount = roundMoney(
+        itemSubtotal - discount
+      );
+
+      // Calculate taxable value only once.
+      const taxableValue =
+        taxType === "INCLUSIVE"
+          ? gstRate === 0
+            ? amountAfterDiscount
+            : roundMoney(
+                amountAfterDiscount / (1 + gstRate / 100)
+              )
+          : amountAfterDiscount;
+
+      let cgstAmount = 0;
+      let sgstAmount = 0;
+      let igstAmount = 0;
+
+      if (invoice.supplyType === "INTRA_STATE") {
+        const halfGstRate = gstRate / 2;
+
+        cgstAmount = roundMoney(
+          (taxableValue * halfGstRate) / 100
+        );
+
+        sgstAmount = roundMoney(
+          (taxableValue * halfGstRate) / 100
+        );
+      } else {
+        igstAmount = roundMoney(
+          (taxableValue * gstRate) / 100
+        );
+      }
+
+      const totalTax = roundMoney(
+        cgstAmount + sgstAmount + igstAmount
+      );
+
+      const totalAmount = roundMoney(
+        taxableValue + totalTax
+      );
+
+      const invoiceItemIndex =
+        requestedItem.invoiceItemIndex === undefined ||
+        requestedItem.invoiceItemIndex === null ||
+        requestedItem.invoiceItemIndex === ""
+          ? null
+          : Number(requestedItem.invoiceItemIndex);
+
+      if (
+        invoiceItemIndex !== null &&
+        (
+          !Number.isInteger(invoiceItemIndex) ||
+          invoiceItemIndex < 0 ||
+          invoiceItemIndex >= invoice.items.length
+        )
+      ) {
+        return respond(
+          false,
+          `Invalid original invoice item index for ${name}.`,
+          null,
+          400
+        );
+      }
+
+      calculatedItems.push({
+        invoiceItemIndex,
+        productId,
+        name: finalName,
+        productType: finalProductType,
+        hsnSacCode,
+        quantity,
+        unit,
+        rate,
+        discount,
+        gstRate,
+        taxableValue,
+        cgstAmount,
+        sgstAmount,
+        igstAmount,
+        totalAmount,
+        taxType,
+      });
+    }
+
+    const subtotal = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.rate * item.quantity,
+        0
+      )
+    );
+
+    const totalDiscount = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.discount,
+        0
+      )
+    );
+
+    const taxableAmount = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.taxableValue,
+        0
+      )
+    );
+
+    const totalCgst = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.cgstAmount,
+        0
+      )
+    );
+
+    const totalSgst = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.sgstAmount,
+        0
+      )
+    );
+
+    const totalIgst = roundMoney(
+      calculatedItems.reduce(
+        (sum, item) => sum + item.igstAmount,
+        0
+      )
+    );
+
+    const exactTotal = roundMoney(
+      taxableAmount + totalCgst + totalSgst + totalIgst
+    );
+
+    const grandTotal = Math.round(exactTotal);
+    const roundOff = roundMoney(grandTotal - exactTotal);
+
+    const financialYear = getFinancialYear(debitNoteDate);
+
+    // Generate debit note number.
+    let counter;
+
+    try {
+      counter = await BillingDebitNoteCounter.findOneAndUpdate(
+        {
+          ownerId: admin.id,
+          businessProfileId: invoice.businessProfileId,
+          financialYear,
+        },
+        {
+          $inc: { sequence: 1 },
+          $setOnInsert: {
+            ownerId: admin.id,
+            businessProfileId: invoice.businessProfileId,
+            financialYear,
+          },
+        },
+        {
+          upsert: true,
+          returnDocument: "after",
+          runValidators: true,
+        }
+      );
+    } catch (counterError: any) {
+      if (counterError?.code !== 11000) {
+        throw counterError;
+      }
+
+      counter = await BillingDebitNoteCounter.findOneAndUpdate(
+        {
+          ownerId: admin.id,
+          businessProfileId: invoice.businessProfileId,
+          financialYear,
+        },
+        { $inc: { sequence: 1 } },
+        {
+          returnDocument: "after",
+          runValidators: true,
+        }
+      );
+    }
+
+    if (!counter) {
+      throw new Error("Unable to generate debit note number.");
+    }
+
+    const debitNoteNumber =
+      `DN-${financialYear}-${String(counter.sequence).padStart(4, "0")}`;
+
+    const debitNote = await BillingDebitNote.create({
+      ownerId: admin.id,
+      businessProfileId: invoice.businessProfileId,
+      customerId: invoice.customerId,
+      invoiceId: invoice._id,
+      invoiceNumber: invoice.invoiceNumber,
+      debitNoteNumber,
+      debitNoteDate,
+      reason,
+      reasonDescription,
+      sellerSnapshot: invoice.sellerSnapshot || {},
+      customerSnapshot: invoice.customerSnapshot || {},
+      placeOfSupply: invoice.placeOfSupply || "",
+      stateCode: invoice.placeOfSupplyStateCode || "",
+      supplyType: invoice.supplyType,
+      items: calculatedItems,
+      subtotal,
+      totalDiscount,
+      taxableAmount,
+      totalCgst,
+      totalSgst,
+      totalIgst,
+      roundOff,
+      grandTotal,
+      status: "DRAFT",
+      notes: String(body.notes || "").trim(),
+    });
+
+    return respond(
+      true,
+      "Draft debit note created successfully.",
+      debitNote,
+      201
+    );
+  } catch (error: any) {
+    if (error?.code === 11000) {
+      return respond(
+        false,
+        "Duplicate debit note number. Please retry.",
+        null,
+        409
+      );
+    }
+
+    if (error?.name === "ValidationError") {
+      return respond(false, error.message, null, 400);
+    }
+
+    console.error("[DEBIT NOTES POST ERROR]", error);
+
+    return respond(
+      false,
+      "Unable to create debit note.",
+      null,
+      500
+    );
+  }
+}
+
+========== FILE: .\app\api\admin\billing\debit-notes\[id]\route.ts ==========
+
+import mongoose from "mongoose";
+import { NextRequest, NextResponse } from "next/server";
+
+import connectDB from "@/lib/db";
+import { getAuthUser } from "@/lib/auth";
+
+import BillingDebitNote from "@/models/BillingDebitNote";
+import BillingInvoice from "@/models/BillingInvoice";
+import BillingCustomer from "@/models/BillingCustomer";
+import BillingCustomerLedger from "@/models/BillingCustomerLedger";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function respond(
+  success: boolean,
+  message: string,
+  data: unknown = null,
+  status = 200
+) {
+  return NextResponse.json({ success, message, data }, { status });
+}
+
+function roundMoney(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+async function authorizeAdmin() {
+  const admin = await getAuthUser("admin-token");
+
+  if (
+    !admin ||
+    admin.role !== "admin" ||
+    !mongoose.Types.ObjectId.isValid(admin.id)
+  ) {
+    return null;
+  }
+
+  return admin;
+}
+
+type RouteContext = {
+  params: Promise<{ id: string }>;
+};
+
+// GET: Debit Note details
+export async function GET(
+  _request: NextRequest,
+  context: RouteContext
+) {
+  try {
+    const admin = await authorizeAdmin();
+
+    if (!admin) {
+      return respond(false, "Unauthorized admin access.", null, 401);
+    }
+
+    await connectDB();
+
+    const { id } = await context.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return respond(false, "Invalid debit note ID.", null, 400);
+    }
+
+    const debitNote = await BillingDebitNote.findOne({
+      _id: id,
+      ownerId: admin.id,
+    }).lean();
+
+    if (!debitNote) {
+      return respond(false, "Debit note not found.", null, 404);
+    }
+
+    return respond(
+      true,
+      "Debit note fetched successfully.",
+      debitNote
+    );
+  } catch (error) {
+    console.error("[DEBIT NOTE GET ERROR]", error);
+
+    return respond(
+      false,
+      "Unable to fetch debit note.",
+      null,
+      500
+    );
+  }
+}
+
+// PATCH: ISSUE Debit Note
+export async function PATCH(
+  request: NextRequest,
+  context: RouteContext
+) {
+  const admin = await authorizeAdmin();
+
+  if (!admin) {
+    return respond(false, "Unauthorized admin access.", null, 401);
+  }
+
+  let session: mongoose.ClientSession | null = null;
+
+  try {
+    await connectDB();
+
+    const { id } = await context.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return respond(false, "Invalid debit note ID.", null, 400);
+    }
+
+    const body = await request.json();
+    const action = String(body.action || "").trim().toUpperCase();
+
+    if (action === "CANCEL") {
+      return respond(
+        false,
+        "Debit note cancellation is not enabled yet. Ledger reversal checks are required first.",
+        null,
+        409
+      );
+    }
+
+    if (action !== "ISSUE") {
+      return respond(
+        false,
+        "Invalid action. Supported action: ISSUE.",
+        null,
+        400
+      );
+    }
+
+    session = await mongoose.startSession();
+
+    let issuedDebitNote: any = null;
+
+    await session.withTransaction(
+      async () => {
+        const debitNote = await BillingDebitNote.findOne({
+          _id: id,
+          ownerId: admin.id,
+        }).session(session);
+
+        if (!debitNote) {
+          throw new Error("DEBIT_NOTE_NOT_FOUND");
+        }
+
+        if (debitNote.status !== "DRAFT") {
+          throw new Error("DEBIT_NOTE_NOT_DRAFT");
+        }
+
+        if (!debitNote.items || debitNote.items.length === 0) {
+          throw new Error("DEBIT_NOTE_EMPTY");
+        }
+
+        const invoice = await BillingInvoice.findOne({
+          _id: debitNote.invoiceId,
+          ownerId: admin.id,
+          businessProfileId: debitNote.businessProfileId,
+        }).session(session);
+
+        if (!invoice) {
+          throw new Error("ORIGINAL_INVOICE_NOT_FOUND");
+        }
+
+        if (invoice.status !== "ISSUED") {
+          throw new Error("ORIGINAL_INVOICE_NOT_ISSUED");
+        }
+
+        if (
+          invoice.customerId.toString() !==
+          debitNote.customerId.toString()
+        ) {
+          throw new Error("CUSTOMER_MISMATCH");
+        }
+
+        const customer = await BillingCustomer.findOne({
+          _id: debitNote.customerId,
+          ownerId: admin.id,
+          businessProfileId: debitNote.businessProfileId,
+        }).session(session);
+
+        if (!customer) {
+          throw new Error("CUSTOMER_NOT_FOUND");
+        }
+
+        // Validate the stored debit note calculations.
+        let subtotal = 0;
+        let discount = 0;
+        let taxable = 0;
+        let cgst = 0;
+        let sgst = 0;
+        let igst = 0;
+
+        for (const item of debitNote.items as any[]) {
+          const values = [
+            Number(item.quantity),
+            Number(item.rate),
+            Number(item.discount || 0),
+            Number(item.gstRate || 0),
+            Number(item.taxableValue),
+            Number(item.cgstAmount || 0),
+            Number(item.sgstAmount || 0),
+            Number(item.igstAmount || 0),
+            Number(item.totalAmount),
+          ];
+
+          if (
+            !values.every(Number.isFinite) ||
+            values[0] <= 0 ||
+            values[1] < 0 ||
+            values[2] < 0 ||
+            values[3] < 0 ||
+            values[4] < 0 ||
+            values[5] < 0 ||
+            values[6] < 0 ||
+            values[7] < 0 ||
+            values[8] < 0
+          ) {
+            throw new Error("INVALID_DEBIT_NOTE_ITEM");
+          }
+
+          if (item.productType === "GOODS" && !item.hsnSacCode) {
+            throw new Error("GOODS_HSN_MISSING");
+          }
+
+          if (
+            item.productType !== "GOODS" &&
+            item.productType !== "SERVICE"
+          ) {
+            throw new Error("INVALID_PRODUCT_TYPE");
+          }
+
+          const itemSubtotal = roundMoney(
+            Number(item.quantity) * Number(item.rate)
+          );
+
+          if (Number(item.discount || 0) > itemSubtotal) {
+            throw new Error("INVALID_ITEM_DISCOUNT");
+          }
+
+          const calculatedTotal = roundMoney(
+            Number(item.taxableValue) +
+              Number(item.cgstAmount || 0) +
+              Number(item.sgstAmount || 0) +
+              Number(item.igstAmount || 0)
+          );
+
+          if (
+            Math.abs(calculatedTotal - Number(item.totalAmount)) > 0.02
+          ) {
+            throw new Error("ITEM_TOTAL_MISMATCH");
+          }
+
+          if (
+            debitNote.supplyType === "INTRA_STATE" &&
+            Number(item.igstAmount || 0) > 0
+          ) {
+            throw new Error("INVALID_INTRA_STATE_TAX");
+          }
+
+          if (
+            debitNote.supplyType === "INTER_STATE" &&
+            (
+              Number(item.cgstAmount || 0) > 0 ||
+              Number(item.sgstAmount || 0) > 0
+            )
+          ) {
+            throw new Error("INVALID_INTER_STATE_TAX");
+          }
+
+          subtotal += itemSubtotal;
+          discount += Number(item.discount || 0);
+          taxable += Number(item.taxableValue);
+          cgst += Number(item.cgstAmount || 0);
+          sgst += Number(item.sgstAmount || 0);
+          igst += Number(item.igstAmount || 0);
+        }
+
+        subtotal = roundMoney(subtotal);
+        discount = roundMoney(discount);
+        taxable = roundMoney(taxable);
+        cgst = roundMoney(cgst);
+        sgst = roundMoney(sgst);
+        igst = roundMoney(igst);
+
+        if (
+          Math.abs(subtotal - Number(debitNote.subtotal)) > 0.02 ||
+          Math.abs(discount - Number(debitNote.totalDiscount)) > 0.02 ||
+          Math.abs(taxable - Number(debitNote.taxableAmount)) > 0.02 ||
+          Math.abs(cgst - Number(debitNote.totalCgst)) > 0.02 ||
+          Math.abs(sgst - Number(debitNote.totalSgst)) > 0.02 ||
+          Math.abs(igst - Number(debitNote.totalIgst)) > 0.02
+        ) {
+          throw new Error("DEBIT_NOTE_TOTALS_MISMATCH");
+        }
+
+        const exactTotal = roundMoney(
+          taxable + cgst + sgst + igst
+        );
+
+        const expectedGrandTotal = roundMoney(
+          exactTotal + Number(debitNote.roundOff || 0)
+        );
+
+        const debitAmount = roundMoney(
+          Number(debitNote.grandTotal)
+        );
+
+        if (
+          !Number.isFinite(debitAmount) ||
+          debitAmount <= 0 ||
+          Math.abs(expectedGrandTotal - debitAmount) > 0.02
+        ) {
+          throw new Error("INVALID_DEBIT_AMOUNT");
+        }
+
+        // Prevent duplicate customer ledger posting.
+        const existingLedger = await BillingCustomerLedger.findOne({
+          ownerId: admin.id,
+          businessProfileId: debitNote.businessProfileId,
+          customerId: debitNote.customerId,
+          referenceModel: "BillingDebitNote",
+          referenceId: debitNote._id,
+          transactionType: "DEBIT_NOTE",
+        }).session(session);
+
+        if (existingLedger) {
+          throw new Error("DEBIT_NOTE_LEDGER_ALREADY_EXISTS");
+        }
+
+        // Read customer's existing ledger balance.
+        const openingLedger = await BillingCustomerLedger.findOne({
+          ownerId: admin.id,
+          businessProfileId: debitNote.businessProfileId,
+          customerId: debitNote.customerId,
+          transactionType: "OPENING_BALANCE",
+        }).session(session);
+
+        const ledgerTotals = await BillingCustomerLedger.aggregate([
+          {
+            $match: {
+              ownerId: new mongoose.Types.ObjectId(admin.id),
+              businessProfileId: debitNote.businessProfileId,
+              customerId: debitNote.customerId,
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              debitTotal: { $sum: "$debitAmount" },
+              creditTotal: { $sum: "$creditAmount" },
+            },
+          },
+        ]).session(session);
+
+        let openingBalanceAdjustment = 0;
+
+        if (!openingLedger) {
+          const openingBalance = Number(customer.openingBalance || 0);
+
+          openingBalanceAdjustment =
+            customer.balanceType === "PAYABLE"
+              ? -openingBalance
+              : openingBalance;
+        }
+
+        const previousBalance = roundMoney(
+          openingBalanceAdjustment +
+            Number(ledgerTotals[0]?.debitTotal || 0) -
+            Number(ledgerTotals[0]?.creditTotal || 0)
+        );
+
+        const newCustomerBalance = roundMoney(
+          previousBalance + debitAmount
+        );
+
+        // Create customer DEBIT ledger entry.
+        await BillingCustomerLedger.create(
+          [
+            {
+              ownerId: admin.id,
+              businessProfileId: debitNote.businessProfileId,
+              customerId: debitNote.customerId,
+              transactionType: "DEBIT_NOTE",
+              entrySide: "DEBIT",
+              referenceModel: "BillingDebitNote",
+              referenceId: debitNote._id,
+              referenceNumber: debitNote.debitNoteNumber,
+              debitAmount,
+              creditAmount: 0,
+              balanceAfter: newCustomerBalance,
+              transactionDate: debitNote.debitNoteDate,
+              notes: `Debit note issued against invoice ${invoice.invoiceNumber}`,
+            },
+          ],
+          { session }
+        );
+
+        // Update invoice debit total and outstanding balance.
+        const currentDebitedAmount = Number(
+          invoice.debitedAmount || 0
+        );
+
+        const currentCreditedAmount = Number(
+          invoice.creditedAmount || 0
+        );
+
+        const amountPaid = Number(invoice.amountPaid || 0);
+        const grandTotal = Number(invoice.grandTotal);
+
+        if (
+          ![
+            currentDebitedAmount,
+            currentCreditedAmount,
+            amountPaid,
+            grandTotal,
+          ].every(Number.isFinite) ||
+          currentDebitedAmount < 0 ||
+          currentCreditedAmount < 0 ||
+          amountPaid < 0 ||
+          grandTotal < 0
+        ) {
+          throw new Error("INVALID_INVOICE_BALANCE");
+        }
+
+        const newDebitedAmount = roundMoney(
+          currentDebitedAmount + debitAmount
+        );
+
+        const newBalanceDue = roundMoney(
+          Math.max(
+            0,
+            grandTotal +
+              newDebitedAmount -
+              amountPaid -
+              currentCreditedAmount
+          )
+        );
+
+        invoice.debitedAmount = newDebitedAmount;
+        invoice.balanceDue = newBalanceDue;
+
+        invoice.paymentStatus =
+          newBalanceDue <= 0
+            ? "PAID"
+            : amountPaid > 0 || currentCreditedAmount > 0
+              ? "PARTIAL"
+              : "UNPAID";
+
+        await invoice.save({ session });
+
+        // Mark Debit Note issued.
+        debitNote.status = "ISSUED";
+        await debitNote.save({ session });
+
+        issuedDebitNote = debitNote.toObject();
+      },
+      {
+        readConcern: { level: "snapshot" },
+        writeConcern: { w: "majority" },
+      }
+    );
+
+    return respond(
+      true,
+      "Debit note issued successfully. Customer ledger and invoice balance updated.",
+      issuedDebitNote
+    );
+  } catch (error: any) {
+    console.error("[DEBIT NOTE ISSUE ERROR]", error);
+
+    const errors: Record<string, { message: string; status: number }> = {
+      DEBIT_NOTE_NOT_FOUND: {
+        message: "Debit note not found.",
+        status: 404,
+      },
+      DEBIT_NOTE_NOT_DRAFT: {
+        message: "Only DRAFT debit notes can be issued.",
+        status: 400,
+      },
+      DEBIT_NOTE_EMPTY: {
+        message: "Debit note has no items.",
+        status: 400,
+      },
+      ORIGINAL_INVOICE_NOT_FOUND: {
+        message: "Original invoice not found.",
+        status: 404,
+      },
+      ORIGINAL_INVOICE_NOT_ISSUED: {
+        message: "Original invoice must be ISSUED.",
+        status: 400,
+      },
+      CUSTOMER_MISMATCH: {
+        message: "Debit note customer does not match original invoice.",
+        status: 400,
+      },
+      CUSTOMER_NOT_FOUND: {
+        message: "Customer not found.",
+        status: 404,
+      },
+      INVALID_DEBIT_NOTE_ITEM: {
+        message: "Debit note contains invalid item amounts.",
+        status: 400,
+      },
+      GOODS_HSN_MISSING: {
+        message: "HSN code is required for goods items.",
+        status: 400,
+      },
+      INVALID_PRODUCT_TYPE: {
+        message: "Debit note contains an invalid product type.",
+        status: 400,
+      },
+      INVALID_ITEM_DISCOUNT: {
+        message: "Item discount cannot exceed its subtotal.",
+        status: 400,
+      },
+      ITEM_TOTAL_MISMATCH: {
+        message: "An item total does not match its tax breakup.",
+        status: 400,
+      },
+      INVALID_INTRA_STATE_TAX: {
+        message: "Intra-state supply cannot contain IGST.",
+        status: 400,
+      },
+      INVALID_INTER_STATE_TAX: {
+        message: "Inter-state supply cannot contain CGST or SGST.",
+        status: 400,
+      },
+      DEBIT_NOTE_TOTALS_MISMATCH: {
+        message: "Debit note totals do not match its item calculations.",
+        status: 400,
+      },
+      INVALID_DEBIT_AMOUNT: {
+        message: "Debit note grand total is invalid.",
+        status: 400,
+      },
+      DEBIT_NOTE_LEDGER_ALREADY_EXISTS: {
+        message: "Customer ledger entry already exists for this debit note.",
+        status: 409,
+      },
+      INVALID_INVOICE_BALANCE: {
+        message: "Original invoice payment or total amounts are invalid.",
+        status: 400,
+      },
+    };
+
+    const knownError = errors[error?.message];
+
+    if (knownError) {
+      return respond(
+        false,
+        knownError.message,
+        null,
+        knownError.status
+      );
+    }
+
+    if (error?.code === 11000) {
+      return respond(
+        false,
+        "Duplicate customer ledger transaction detected. No changes were committed.",
+        null,
+        409
+      );
+    }
+
+    return respond(
+      false,
+      "Unable to issue debit note. Transaction was rolled back.",
+      null,
+      500
+    );
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
+  }
+}
+
+========== FILE: .\app\api\admin\billing\purchase-returns\route.ts ==========
+
+import mongoose from "mongoose";
+import { NextRequest, NextResponse } from "next/server";
+
+import connectDB from "@/lib/db";
+import { getAuthUser } from "@/lib/auth";
+import BillingPurchaseReturn from "@/models/BillingPurchaseReturn";
+import BillingPurchase from "@/models/BillingPurchase";
+
+const escapeRegex = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export async function GET(req: NextRequest) {
+  try {
+    await connectDB();
+
+    const admin = await getAuthUser("admin-token");
+
+    if (!admin || admin.role !== "admin") {
+      return NextResponse.json(
+        { success: false, message: "Unauthorized access." },
+        { status: 401 }
+      );
+    }
+
+    const { searchParams } = new URL(req.url);
+
+    const page = Math.max(1, Number(searchParams.get("page")) || 1);
+    const limit = Math.min(
+      100,
+      Math.max(1, Number(searchParams.get("limit")) || 10)
+    );
+
+    const search = searchParams.get("search")?.trim() || "";
+    const status = searchParams.get("status")?.trim() || "";
+    const from = searchParams.get("from")?.trim() || "";
+    const to = searchParams.get("to")?.trim() || "";
+
+    const filter: Record<string, any> = {
+      ownerId: new mongoose.Types.ObjectId(admin.id),
+    };
+
+    if (status) {
+      if (!["COMPLETED", "CANCELLED"].includes(status)) {
+        return NextResponse.json(
+          { success: false, message: "Invalid return status." },
+          { status: 400 }
+        );
+      }
+
+      filter.returnStatus = status;
+    }
+
+    if (from || to) {
+      filter.returnDate = {};
+
+      if (from) {
+        const fromDate = new Date(`${from}T00:00:00.000Z`);
+
+        if (Number.isNaN(fromDate.getTime())) {
+          return NextResponse.json(
+            { success: false, message: "Invalid from date." },
+            { status: 400 }
+          );
+        }
+
+        filter.returnDate.$gte = fromDate;
+      }
+
+      if (to) {
+        const toDate = new Date(`${to}T23:59:59.999Z`);
+
+        if (Number.isNaN(toDate.getTime())) {
+          return NextResponse.json(
+            { success: false, message: "Invalid to date." },
+            { status: 400 }
+          );
+        }
+
+        filter.returnDate.$lte = toDate;
+      }
+    }
+
+    if (search) {
+      const regex = new RegExp(escapeRegex(search), "i");
+
+      const searchConditions: Record<string, any>[] = [
+        { returnNumber: regex },
+        { supplierCreditNoteNumber: regex },
+        { "supplier.supplierName": regex },
+        { "supplier.companyName": regex },
+        { "supplier.gstin": regex },
+      ];
+
+      // Also allow searching by original Purchase Number.
+      const matchingPurchases = await BillingPurchase.find({
+        ownerId: admin.id,
+        purchaseNumber: regex,
+      })
+        .select("_id")
+        .lean();
+
+      if (matchingPurchases.length > 0) {
+        searchConditions.push({
+          purchaseId: {
+            $in: matchingPurchases.map((purchase) => purchase._id),
+          },
+        });
+      }
+
+      filter.$or = searchConditions;
+    }
+
+    const [returns, total] = await Promise.all([
+      BillingPurchaseReturn.find(filter)
+        .populate({
+          path: "purchaseId",
+          select: "purchaseNumber supplierInvoiceNumber purchaseDate",
+        })
+        .sort({ returnDate: -1, createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+
+      BillingPurchaseReturn.countDocuments(filter),
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      message: "Purchase returns fetched successfully.",
+      data: {
+        returns,
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    });
+  } catch (error) {
+    console.error("GET PURCHASE RETURNS ERROR:", error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Failed to fetch purchase returns.",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+========== FILE: .\app\api\admin\billing\purchase-returns\[id]\route.ts ==========
+
+import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
+
+import connectDB from "@/lib/db";
+import { getAuthUser } from "@/lib/auth";
+import BillingPurchaseReturn from "@/models/BillingPurchaseReturn";
+
+// Register referenced Mongoose models before populate()
+import "@/models/BillingPurchase";
+import "@/models/BillingSupplier";
+import "@/models/BillingProduct";
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const admin = await getAuthUser("admin-token");
+
+    if (!admin?.id) {
+      return NextResponse.json(
+        { success: false, message: "Unauthorized access." },
+        { status: 401 }
+      );
+    }
+
+    const { id } = await params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, message: "Invalid Purchase Return ID." },
+        { status: 400 }
+      );
+    }
+
+    await connectDB();
+
+    const purchaseReturn = await BillingPurchaseReturn.findOne({
+      _id: id,
+      ownerId: admin.id,
+    })
+      .populate({
+        path: "purchaseId",
+        select: "purchaseNumber supplierInvoiceNumber purchaseDate purchaseStatus grandTotal",
+      })
+      .populate({
+        path: "supplierId",
+        select: "supplierName companyName gstin phone email billingAddress city state stateCode pincode",
+      })
+      .populate({
+        path: "items.productId",
+        select: "name sku hsnSacCode unit",
+      })
+      .lean();
+
+    if (!purchaseReturn) {
+      return NextResponse.json(
+        { success: false, message: "Purchase Return not found." },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Purchase Return details fetched successfully.",
+      data: purchaseReturn,
+    });
+  } catch (error) {
+    console.error("PURCHASE RETURN DETAIL API ERROR:", error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Failed to fetch Purchase Return details.",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+========== FILE: .\app\api\admin\billing\purchase-returns\[id]\cancel\route.ts ==========
+
+import mongoose from "mongoose";
+import { NextRequest, NextResponse } from "next/server";
+
+import connectDB from "@/lib/db";
+import { getAuthUser } from "@/lib/auth";
+
+import BillingPurchase from "@/models/BillingPurchase";
+import BillingPurchaseReturn from "@/models/BillingPurchaseReturn";
+import BillingProduct from "@/models/BillingProduct";
+import BillingStockLedger from "@/models/BillingStockLedger";
+import BillingSupplier from "@/models/BillingSupplier";
+import BillingSupplierLedger from "@/models/BillingSupplierLedger";
+
+const round2 = (value: number) =>
+  Math.round((value + Number.EPSILON) * 100) / 100;
+
+type RouteContext = {
+  params: Promise<{ id: string }>;
+};
+
+export async function POST(req: NextRequest, { params }: RouteContext) {
+  const admin = await getAuthUser("admin-token");
+
+  if (!admin || admin.role !== "admin") {
+    return NextResponse.json(
+      { success: false, message: "Unauthorized access." },
+      { status: 401 }
+    );
+  }
+
+  const { id } = await params;
+
+  if (!mongoose.isValidObjectId(id)) {
+    return NextResponse.json(
+      { success: false, message: "Invalid Purchase Return ID." },
+      { status: 400 }
+    );
+  }
+
+  let body: { cancellationReason?: string };
+
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json(
+      { success: false, message: "Invalid JSON request body." },
+      { status: 400 }
+    );
+  }
+
+  const cancellationReason = body.cancellationReason?.trim();
+
+  if (!cancellationReason || cancellationReason.length < 5) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Cancellation reason must be at least 5 characters.",
+      },
+      { status: 400 }
+    );
+  }
+
+  await connectDB();
+
+  const session = await mongoose.startSession();
+
+  let cancelledReturn: any = null;
+
+  try {
+    await session.withTransaction(async () => {
+      // 1. Find the completed return.
+      const purchaseReturn = await BillingPurchaseReturn.findOne({
+        _id: id,
+        ownerId: admin.id,
+      }).session(session);
+
+      if (!purchaseReturn) {
+        throw new Error("RETURN_NOT_FOUND");
+      }
+
+      if (purchaseReturn.returnStatus !== "COMPLETED") {
+        throw new Error("RETURN_ALREADY_CANCELLED");
+      }
+
+      // 2. Lock the original purchase to serialize return operations.
+      const purchase = await BillingPurchase.findOneAndUpdate(
+        {
+          _id: purchaseReturn.purchaseId,
+          ownerId: admin.id,
+          businessProfileId: purchaseReturn.businessProfileId,
+          purchaseStatus: "RECEIVED",
+        },
+        {
+          $inc: { returnVersion: 1 },
+        },
+        {
+          new: true,
+          session,
+        }
+      );
+
+      if (!purchase) {
+        throw new Error("PURCHASE_NOT_FOUND");
+      }
+
+      // 3. Verify supplier.
+      const supplier = await BillingSupplier.findOne({
+        _id: purchaseReturn.supplierId,
+        ownerId: admin.id,
+        businessProfileId: purchaseReturn.businessProfileId,
+      }).session(session);
+
+      if (!supplier) {
+        throw new Error("SUPPLIER_NOT_FOUND");
+      }
+
+      // 4. Group returned quantities by product.
+      const stockByProduct = new Map<
+        string,
+        {
+          productId: mongoose.Types.ObjectId;
+          quantity: number;
+          unit: string;
+          productName: string;
+        }
+      >();
+
+      for (const item of purchaseReturn.items as any[]) {
+        const key = item.productId.toString();
+        const existing = stockByProduct.get(key);
+
+        if (existing) {
+          existing.quantity = round2(
+            existing.quantity + Number(item.quantity)
+          );
+        } else {
+          stockByProduct.set(key, {
+            productId: item.productId,
+            quantity: Number(item.quantity),
+            unit: item.unit || "PCS",
+            productName: item.productName,
+          });
+        }
+      }
+
+      // 5. Restore stock and create reversal stock ledger entries.
+      for (const stockItem of stockByProduct.values()) {
+        const product = await BillingProduct.findOne({
+          _id: stockItem.productId,
+          ownerId: admin.id,
+          businessProfileId: purchaseReturn.businessProfileId,
+          productType: "GOODS",
+        }).session(session);
+
+        if (!product) {
+          throw new Error(`PRODUCT_NOT_FOUND:${stockItem.productName}`);
+        }
+
+        const currentStock =
+          typeof product.currentStock === "number"
+            ? product.currentStock
+            : Number(product.openingStock || 0);
+
+        product.currentStock = round2(
+          currentStock + stockItem.quantity
+        );
+
+        await product.save({ session });
+
+        await BillingStockLedger.create(
+          [
+            {
+              ownerId: admin.id,
+              businessProfileId: purchaseReturn.businessProfileId,
+              productId: stockItem.productId,
+              movementType: "ADJUSTMENT_IN",
+              referenceModel: "BillingPurchaseReturn",
+              referenceId: purchaseReturn._id,
+              referenceNumber: purchaseReturn.returnNumber,
+              quantityIn: stockItem.quantity,
+              quantityOut: 0,
+              balanceAfter: product.currentStock,
+              unit: stockItem.unit,
+              movementDate: new Date(),
+              notes: `Cancellation reversal of purchase return ${purchaseReturn.returnNumber}`,
+            },
+          ],
+          { session }
+        );
+      }
+
+      // 6. Calculate supplier ledger balance before reversal.
+      const openingLedger = await BillingSupplierLedger.findOne({
+        ownerId: admin.id,
+        businessProfileId: purchaseReturn.businessProfileId,
+        supplierId: supplier._id,
+        transactionType: "OPENING_BALANCE",
+      })
+        .session(session)
+        .lean();
+
+      const ledgerTotals = await BillingSupplierLedger.aggregate([
+        {
+          $match: {
+            ownerId: new mongoose.Types.ObjectId(admin.id),
+            businessProfileId: purchaseReturn.businessProfileId,
+            supplierId: supplier._id,
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            totalDebit: { $sum: "$debitAmount" },
+            totalCredit: { $sum: "$creditAmount" },
+          },
+        },
+      ]).session(session);
+
+      const totalDebit = Number(ledgerTotals[0]?.totalDebit || 0);
+      const totalCredit = Number(ledgerTotals[0]?.totalCredit || 0);
+
+      let openingContribution = 0;
+
+      if (!openingLedger) {
+        const openingBalance = Number(supplier.openingBalance || 0);
+
+        openingContribution =
+          supplier.balanceType === "ADVANCE"
+            ? -openingBalance
+            : openingBalance;
+      }
+
+      const balanceBeforeReversal = round2(
+        openingContribution + totalCredit - totalDebit
+      );
+
+      const returnAmount = Number(purchaseReturn.grandTotal || 0);
+
+      const balanceAfterReversal = round2(
+        balanceBeforeReversal + returnAmount
+      );
+
+      // 7. Create supplier ledger CREDIT reversal.
+      await BillingSupplierLedger.create(
+        [
+          {
+            ownerId: admin.id,
+            businessProfileId: purchaseReturn.businessProfileId,
+            supplierId: supplier._id,
+            transactionType: "ADJUSTMENT",
+            entrySide: "CREDIT",
+            referenceModel: "BillingPurchaseReturn",
+            referenceId: purchaseReturn._id,
+            referenceNumber: purchaseReturn.returnNumber,
+            debitAmount: 0,
+            creditAmount: returnAmount,
+            balanceAfter: balanceAfterReversal,
+            transactionDate: new Date(),
+            notes: `Cancellation reversal of purchase return ${purchaseReturn.returnNumber}`,
+          },
+        ],
+        { session }
+      );
+
+      // 8. Reverse purchase returnedTotal.
+      const oldReturnedTotal = Number(purchase.returnedTotal || 0);
+
+      if (oldReturnedTotal + 0.01 < returnAmount) {
+        throw new Error("PURCHASE_RETURN_TOTAL_MISMATCH");
+      }
+
+      const newReturnedTotal = round2(
+        Math.max(0, oldReturnedTotal - returnAmount)
+      );
+
+      purchase.returnedTotal = newReturnedTotal;
+
+      purchase.balanceDue = Math.max(
+        0,
+        round2(
+          Number(purchase.grandTotal) -
+            Number(purchase.amountPaid || 0) -
+            newReturnedTotal
+        )
+      );
+
+      await purchase.save({ session });
+
+      // 9. Mark return as cancelled.
+      purchaseReturn.returnStatus = "CANCELLED";
+      purchaseReturn.cancellationReason = cancellationReason;
+
+      await purchaseReturn.save({ session });
+
+      cancelledReturn = {
+        _id: purchaseReturn._id,
+        returnNumber: purchaseReturn.returnNumber,
+        returnStatus: purchaseReturn.returnStatus,
+        grandTotal: returnAmount,
+        returnedTotal: newReturnedTotal,
+        purchaseBalanceDue: purchase.balanceDue,
+        supplierBalanceAfter: balanceAfterReversal,
+        cancellationReason,
+      };
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "Purchase Return cancelled successfully.",
+      data: cancelledReturn,
+    });
+  } catch (error: any) {
+    console.error("PURCHASE_RETURN_CANCEL_ERROR:", error);
+
+    const message = String(error?.message || "");
+
+    const errors: Record<string, { message: string; status: number }> = {
+      RETURN_NOT_FOUND: {
+        message: "Purchase Return not found.",
+        status: 404,
+      },
+      RETURN_ALREADY_CANCELLED: {
+        message: "This Purchase Return is already cancelled.",
+        status: 400,
+      },
+      PURCHASE_NOT_FOUND: {
+        message: "Original Purchase not found or is not received.",
+        status: 404,
+      },
+      SUPPLIER_NOT_FOUND: {
+        message: "Supplier not found.",
+        status: 404,
+      },
+      PURCHASE_RETURN_TOTAL_MISMATCH: {
+        message: "Purchase returned total does not match this return.",
+        status: 409,
+      },
+    };
+
+    if (errors[message]) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: errors[message].message,
+        },
+        { status: errors[message].status }
+      );
+    }
+
+    if (message.startsWith("PRODUCT_NOT_FOUND:")) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: message.replace("PRODUCT_NOT_FOUND:", ""),
+        },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Failed to cancel Purchase Return.",
+        error:
+          process.env.NODE_ENV === "development"
+            ? message
+            : undefined,
+      },
+      { status: 500 }
+    );
+  } finally {
+    await session.endSession();
+  }
+}

@@ -1,12 +1,11 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 import BusinessProfile from "@/models/BusinessProfile";
-import BillingProduct from "@/models/BillingProduct";
+import BillingProduct from "@/models/BillingProduct";  
 import BillingStockLedger from "@/models/BillingStockLedger";
 
 export const runtime = "nodejs";
@@ -28,7 +27,7 @@ function respond(
 }
 
 function parseISTDate(value: string, endOfDay = false): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null; 
 
   const date = new Date(
     `${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}+05:30`
@@ -50,13 +49,15 @@ function roundQuantity(value: number) {
   return Math.round((value + Number.EPSILON) * 1000) / 1000;
 }
 
-export async function GET(request: NextRequest) {
+export async function GET(request: NextRequest) {      
   try {
-    // 1. Admin authentication
-    const admin = await getAuthUser("admin-token");
+    // 1. Admin authentication and permission check
+    const admin = await requireAdminPermission(
+      "admin.distributor.stock-ledger.view"
+    );
 
     if (
-      !admin ||
+      !admin?.id ||
       admin.role !== "admin" ||
       !mongoose.Types.ObjectId.isValid(admin.id)
     ) {
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest) {
 
     await connectDB();
 
-    const params = request.nextUrl.searchParams;
+    const params = request.nextUrl.searchParams;       
     const businessProfileId = params.get("businessProfileId");
 
     if (
@@ -74,7 +75,7 @@ export async function GET(request: NextRequest) {
     ) {
       return respond(
         false,
-        "A valid business profile is required.",
+        "A valid business profile is required.",       
         null,
         400
       );
@@ -84,7 +85,7 @@ export async function GET(request: NextRequest) {
     const profileId = new mongoose.Types.ObjectId(businessProfileId);
 
     // 2. Verify selected business profile
-    const profile = await BusinessProfile.findOne({
+    const profile = await BusinessProfile.findOne({    
       _id: profileId,
       ownerId,
       isActive: true,
@@ -100,7 +101,7 @@ export async function GET(request: NextRequest) {
     const from = params.get("from");
     const to = params.get("to");
 
-    const movementDate: Record<string, Date> = {};
+    const movementDate: Record<string, Date> = {};     
 
     if (from) {
       const start = parseISTDate(from);
@@ -154,14 +155,14 @@ export async function GET(request: NextRequest) {
           $group: {
             _id: "$movementType",
             totalIn: { $sum: "$quantityIn" },
-            totalOut: { $sum: "$quantityOut" },
+            totalOut: { $sum: "$quantityOut" },        
             recordCount: { $sum: 1 },
           },
         },
         { $sort: { _id: 1 } },
       ]),
 
-      // Date-wise movement totals (Indian calendar)
+      // Date-wise movement totals (Indian calendar)   
       BillingStockLedger.aggregate([
         { $match: filter },
         {
@@ -174,7 +175,7 @@ export async function GET(request: NextRequest) {
               },
             },
             totalIn: { $sum: "$quantityIn" },
-            totalOut: { $sum: "$quantityOut" },
+            totalOut: { $sum: "$quantityOut" },        
             recordCount: { $sum: 1 },
           },
         },
@@ -199,7 +200,7 @@ export async function GET(request: NextRequest) {
             salesOut: {
               $sum: {
                 $cond: [
-                  { $eq: ["$movementType", "SALE"] },
+                  { $eq: ["$movementType", "SALE"] },  
                   "$quantityOut",
                   0,
                 ],
@@ -251,14 +252,14 @@ export async function GET(request: NextRequest) {
               },
             },
             totalIn: { $sum: "$quantityIn" },
-            totalOut: { $sum: "$quantityOut" },
+            totalOut: { $sum: "$quantityOut" },        
             recordCount: { $sum: 1 },
           },
         },
-        { $sort: { totalOut: -1, totalIn: -1 } },
+        { $sort: { totalOut: -1, totalIn: -1 } },      
       ]),
 
-      // Manual stock-out records with their reasons
+      // Manual stock-out records with their reasons   
       BillingStockLedger.find({
         ...filter,
         movementType: "ADJUSTMENT_OUT",
@@ -274,7 +275,7 @@ export async function GET(request: NextRequest) {
         .limit(200)
         .lean(),
 
-      BillingStockLedger.countDocuments(filter),
+      BillingStockLedger.countDocuments(filter),       
     ]);
 
     // 5. Fetch current product details within the same profile
@@ -306,16 +307,16 @@ export async function GET(request: NextRequest) {
         unit: product?.unit || "PCS",
         currentStock: Number(product?.currentStock || 0),
 
-        openingIn: roundQuantity(item.openingIn),
-        purchaseIn: roundQuantity(item.purchaseIn),
-        salesOut: roundQuantity(item.salesOut),
+        openingIn: roundQuantity(item.openingIn),      
+        purchaseIn: roundQuantity(item.purchaseIn),    
+        salesOut: roundQuantity(item.salesOut),        
         purchaseReturnOut: roundQuantity(item.purchaseReturnOut),
         salesReturnIn: roundQuantity(item.salesReturnIn),
         adjustmentIn: roundQuantity(item.adjustmentIn),
         adjustmentOut: roundQuantity(item.adjustmentOut),
 
         totalIn: roundQuantity(item.totalIn),
-        totalOut: roundQuantity(item.totalOut),
+        totalOut: roundQuantity(item.totalOut),        
         recordCount: item.recordCount,
       };
     });
@@ -323,13 +324,13 @@ export async function GET(request: NextRequest) {
     // 6. Build overall totals
     const totals = movementSummary.reduce(
       (result: any, item: any) => {
-        result.totalIn += Number(item.totalIn || 0);
-        result.totalOut += Number(item.totalOut || 0);
+        result.totalIn += Number(item.totalIn || 0);   
+        result.totalOut += Number(item.totalOut || 0); 
         result.recordCount += Number(item.recordCount || 0);
 
         result.byMovement[item._id] = {
-          totalIn: roundQuantity(item.totalIn),
-          totalOut: roundQuantity(item.totalOut),
+          totalIn: roundQuantity(item.totalIn),        
+          totalOut: roundQuantity(item.totalOut),      
           recordCount: item.recordCount,
         };
 
@@ -339,23 +340,23 @@ export async function GET(request: NextRequest) {
         totalIn: 0,
         totalOut: 0,
         recordCount: 0,
-        byMovement: {} as Record<string, unknown>,
+        byMovement: {} as Record<string, unknown>,     
       }
     );
 
-    totals.totalIn = roundQuantity(totals.totalIn);
-    totals.totalOut = roundQuantity(totals.totalOut);
+    totals.totalIn = roundQuantity(totals.totalIn);    
+    totals.totalOut = roundQuantity(totals.totalOut);  
 
     // 7. Adjustment-out reason report
     const manualStockOut = adjustmentRecords.map((record: any) => {
       const product = record.productId;
 
       return {
-        referenceNumber: record.referenceNumber || "",
+        referenceNumber: record.referenceNumber || "", 
         productName: product?.name || "Unknown product",
         sku: product?.sku || "",
         brand: product?.brand || "",
-        quantity: roundQuantity(record.quantityOut),
+        quantity: roundQuantity(record.quantityOut),   
         unit: record.unit || "PCS",
         reason: record.notes || "",
         movementDate: record.movementDate,
@@ -370,7 +371,7 @@ export async function GET(request: NextRequest) {
       damagedKeywords.test(record.reason)
     );
 
-    const daily = dailySummary.map((item: any) => ({
+    const daily = dailySummary.map((item: any) => ({   
       date: item._id,
       totalIn: roundQuantity(item.totalIn),
       totalOut: roundQuantity(item.totalOut),
@@ -379,13 +380,13 @@ export async function GET(request: NextRequest) {
 
     return respond(
       true,
-      "Stock ledger reports fetched successfully.",
+      "Stock ledger reports fetched successfully.",    
       {
         businessProfile: {
           id: profile._id.toString(),
           legalName: profile.legalName,
           tradeName: profile.tradeName,
-          registrationType: profile.registrationType,
+          registrationType: profile.registrationType,  
         },
 
         filters: {
@@ -405,8 +406,8 @@ export async function GET(request: NextRequest) {
 
         adjustmentOutReport: {
           records: manualStockOut,
-          totalRecords: adjustmentRecords.length,
-          returnedRecords: manualStockOut.length,
+          totalRecords: adjustmentRecords.length,      
+          returnedRecords: manualStockOut.length,      
           note: "Shows the latest 200 manual stock-out records.",
         },
 
@@ -424,7 +425,7 @@ export async function GET(request: NextRequest) {
 
     return respond(
       false,
-      "Unable to generate stock ledger reports.",
+      "Unable to generate stock ledger reports.",      
       null,
       500
     );

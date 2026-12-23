@@ -1,9 +1,8 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import BillingSalesOrder from "@/models/BillingSalesOrder";
 
 export const runtime = "nodejs";
@@ -30,11 +29,13 @@ export async function POST(
   { params }: RouteContext
 ) {
   try {
-    // 1. Authenticate admin
-    const admin = await getAuthUser("admin-token");
+    // 1. Authenticate admin and check sales-management permission.
+    const admin = await requireAdminPermission(
+      "admin.distributor.sales.manage"
+    );
 
     if (
-      !admin ||
+      !admin?.id ||
       admin.role !== "admin" ||
       !mongoose.Types.ObjectId.isValid(admin.id)
     ) {

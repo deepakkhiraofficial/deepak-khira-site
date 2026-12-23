@@ -1,10 +1,10 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
-import { getAuthUser } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import BusinessProfile from "@/models/BusinessProfile";
+import clsx from "clsx";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,20 +19,6 @@ function response(
     { success, message, data },
     { status }
   );
-}
-
-async function authorizeAdmin() {
-  const admin = await getAuthUser("admin-token");
-
-  if (!admin || admin.role !== "admin") {
-    return null;
-  }
-
-  if (!mongoose.Types.ObjectId.isValid(admin.id)) {
-    return null;
-  }
-
-  return admin;
 }
 
 function cleanString(value: unknown): string {
@@ -167,9 +153,15 @@ function validatePayload(body: any) {
 // GET: List Business Profiles
 export async function GET() {
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission(
+      "admin.gst.business-profiles.view"
+    );
 
-    if (!admin) {
+    if (
+      !admin ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
       return response(false, "Unauthorized admin access.", null, 401);
     }
 
@@ -201,9 +193,15 @@ export async function GET() {
 // POST: Create Business Profile
 export async function POST(request: NextRequest) {
   try {
-    const admin = await authorizeAdmin();
+    const admin = await requireAdminPermission(
+      "admin.gst.business-profiles.manage"
+    );
 
-    if (!admin) {
+    if (
+      !admin ||
+      admin.role !== "admin" ||
+      !mongoose.Types.ObjectId.isValid(admin.id)
+    ) {
       return response(false, "Unauthorized admin access.", null, 401);
     }
 

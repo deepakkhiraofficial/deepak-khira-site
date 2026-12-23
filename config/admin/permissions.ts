@@ -123,6 +123,10 @@ export const ADMIN_PERMISSION_GROUPS = {
       "admin.gst.business-profiles.view",
       "admin.gst.business-profiles.manage",
 
+      // Credit Notes
+    "admin.gst.credit-notes.view",
+    "admin.gst.credit-notes.manage",
+
       // GST Reports
       "admin.gst.reports.view",
 
