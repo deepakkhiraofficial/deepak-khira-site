@@ -356,7 +356,7 @@ export default function Home() {
               </Link>
 
               <Link
-                href="/login"
+                href="/admin/login"
                 className="group rounded-2xl border border-slate-200 bg-slate-50 p-6 transition hover:-translate-y-1 hover:border-violet-300 hover:bg-white hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2"
               >
                 <div className="mb-4 inline-flex rounded-xl bg-violet-100 px-3 py-2 text-sm font-bold text-violet-700">
