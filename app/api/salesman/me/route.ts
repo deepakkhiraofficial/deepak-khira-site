@@ -58,22 +58,47 @@ export async function GET() {
     const salesman = await User.findOne({
       _id: authenticatedSalesman.id,
       role: "salesman",
-      isActive: true,
     }).select(
-      "_id name email role isActive ownerId businessProfileId"
+      "_id name email role isActive isArchived ownerId businessProfileId"
     );
 
-    if (!salesman) {
-      return clearSalesmanCookie(
-        jsonResponse(
-          {
-            success: false,
-            message: "Salesman account is inactive or unavailable.",
-          },
-          403
-        )
-      );
-    }
+   // 4. Verify account and archive status
+
+if (!salesman) {
+  return clearSalesmanCookie(
+    jsonResponse(
+      {
+        success: false,
+        message: "Salesman account is unavailable.",
+      },
+      403
+    )
+  );
+}
+
+if (salesman.isArchived === true) {
+  return clearSalesmanCookie(
+    jsonResponse(
+      {
+        success: false,
+        message: "Your account has been archived. Contact admin.",
+      },
+      403
+    )
+  );
+}
+
+if (salesman.isActive === false) {
+  return clearSalesmanCookie(
+    jsonResponse(
+      {
+        success: false,
+        message: "Your account is inactive. Contact admin.",
+      },
+      403
+    )
+  );
+}
 
     // 4. Validate assignment IDs
     if (

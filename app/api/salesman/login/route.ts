@@ -1,6 +1,6 @@
 
 import { NextResponse } from "next/server";
-import connectDB from "@/lib/mongodb";
+import connectDB from "@/lib/db";
 import User from "@/models/User";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -147,15 +147,27 @@ export async function POST(req: Request) {
     }
 
     // 8. Check account status
-    if (salesman.isActive === false) {
-      return jsonResponse(
-        {
-          success: false,
-          message: "Your account has been disabled. Contact admin.",
-        },
-        403
-      );
-    }
+    // 8. Check account status and archive status
+
+if (salesman.isArchived === true) {
+  return jsonResponse(
+    {
+      success: false,
+      message: "Your account has been archived. Contact admin.",
+    },
+    403
+  );
+}
+
+if (salesman.isActive === false) {
+  return jsonResponse(
+    {
+      success: false,
+      message: "Your account has been disabled. Contact admin.",
+    },
+    403
+  );
+}
 
     // 9. Verify password
     const passwordValid = await bcrypt.compare(

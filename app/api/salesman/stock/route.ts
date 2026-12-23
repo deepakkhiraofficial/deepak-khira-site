@@ -62,18 +62,40 @@ export async function GET(req: Request) {
     const salesman = await User.findOne({
       _id: authenticatedSalesman.id,
       role: "salesman",
-      isActive: true,
-    }).select("_id ownerId businessProfileId assignedBrands");
+    }).select(
+      "_id ownerId businessProfileId assignedBrands isActive isArchived"
+    );
+    // 4. Verify Salesman account and archive status
 
-    if (!salesman) {
-      return jsonResponse(
-        {
-          success: false,
-          message: "Salesman account is inactive or unavailable.",
-        },
-        403
-      );
-    }
+if (!salesman) {
+  return jsonResponse(
+    {
+      success: false,
+      message: "Salesman account is unavailable.",
+    },
+    403
+  );
+}
+
+if (salesman.isArchived === true) {
+  return jsonResponse(
+    {
+      success: false,
+      message: "Your account has been archived. Contact admin.",
+    },
+    403
+  );
+}
+
+if (salesman.isActive === false) {
+  return jsonResponse(
+    {
+      success: false,
+      message: "Your account is inactive. Contact admin.",
+    },
+    403
+  );
+}
 
     // 4. Validate Business Profile assignment
     if (
