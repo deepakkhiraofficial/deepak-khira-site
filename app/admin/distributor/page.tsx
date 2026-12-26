@@ -12,7 +12,6 @@ import {
   FileText,
   IndianRupee,
   Loader2,
-  Package,
   RefreshCw,
   ShoppingCart,
   TrendingUp,
@@ -235,14 +234,18 @@ function SectionHeading({
   icon: React.ElementType;
 }) {
   return (
-    <div className="mb-5 flex items-center gap-3">
-      <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600">
+    <div className="mb-4 flex min-w-0 items-start gap-3 sm:mb-5 sm:items-center">
+      <div className="shrink-0 rounded-xl bg-blue-50 p-2.5 text-blue-600">
         <Icon size={19} />
       </div>
 
       <div>
-        <h2 className="font-semibold text-slate-900">{title}</h2>
-        <p className="text-xs text-slate-500">{subtitle}</p>
+        <h2 className="text-base font-semibold leading-snug text-slate-900 sm:text-lg">
+          {title}
+        </h2>
+        <p className="mt-0.5 text-xs leading-relaxed text-slate-500 sm:text-sm">
+          {subtitle}
+        </p>
       </div>
     </div>
   );
@@ -269,26 +272,27 @@ function MetricCard({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-500">{title}</p>
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md sm:p-5">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <p className="min-w-0 break-words text-sm font-semibold leading-snug text-slate-600">
+          {title}
+        </p>
 
-          <p className="mt-2 break-words text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            {value}
-          </p>
-
-          <p className="mt-2 text-xs text-slate-500">{description}</p>
-        </div>
-
-        <div className={`shrink-0 rounded-xl p-3 ${themes[theme]}`}>
-          <Icon size={21} />
+        <div className={`shrink-0 rounded-xl p-2.5 ${themes[theme]}`}>
+          <Icon size={20} />
         </div>
       </div>
+
+      <p className="mt-3 break-words text-2xl font-bold leading-tight tracking-tight text-slate-900 min-[375px]:text-[26px] sm:text-3xl">
+        {value}
+      </p>
+
+      <p className="mt-2 min-w-0 break-words text-[13px] leading-relaxed text-slate-500 sm:text-sm">
+        {description}
+      </p>
     </div>
   );
 }
-
 function EmptyState({ message }: { message: string }) {
   return (
     <div className="rounded-xl border border-dashed border-slate-200 px-4 py-9 text-center text-sm text-slate-500">
@@ -297,6 +301,108 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
+function BusinessProfileSelector({
+  profiles,
+  selectedProfileId,
+  onChange,
+  disabled,
+}: {
+  profiles: BusinessProfile[];
+  selectedProfileId: string;
+  onChange: (id: string) => void;
+  disabled: boolean;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  const selectedProfile = profiles.find(
+    (profile) => profile._id === selectedProfileId
+  );
+
+  return (
+    <div
+      className="relative w-full min-w-0"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          setIsOpen(false);
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setIsOpen(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((current) => !current)}
+        className="flex min-h-12 w-full min-w-0 items-center justify-between gap-3 rounded-xl border border-white/40 bg-white px-3 py-3 text-left text-slate-800 shadow-sm outline-none transition hover:bg-blue-50 focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-60 sm:px-4"
+      >
+        <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-semibold leading-snug sm:text-base">
+          {selectedProfile
+            ? selectedProfile.tradeName || selectedProfile.legalName
+            : "Select Business Profile"}
+        </span>
+
+        <ChevronDown
+          size={19}
+          className={`shrink-0 text-slate-500 transition-transform duration-200 ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div
+          role="listbox"
+          aria-label="Select business profile"
+          className="absolute left-0 right-0 top-full z-30 mt-2 max-h-64 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+        >
+          {profiles.map((profile) => {
+            const isSelected = profile._id === selectedProfileId;
+            const profileName = profile.tradeName || profile.legalName;
+
+            return (
+              <button
+                key={profile._id}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(profile._id);
+                  setIsOpen(false);
+                }}
+                className={`flex w-full min-w-0 items-start justify-between gap-2 rounded-lg px-3 py-3 text-left transition ${
+                  isSelected
+                    ? "bg-blue-50 text-blue-800"
+                    : "text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-medium leading-relaxed">
+                  {profileName}
+                </span>
+
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {profile.isDefault && (
+                    <span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-semibold text-amber-800">
+                      Default
+                    </span>
+                  )}
+
+                  {isSelected && (
+                    <CheckCircle2 size={17} className="mt-0.5 text-blue-600" />
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 export default function DistributorDashboardPage() {
   const [profiles, setProfiles] = useState<BusinessProfile[]>([]);
   const [selectedProfileId, setSelectedProfileId] = useState("");
@@ -457,22 +563,22 @@ export default function DistributorDashboardPage() {
   // -----------------------------------------------
 
   return (
-    <main className="min-h-screen bg-slate-50 px-3 py-5 sm:px-6 sm:py-7 lg:px-8">
-      <div className="mx-auto max-w-[1500px] space-y-6">
+    <main className="min-h-screen min-w-0 w-full bg-slate-50">
+      <div className="mx-auto w-full min-w-0 max-w-[1500px] space-y-5 sm:space-y-6">
         {/* HEADER */}
 
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-blue-600">
               <Building2 size={17} />
               Distributor Management
             </div>
 
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            <h1 className="mt-1 break-words text-xl font-bold tracking-tight text-slate-900 min-[375px]:text-2xl sm:text-3xl">
               Distributor Dashboard
             </h1>
 
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm">
               Business performance, sales, collections and inventory.
             </p>
           </div>
@@ -481,7 +587,7 @@ export default function DistributorDashboardPage() {
             type="button"
             onClick={() => void handleRefresh()}
             disabled={isLoading}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             <RefreshCw size={16} className={isLoading ? "animate-spin" : ""} />
             Refresh Data
@@ -490,63 +596,40 @@ export default function DistributorDashboardPage() {
 
         {/* PROFILE SELECTOR */}
 
-        <section className="overflow-hidden rounded-2xl bg-gradient-to-r from-blue-800 to-blue-600 p-5 text-white shadow-md sm:p-7">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div>
+        <section className="min-w-0 overflow-visible rounded-2xl bg-gradient-to-r from-blue-800 to-blue-600 p-4 text-white shadow-md sm:p-7">
+          <div className="flex min-w-0 flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
               <p className="text-sm font-medium text-blue-100">
                 Active Business Profile
               </p>
 
-              <h2 className="mt-2 text-xl font-bold sm:text-2xl">
+              <h2 className="mt-2 break-words text-xl font-bold leading-snug sm:text-2xl">
                 {selectedProfile?.tradeName ||
                   selectedProfile?.legalName ||
                   "Select Business Profile"}
               </h2>
 
-              <p className="mt-2 text-sm text-blue-100">
+              <p className="mt-2 break-words text-xs leading-relaxed text-blue-100 sm:text-sm">
                 {selectedProfile?.registrationType || "Business"}
                 {" · "}
                 Only selected business data is displayed.
               </p>
             </div>
 
-            <div className="w-full lg:max-w-sm">
-              <label
-                htmlFor="businessProfile"
-                className="mb-2 block text-xs font-semibold text-blue-100"
-              >
+            <div className="w-full min-w-0 lg:max-w-sm">
+              <label className="mb-2 block text-xs font-semibold text-blue-100">
                 Switch Business
               </label>
 
-              <div className="relative">
-                <select
-                  id="businessProfile"
-                  value={selectedProfileId}
-                  onChange={(event) => setSelectedProfileId(event.target.value)}
-                  disabled={profilesLoading || profiles.length === 0}
-                  className="min-h-12 w-full appearance-none rounded-xl border border-white/30 bg-white px-4 pr-10 text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-60"
-                >
-                  {profiles.length === 0 && (
-                    <option value="">No active business profiles</option>
-                  )}
-
-                  {profiles.map((profile) => (
-                    <option key={profile._id} value={profile._id}>
-                      {profile.tradeName || profile.legalName}
-                      {profile.isDefault ? " (Default)" : ""}
-                    </option>
-                  ))}
-                </select>
-
-                <ChevronDown
-                  size={17}
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500"
-                />
-              </div>
+              <BusinessProfileSelector
+                profiles={profiles}
+                selectedProfileId={selectedProfileId}
+                onChange={setSelectedProfileId}
+                disabled={profilesLoading || profiles.length === 0}
+              />
             </div>
           </div>
         </section>
-
         {/* ERROR */}
 
         {error && (
@@ -587,7 +670,7 @@ export default function DistributorDashboardPage() {
           <>
             {/* KPI CARDS */}
 
-            <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <section className="grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
               <MetricCard
                 title="Total Sales"
                 value={money(dashboard.sales.totalSales)}
@@ -678,10 +761,10 @@ export default function DistributorDashboardPage() {
 
             {/* MONTHLY SALES AND INVENTORY */}
 
-            <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+            <section className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 xl:grid-cols-3">
               {/* MONTHLY SALES */}
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 xl:col-span-2">
+              <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5 xl:col-span-2">
                 <SectionHeading
                   title="Monthly Sales"
                   subtitle="Issued invoice revenue · Last six months"
@@ -702,7 +785,7 @@ export default function DistributorDashboardPage() {
                   </span>
                 </div>
 
-                <div className="flex h-60 items-end gap-2 border-b border-slate-100 pb-2 sm:gap-4">
+                <div className="flex h-48 min-w-0 items-end gap-1.5 border-b border-slate-100 pb-2 min-[375px]:h-52 sm:h-60 sm:gap-4">
                   {dashboard.monthlySales.map((month) => {
                     const height =
                       month.sales > 0
@@ -748,7 +831,7 @@ export default function DistributorDashboardPage() {
 
               {/* INVENTORY */}
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
                 <SectionHeading
                   title="Inventory Overview"
                   subtitle="Active goods products"
@@ -792,7 +875,7 @@ export default function DistributorDashboardPage() {
 
             {/* BUSINESS SUMMARY */}
 
-            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <section className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
               {[
                 {
                   title: "Customers",
@@ -824,7 +907,7 @@ export default function DistributorDashboardPage() {
                 return (
                   <div
                     key={item.title}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                    className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-slate-500 sm:text-sm">
@@ -846,7 +929,7 @@ export default function DistributorDashboardPage() {
 
             {/* INVOICE PAYMENT SUMMARY */}
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
               <SectionHeading
                 title="Invoice Payment Summary"
                 subtitle="Issued invoice payment status"
@@ -887,14 +970,14 @@ export default function DistributorDashboardPage() {
 
             {/* SALES ORDER STATUS */}
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
               <SectionHeading
                 title="Sales Order Pipeline"
                 subtitle="Order status overview"
                 icon={ShoppingCart}
               />
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
                 {[
                   [
                     "Draft",
@@ -937,7 +1020,7 @@ export default function DistributorDashboardPage() {
 
             {/* RECENT INVOICES */}
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
               <SectionHeading
                 title="Recent Invoices"
                 subtitle="Latest issued invoices"
@@ -947,57 +1030,106 @@ export default function DistributorDashboardPage() {
               {dashboard.recentInvoices.length === 0 ? (
                 <EmptyState message="No issued invoices found." />
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[680px] text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-100 text-xs text-slate-500">
-                        <th className="px-3 py-3 font-semibold">Invoice</th>
-                        <th className="px-3 py-3 font-semibold">Customer</th>
-                        <th className="px-3 py-3 font-semibold">Date</th>
-                        <th className="px-3 py-3 text-right font-semibold">
-                          Amount
-                        </th>
-                        <th className="px-3 py-3 text-right font-semibold">
-                          Due
-                        </th>
-                        <th className="px-3 py-3 font-semibold">Payment</th>
-                      </tr>
-                    </thead>
+                <>
+                  {/* MOBILE INVOICE CARDS */}
+                  <div className="space-y-3 md:hidden">
+                    {dashboard.recentInvoices.map((invoice) => (
+                      <article
+                        key={invoice._id}
+                        className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm"
+                      >
+                        <div className="flex min-w-0 items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="break-words text-sm font-bold leading-snug text-blue-700">
+                              {invoice.invoiceNumber}
+                            </p>
 
-                    <tbody>
-                      {dashboard.recentInvoices.map((invoice) => (
-                        <tr
-                          key={invoice._id}
-                          className="border-b border-slate-50 last:border-0 hover:bg-slate-50"
-                        >
-                          <td className="px-3 py-3 font-semibold text-blue-700">
-                            {invoice.invoiceNumber}
-                          </td>
+                            <p className="mt-1 break-words text-sm font-medium leading-relaxed text-slate-800">
+                              {customerName(invoice.customerSnapshot)}
+                            </p>
 
-                          <td className="px-3 py-3 text-slate-700">
-                            {customerName(invoice.customerSnapshot)}
-                          </td>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {formatDate(invoice.invoiceDate)}
+                            </p>
+                          </div>
 
-                          <td className="px-3 py-3 text-slate-500">
-                            {formatDate(invoice.invoiceDate)}
-                          </td>
-
-                          <td className="px-3 py-3 text-right font-medium text-slate-800">
-                            {money(invoice.grandTotal)}
-                          </td>
-
-                          <td className="px-3 py-3 text-right font-medium text-orange-700">
-                            {money(invoice.balanceDue)}
-                          </td>
-
-                          <td className="px-3 py-3">
+                          <div className="shrink-0">
                             <StatusBadge status={invoice.paymentStatus} />
-                          </td>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                          <div className="min-w-0">
+                            <p className="text-xs text-slate-500">
+                              Invoice Amount
+                            </p>
+                            <p className="mt-1 break-words text-sm font-bold text-slate-900">
+                              {money(invoice.grandTotal)}
+                            </p>
+                          </div>
+
+                          <div className="min-w-0 text-right">
+                            <p className="text-xs text-slate-500">Due Amount</p>
+                            <p className="mt-1 break-words text-sm font-bold text-orange-700">
+                              {money(invoice.balanceDue)}
+                            </p>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="hidden max-w-full overflow-x-auto overscroll-x-contain rounded-lg md:block">
+                    <table className="w-full min-w-[680px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-100 text-xs text-slate-500">
+                          <th className="px-3 py-3 font-semibold">Invoice</th>
+                          <th className="px-3 py-3 font-semibold">Customer</th>
+                          <th className="px-3 py-3 font-semibold">Date</th>
+                          <th className="px-3 py-3 text-right font-semibold">
+                            Amount
+                          </th>
+                          <th className="px-3 py-3 text-right font-semibold">
+                            Due
+                          </th>
+                          <th className="px-3 py-3 font-semibold">Payment</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+
+                      <tbody>
+                        {dashboard.recentInvoices.map((invoice) => (
+                          <tr
+                            key={invoice._id}
+                            className="border-b border-slate-50 last:border-0 hover:bg-slate-50"
+                          >
+                            <td className="px-3 py-3 font-semibold text-blue-700">
+                              {invoice.invoiceNumber}
+                            </td>
+
+                            <td className="px-3 py-3 text-slate-700">
+                              {customerName(invoice.customerSnapshot)}
+                            </td>
+
+                            <td className="px-3 py-3 text-slate-500">
+                              {formatDate(invoice.invoiceDate)}
+                            </td>
+
+                            <td className="px-3 py-3 text-right font-medium text-slate-800">
+                              {money(invoice.grandTotal)}
+                            </td>
+
+                            <td className="px-3 py-3 text-right font-medium text-orange-700">
+                              {money(invoice.balanceDue)}
+                            </td>
+
+                            <td className="px-3 py-3">
+                              <StatusBadge status={invoice.paymentStatus} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </section>
 
@@ -1006,7 +1138,7 @@ export default function DistributorDashboardPage() {
             <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
               {/* ORDERS */}
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
                 <SectionHeading
                   title="Recent Sales Orders"
                   subtitle="Latest distributor orders"
@@ -1020,14 +1152,14 @@ export default function DistributorDashboardPage() {
                     {dashboard.recentOrders.map((order) => (
                       <div
                         key={order._id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"
+                        className="flex min-w-0 flex-col items-stretch justify-between gap-2 rounded-xl border border-slate-100 p-3 min-[400px]:flex-row min-[400px]:items-center min-[400px]:gap-3"
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-slate-800">
+                          <p className="break-words text-sm font-semibold leading-snug text-slate-800">
                             {order.orderNumber}
                           </p>
 
-                          <p className="mt-1 truncate text-xs text-slate-500">
+                          <p className="mt-1 whitespace-normal break-words text-xs leading-relaxed text-slate-500">
                             {customerName(order.customerSnapshot)}
                             {" · "}
                             {formatDate(order.orderDate)}
@@ -1047,7 +1179,7 @@ export default function DistributorDashboardPage() {
 
               {/* STOCK MOVEMENTS */}
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
                 <SectionHeading
                   title="Recent Stock Movements"
                   subtitle="Latest inventory activity"
@@ -1064,7 +1196,7 @@ export default function DistributorDashboardPage() {
                       return (
                         <div
                           key={movement._id}
-                          className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"
+                          className="flex min-w-0 flex-col items-stretch justify-between gap-2 rounded-xl border border-slate-100 p-3 min-[400px]:flex-row min-[400px]:items-center min-[400px]:gap-3"
                         >
                           <div className="flex min-w-0 items-center gap-3">
                             <div
@@ -1082,18 +1214,18 @@ export default function DistributorDashboardPage() {
                             </div>
 
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-slate-800">
+                              <p className="whitespace-normal break-words text-sm font-semibold leading-snug text-slate-800">
                                 {movement.productId?.name || "Product"}
                               </p>
 
-                              <p className="mt-1 truncate text-xs text-slate-500">
+                              <p className="mt-1 whitespace-normal break-words text-xs leading-relaxed text-slate-500">
                                 {movement.movementType.replaceAll("_", " ")}
                                 {" · "}
                                 {formatDate(movement.movementDate)}
                               </p>
 
                               {movement.referenceNumber && (
-                                <p className="mt-1 truncate text-[11px] text-slate-400">
+                                <p className="mt-1 whitespace-normal break-words text-[11px] leading-relaxed text-slate-400">
                                   Ref: {movement.referenceNumber}
                                 </p>
                               )}
@@ -1129,7 +1261,7 @@ export default function DistributorDashboardPage() {
 
             {/* GST BREAKDOWN */}
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
               <SectionHeading
                 title="GST Breakdown"
                 subtitle="Tax recorded on issued invoices"
@@ -1158,7 +1290,7 @@ export default function DistributorDashboardPage() {
 
             {/* LEDGER SUMMARY */}
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
               <SectionHeading
                 title="Customer Ledger Summary"
                 subtitle="Informational debit and credit totals"

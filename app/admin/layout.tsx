@@ -33,7 +33,6 @@ export default function AdminLayout({
     // /admin/login is a PUBLIC page.
     // It must NEVER call /api/auth/me.
     if (isLoginPage) {
-      setCheckingAuth(false);
       return;
     }
 
@@ -110,11 +109,11 @@ export default function AdminLayout({
 
   if (checkingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex min-h-screen min-w-0 items-center justify-center bg-slate-50 dark:bg-[#0B0B0B]">
         <div className="flex flex-col items-center gap-4">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600" />
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-[#D4AF37]" />
 
-          <p className="text-sm font-medium text-slate-500">
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
             Loading admin panel...
           </p>
         </div>
@@ -127,7 +126,7 @@ export default function AdminLayout({
   // ============================================================
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen min-w-0 overflow-x-clip bg-slate-50 dark:bg-[#0B0B0B]">
       {/* SIDEBAR */}
 
       <Sidebar />
@@ -158,3 +157,4 @@ export default function AdminLayout({
     </div>
   );
 }
+

@@ -5,7 +5,6 @@ import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Filter,
@@ -139,7 +138,6 @@ function movementStyle(type: string) {
   return "bg-rose-50 text-rose-700 border-rose-200";
 }
 
-
 function getReferenceHref(
   record: LedgerRecord,
   profileId: string
@@ -173,7 +171,7 @@ function getReferenceHref(
       return null;
   }
 }
-  
+
 export default function DistributorStockLedgerPage() {
   const [profiles, setProfiles] = useState<BusinessProfile[]>([]);
   const [selectedProfileId, setSelectedProfileId] = useState("");
@@ -399,21 +397,21 @@ export default function DistributorStockLedgerPage() {
   const hasFilters = Boolean(movementType || productId || from || to || search);
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl space-y-6">
+    <main className="min-h-screen min-w-0 w-full bg-slate-50 p-3 sm:p-6 lg:p-8">
+      <div className="mx-auto w-full min-w-0 max-w-7xl space-y-5 sm:space-y-6">
         {/* Header */}
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
+        <header className="flex min-w-0 flex-col justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-medium text-blue-600">
               <Package size={17} />
               Distributor Management
             </div>
 
-            <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
+            <h1 className="mt-2 break-words text-xl font-bold tracking-tight text-slate-900 min-[375px]:text-2xl sm:text-3xl">
               Stock Ledger
             </h1>
 
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm">
               Complete product-wise stock movement history.
             </p>
           </div>
@@ -426,15 +424,15 @@ export default function DistributorStockLedgerPage() {
               }
             }}
             disabled={loading || !selectedProfileId}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             Refresh
           </button>
-        </div>
+        </header>
 
         {/* Business Profile */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
           <label className="mb-2 block text-sm font-semibold text-slate-700">
             Business Profile
           </label>
@@ -448,7 +446,7 @@ export default function DistributorStockLedgerPage() {
             <select
               value={selectedProfileId}
               onChange={(e) => setSelectedProfileId(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:max-w-xl"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:max-w-xl sm:text-sm"
             >
               <option value="">Select Business Profile</option>
               {profiles.map((profile) => (
@@ -469,18 +467,18 @@ export default function DistributorStockLedgerPage() {
               </strong>
             </p>
           )}
-        </div>
+        </section>
 
         {/* Error */}
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+          <div className="min-w-0 break-words rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
             {error}
           </div>
         )}
 
         {/* Summary */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-slate-500">
                 Records on Page
@@ -495,7 +493,7 @@ export default function DistributorStockLedgerPage() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-slate-500">Stock In</p>
               <ArrowDownRight className="text-emerald-600" size={21} />
@@ -508,7 +506,7 @@ export default function DistributorStockLedgerPage() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-slate-500">Stock Out</p>
               <ArrowUpRight className="text-rose-600" size={21} />
@@ -520,10 +518,10 @@ export default function DistributorStockLedgerPage() {
               Current page quantity issued
             </p>
           </div>
-        </div>
+        </section>
 
         {/* Filters */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
           <div className="mb-4 flex items-center gap-2">
             <Filter size={18} className="text-blue-600" />
             <h2 className="font-semibold text-slate-900">
@@ -531,7 +529,7 @@ export default function DistributorStockLedgerPage() {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <select
               value={productId}
               onChange={(e) => {
@@ -539,7 +537,7 @@ export default function DistributorStockLedgerPage() {
                 setProductId(e.target.value);
               }}
               disabled={productsLoading}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:text-sm"
             >
               <option value="">
                 {productsLoading ? "Loading products..." : "All Products"}
@@ -558,7 +556,7 @@ export default function DistributorStockLedgerPage() {
                 setPage(1);
                 setMovementType(e.target.value);
               }}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:text-sm"
             >
               <option value="">All Movement Types</option>
               {MOVEMENT_TYPES.map((type) => (
@@ -575,7 +573,7 @@ export default function DistributorStockLedgerPage() {
                 setPage(1);
                 setFrom(e.target.value);
               }}
-              className="rounded-xl border border-slate-300 px-3 py-3 text-sm outline-none focus:border-blue-500"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3 py-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:text-sm"
               aria-label="From date"
             />
 
@@ -587,11 +585,11 @@ export default function DistributorStockLedgerPage() {
                 setPage(1);
                 setTo(e.target.value);
               }}
-              className="rounded-xl border border-slate-300 px-3 py-3 text-sm outline-none focus:border-blue-500"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3 py-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:text-sm"
               aria-label="To date"
             />
 
-            <div className="flex gap-2 sm:col-span-2">
+            <div className="flex min-w-0 flex-col gap-2 min-[420px]:flex-row sm:col-span-2 lg:col-span-2">
               <div className="relative min-w-0 flex-1">
                 <Search
                   size={17}
@@ -605,14 +603,14 @@ export default function DistributorStockLedgerPage() {
                     if (e.key === "Enter") applySearch();
                   }}
                   placeholder="Search product, SKU, reference..."
-                  className="w-full rounded-xl border border-slate-300 py-3 pl-10 pr-3 text-sm outline-none focus:border-blue-500"
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 py-3 pl-10 pr-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:text-sm"
                 />
               </div>
 
               <button
                 type="button"
                 onClick={applySearch}
-                className="rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
+                className="min-h-11 w-full shrink-0 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700 min-[420px]:w-auto"
               >
                 Search
               </button>
@@ -629,11 +627,11 @@ export default function DistributorStockLedgerPage() {
               Clear Filters
             </button>
           )}
-        </div>
+        </section>
 
         {/* Ledger Table */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col justify-between gap-2 border-b border-slate-200 p-4 sm:flex-row sm:items-center">
+        <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex min-w-0 flex-col justify-between gap-2 border-b border-slate-200 p-3.5 sm:flex-row sm:items-center sm:p-4">
             <div>
               <h2 className="font-semibold text-slate-900">
                 Stock Movement History
@@ -644,19 +642,19 @@ export default function DistributorStockLedgerPage() {
             </div>
 
             {lastUpdated && (
-              <p className="text-xs text-slate-400">
+              <p className="break-words text-xs text-slate-400">
                 Updated: {formatDate(lastUpdated)}
               </p>
             )}
           </div>
 
           {loading ? (
-            <div className="flex min-h-64 items-center justify-center gap-3 text-sm text-slate-500">
+            <div className="flex min-h-56 items-center justify-center gap-3 px-4 text-center text-sm text-slate-500 sm:min-h-64">
               <Loader2 className="animate-spin text-blue-600" size={22} />
               Loading stock ledger...
             </div>
           ) : records.length === 0 ? (
-            <div className="flex min-h-64 flex-col items-center justify-center px-4 text-center">
+            <div className="flex min-h-56 flex-col items-center justify-center px-4 text-center sm:min-h-64">
               <Package size={38} className="text-slate-300" />
               <p className="mt-3 font-semibold text-slate-700">
                 No stock movements found
@@ -667,7 +665,119 @@ export default function DistributorStockLedgerPage() {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              {/* MOBILE STOCK MOVEMENT CARDS */}
+              <div className="space-y-3 p-3 md:hidden">
+                {records.map((record) => {
+                  const referenceHref = getReferenceHref(
+                    record,
+                    selectedProfileId
+                  );
+                  const movementLabel =
+                    movementLabels[record.movementType] || record.movementType;
+
+                  return (
+                    <article
+                      key={record._id}
+                      className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm"
+                    >
+                      <div className="flex min-w-0 items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-sm font-semibold leading-snug text-slate-900">
+                            {record.product?.name || "Unknown Product"}
+                          </p>
+                          <p className="mt-1 break-words text-xs leading-relaxed text-slate-500">
+                            {record.product?.sku || "No SKU"}
+                            {record.product?.brand
+                              ? ` • ${record.product.brand}`
+                              : ""}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`inline-flex max-w-[48%] shrink-0 whitespace-normal break-words rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-snug ${movementStyle(
+                            record.movementType
+                          )}`}
+                        >
+                          {movementLabel}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 border-t border-slate-100 pt-3">
+                        <p className="break-words text-xs leading-relaxed text-slate-500">
+                          <span className="font-medium text-slate-600">
+                            Date:{" "}
+                          </span>
+                          {formatDate(record.movementDate)}
+                        </p>
+
+                        <div className="mt-2 min-w-0">
+                          <p className="text-xs font-medium text-slate-500">
+                            Reference
+                          </p>
+                          {referenceHref && record.referenceNumber ? (
+                            <Link
+                              href={referenceHref}
+                              className="mt-1 inline-block max-w-full break-all text-sm font-semibold text-blue-600 hover:text-blue-800 hover:underline"
+                              title="Open reference document"
+                            >
+                              {record.referenceNumber}
+                            </Link>
+                          ) : (
+                            <p className="mt-1 break-words text-sm font-medium text-slate-800">
+                              {record.referenceNumber || "—"}
+                            </p>
+                          )}
+                          <p className="mt-0.5 break-words text-[11px] text-slate-400">
+                            {record.referenceModel || "—"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                        <div className="min-w-0 rounded-lg bg-emerald-50 p-2.5">
+                          <p className="text-xs text-emerald-700">Stock In</p>
+                          <p className="mt-1 break-words text-sm font-bold text-emerald-700">
+                            {Number(record.quantityIn) > 0
+                              ? `+${formatNumber(record.quantityIn)}`
+                              : "—"}
+                          </p>
+                        </div>
+
+                        <div className="min-w-0 rounded-lg bg-rose-50 p-2.5">
+                          <p className="text-xs text-rose-700">Stock Out</p>
+                          <p className="mt-1 break-words text-sm font-bold text-rose-700">
+                            {Number(record.quantityOut) > 0
+                              ? `-${formatNumber(record.quantityOut)}`
+                              : "—"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-2 flex min-w-0 items-center justify-between gap-3 rounded-lg bg-slate-50 p-2.5">
+                        <span className="text-xs text-slate-500">
+                          Balance After
+                        </span>
+                        <span className="min-w-0 break-words text-right text-sm font-bold text-slate-900">
+                          {formatNumber(record.balanceAfter)}{" "}
+                          {record.unit || record.product?.unit || ""}
+                        </span>
+                      </div>
+
+                      <div className="mt-2 min-w-0">
+                        <p className="text-xs font-medium text-slate-500">
+                          Notes
+                        </p>
+                        <p className="mt-1 break-words text-sm leading-relaxed text-slate-600">
+                          {record.notes || "—"}
+                        </p>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {/* DESKTOP STOCK MOVEMENT TABLE */}
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[1050px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
@@ -717,7 +827,10 @@ export default function DistributorStockLedgerPage() {
 
                         <td className="px-4 py-4">
                           {(() => {
-                            const referenceHref = getReferenceHref(record, selectedProfileId);
+                            const referenceHref = getReferenceHref(
+                              record,
+                              selectedProfileId
+                            );
                             return (
                               <>
                                 {referenceHref && record.referenceNumber ? (
@@ -775,22 +888,22 @@ export default function DistributorStockLedgerPage() {
               </div>
 
               {/* Pagination */}
-              <div className="flex flex-col justify-between gap-3 border-t border-slate-200 p-4 sm:flex-row sm:items-center">
-                <p className="text-sm text-slate-500">
+              <div className="flex min-w-0 flex-col justify-between gap-3 border-t border-slate-200 p-3.5 sm:flex-row sm:items-center sm:p-4">
+                <p className="break-words text-xs text-slate-500 sm:text-sm">
                   Page {pagination?.page ?? page} of{" "}
                   {pagination?.totalPages ?? 1}
                   {" • "}
                   {pagination?.totalRecords ?? 0} records
                 </p>
 
-                <div className="flex items-center gap-2">
+                <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
                   <button
                     type="button"
                     disabled={!pagination?.hasPreviousPage || loading}
                     onClick={() =>
                       setPage((current) => Math.max(1, current - 1))
                     }
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-slate-300 px-2 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-sm"
                   >
                     <ChevronLeft size={16} />
                     Previous
@@ -800,7 +913,7 @@ export default function DistributorStockLedgerPage() {
                     type="button"
                     disabled={!pagination?.hasNextPage || loading}
                     onClick={() => setPage((current) => current + 1)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-slate-300 px-2 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-sm"
                   >
                     Next
                     <ChevronRight size={16} />
@@ -809,8 +922,8 @@ export default function DistributorStockLedgerPage() {
               </div>
             </>
           )}
-        </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

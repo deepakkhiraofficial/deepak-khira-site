@@ -17,6 +17,7 @@ type BusinessProfile = {
   legalName: string;
   tradeName?: string;
   gstin: string;
+  isDefault?: boolean;
 };
 
 const emptyAddress = {
@@ -81,7 +82,7 @@ export default function NewBillingCustomerPage() {
         setProfiles(list);
 
         const defaultProfile =
-          list.find((profile: any) => profile.isDefault) || list[0];
+          list.find((profile: BusinessProfile) => profile.isDefault) || list[0];
 
         if (defaultProfile) {
           setForm((prev) => ({
@@ -212,7 +213,7 @@ export default function NewBillingCustomerPage() {
   };
 
   const inputClass =
-    "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+    "mt-1 min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:text-sm";
 
   const labelClass = "text-sm font-medium text-slate-700";
 
@@ -220,14 +221,14 @@ export default function NewBillingCustomerPage() {
     title: string,
     type: "billingAddress" | "shippingAddress"
   ) => (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="mb-5 flex items-center gap-2 font-semibold text-slate-900">
+    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900 sm:mb-5">
         <MapPin size={19} />
         {title}
       </h2>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="md:col-span-2">
+      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="min-w-0 sm:col-span-2">
           <label className={labelClass}>Address Line 1</label>
           <input
             className={inputClass}
@@ -239,7 +240,7 @@ export default function NewBillingCustomerPage() {
           />
         </div>
 
-        <div className="md:col-span-2">
+        <div className="min-w-0 sm:col-span-2">
           <label className={labelClass}>Address Line 2</label>
           <input
             className={inputClass}
@@ -325,17 +326,18 @@ export default function NewBillingCustomerPage() {
   );
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
-      <div className="flex items-center gap-3">
+    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-4 px-3 py-4 sm:space-y-6 sm:px-5 sm:py-6 lg:px-6">
+      <div className="flex min-w-0 items-start gap-3 sm:items-center">
         <Link
           href="/admin/distributor/billing-customers"
-          className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"
+          aria-label="Back to customers"
+          className="mt-0.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-slate-200 p-2 transition hover:bg-slate-50 sm:mt-0"
         >
           <ArrowLeft size={19} />
         </Link>
 
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-tight text-slate-900 sm:text-2xl">
             Add New Customer
           </h1>
           <p className="text-sm text-slate-500">
@@ -345,24 +347,30 @@ export default function NewBillingCustomerPage() {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="break-words rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+        >
           {error}
         </div>
       )}
 
       {success && (
-        <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+        <div
+          role="status"
+          className="break-words rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700"
+        >
           {success}
         </div>
       )}
 
       {loadingProfiles ? (
-        <div className="flex justify-center gap-2 rounded-xl border bg-white p-8 text-sm text-slate-500">
+        <div className="flex min-w-0 items-center justify-center gap-2 rounded-xl border bg-white p-6 text-center text-sm text-slate-500 sm:p-8">
           <Loader2 size={18} className="animate-spin" />
           Loading business profiles...
         </div>
       ) : profiles.length === 0 ? (
-        <div className="rounded-xl border bg-white p-6 text-center">
+        <div className="rounded-xl border bg-white p-5 text-center sm:p-6">
           <p className="font-semibold text-slate-800">
             No Business Profile found.
           </p>
@@ -374,15 +382,18 @@ export default function NewBillingCustomerPage() {
           </Link>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="mb-5 flex items-center gap-2 font-semibold text-slate-900">
+        <form
+          onSubmit={handleSubmit}
+          className="min-w-0 space-y-4 sm:space-y-6"
+        >
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900 sm:mb-5">
               <UserRound size={19} />
               Customer Information
             </h2>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="md:col-span-2">
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="min-w-0 sm:col-span-2">
                 <label className={labelClass}>Business Profile *</label>
                 <select
                   className={inputClass}
@@ -508,7 +519,7 @@ export default function NewBillingCustomerPage() {
 
           {renderAddress("Billing Address", "billingAddress")}
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <label className="flex items-center gap-3 text-sm font-medium text-slate-700">
               <input
                 type="checkbox"
@@ -523,13 +534,13 @@ export default function NewBillingCustomerPage() {
           {!form.sameAsBilling &&
             renderAddress("Shipping Address", "shippingAddress")}
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="mb-5 flex items-center gap-2 font-semibold text-slate-900">
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900 sm:mb-5">
               <Wallet size={19} />
               Account & Credit Details
             </h2>
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className={labelClass}>Opening Balance (₹)</label>
                 <input
@@ -570,7 +581,7 @@ export default function NewBillingCustomerPage() {
                 />
               </div>
 
-              <div className="md:col-span-2">
+              <div className="min-w-0 sm:col-span-2">
                 <label className={labelClass}>Notes</label>
                 <textarea
                   className={inputClass}
@@ -583,10 +594,10 @@ export default function NewBillingCustomerPage() {
             </div>
           </section>
 
-          <div className="flex flex-wrap justify-end gap-3">
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end sm:border-0 sm:pt-0">
             <Link
               href="/admin/distributor/billing-customers"
-              className="rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-medium hover:bg-slate-50"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-medium transition hover:bg-slate-50 sm:w-auto"
             >
               Cancel
             </Link>
@@ -594,7 +605,7 @@ export default function NewBillingCustomerPage() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               {saving ? (
                 <Loader2 size={17} className="animate-spin" />

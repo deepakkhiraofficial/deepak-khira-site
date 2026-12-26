@@ -166,7 +166,7 @@ function MetricCard({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium text-slate-500">{title}</p>
@@ -175,7 +175,7 @@ function MetricCard({
           </p>
           <p className="mt-2 text-xs text-slate-500">{description}</p>
         </div>
-        <div className={`rounded-xl p-3 ${styles[color]}`}>
+        <div className={`shrink-0 rounded-xl p-2.5 sm:p-3 ${styles[color]}`}>
           <Icon size={21} />
         </div>
       </div>
@@ -193,13 +193,17 @@ function SectionHeading({
   icon: React.ElementType;
 }) {
   return (
-    <div className="mb-5 flex items-center gap-3">
+    <div className="mb-4 flex min-w-0 items-start gap-3 sm:mb-5 sm:items-center">
       <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600">
         <Icon size={19} />
       </div>
-      <div>
-        <h2 className="font-semibold text-slate-900">{title}</h2>
-        <p className="text-xs text-slate-500">{subtitle}</p>
+      <div className="min-w-0">
+        <h2 className="break-words text-base font-semibold leading-snug text-slate-900 sm:text-lg">
+          {title}
+        </h2>
+        <p className="mt-0.5 break-words text-xs leading-relaxed text-slate-500 sm:text-sm">
+          {subtitle}
+        </p>
       </div>
     </div>
   );
@@ -346,7 +350,10 @@ export default function StockLedgerReportsPage() {
   }, [report]);
 
   const totals = report?.totals;
-  const movementEntries = Object.entries(totals?.byMovement || {});
+  const movementEntries = Object.entries(totals?.byMovement || {}) as [
+    string,
+    MovementTotal,
+  ][];
 
   const purchaseIn = totals?.byMovement?.PURCHASE?.totalIn || 0;
   const salesOut = totals?.byMovement?.SALE?.totalOut || 0;
@@ -568,16 +575,16 @@ export default function StockLedgerReportsPage() {
   const isLoading = profilesLoading || loading;
 
   return (
-    <main className="min-h-screen bg-slate-50 px-3 py-5 sm:px-6 sm:py-7 lg:px-8">
-      <div className="mx-auto max-w-[1500px] space-y-6">
+    <main className="min-h-screen min-w-0 w-full bg-slate-50 px-3 py-5 sm:px-6 sm:py-7 lg:px-8">
+      <div className="mx-auto w-full min-w-0 max-w-[1500px] space-y-5 sm:space-y-6">
         {/* Header */}
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-blue-600">
               <Building2 size={17} />
               Distributor Management
             </div>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            <h1 className="mt-1 break-words text-xl font-bold tracking-tight text-slate-900 min-[375px]:text-2xl sm:text-3xl">
               Stock Ledger Analytics
             </h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -585,12 +592,12 @@ export default function StockLedgerReportsPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:flex sm:w-auto">
             <button
               type="button"
               onClick={() => void loadReport()}
               disabled={isLoading || !selectedProfileId}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100 disabled:opacity-50"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100 disabled:opacity-50"
             >
               <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
               Refresh
@@ -600,7 +607,7 @@ export default function StockLedgerReportsPage() {
               type="button"
               onClick={() => void handleExport()}
               disabled={!report || loading || exporting}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {exporting ? (
                 <Loader2 size={17} className="animate-spin" />
@@ -613,11 +620,11 @@ export default function StockLedgerReportsPage() {
         </header>
 
         {/* Business Profile */}
-        <section className="rounded-2xl bg-gradient-to-r from-blue-800 to-blue-600 p-5 text-white shadow-md sm:p-6">
+        <section className="min-w-0 overflow-visible rounded-2xl bg-gradient-to-r from-blue-800 to-blue-600 p-4 text-white shadow-md sm:p-6">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-end">
             <div>
               <p className="text-sm text-blue-100">Active Business Profile</p>
-              <h2 className="mt-2 text-xl font-bold sm:text-2xl">
+              <h2 className="mt-2 break-words text-xl font-bold leading-snug sm:text-2xl">
                 {selectedProfile?.tradeName ||
                   selectedProfile?.legalName ||
                   "Select Business Profile"}
@@ -658,7 +665,7 @@ export default function StockLedgerReportsPage() {
         </section>
 
         {/* Date Filters */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <SectionHeading
             title="Report Date Filter"
             subtitle="Select a date range or view all stock movements."
@@ -736,7 +743,7 @@ export default function StockLedgerReportsPage() {
         {report && !loading && !error && (
           <>
             {/* KPI Cards */}
-            <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <section className="grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
               <MetricCard
                 title="Total Stock In"
                 value={formatNumber(report.totals.totalIn)}
@@ -780,7 +787,7 @@ export default function StockLedgerReportsPage() {
             </div>
 
             {/* Daily Chart */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <SectionHeading
                 title="Daily Stock Movement"
                 subtitle="Date-wise incoming and outgoing stock quantities."
@@ -857,54 +864,92 @@ export default function StockLedgerReportsPage() {
             </section>
 
             {/* Movement Summary */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <SectionHeading
                 title="Movement Type Summary"
                 subtitle="Stock quantity grouped by movement type."
                 icon={Activity}
               />
 
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs text-slate-500">
-                    <tr>
-                      <th className="px-3 py-3">Movement</th>
-                      <th className="px-3 py-3 text-right">Stock In</th>
-                      <th className="px-3 py-3 text-right">Stock Out</th>
-                      <th className="px-3 py-3 text-right">Records</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
+              {movementEntries.length === 0 ? (
+                <EmptyState message="No movement summary found." />
+              ) : (
+                <>
+                  <div className="space-y-3 md:hidden">
                     {movementEntries.map(([type, value]) => (
-                      <tr key={type} className="hover:bg-slate-50">
-                        <td className="px-3 py-3 font-medium text-slate-800">
+                      <article
+                        key={type}
+                        className="min-w-0 rounded-xl border border-slate-200 p-3"
+                      >
+                        <p className="break-words text-sm font-semibold text-slate-800">
                           {MOVEMENT_LABELS[type] || type}
-                        </td>
-                        <td className="px-3 py-3 text-right font-semibold text-emerald-700">
-                          {formatNumber(value.totalIn)}
-                        </td>
-                        <td className="px-3 py-3 text-right font-semibold text-rose-700">
-                          {formatNumber(value.totalOut)}
-                        </td>
-                        <td className="px-3 py-3 text-right text-slate-600">
-                          {formatNumber(value.recordCount)}
-                        </td>
-                      </tr>
+                        </p>
+                        <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
+                          <div className="min-w-0">
+                            <p className="text-[11px] text-slate-500">
+                              Stock In
+                            </p>
+                            <p className="mt-1 break-words text-sm font-bold text-emerald-700">
+                              {formatNumber(value.totalIn)}
+                            </p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[11px] text-slate-500">
+                              Stock Out
+                            </p>
+                            <p className="mt-1 break-words text-sm font-bold text-rose-700">
+                              {formatNumber(value.totalOut)}
+                            </p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[11px] text-slate-500">
+                              Records
+                            </p>
+                            <p className="mt-1 break-words text-sm font-semibold text-slate-700">
+                              {formatNumber(value.recordCount)}
+                            </p>
+                          </div>
+                        </div>
+                      </article>
                     ))}
-                    {movementEntries.length === 0 && (
-                      <tr>
-                        <td colSpan={4} className="px-3 py-6">
-                          <EmptyState message="No movement summary found." />
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full min-w-[520px] text-left text-sm">
+                      <thead className="bg-slate-50 text-xs text-slate-500">
+                        <tr>
+                          <th className="px-3 py-3">Movement</th>
+                          <th className="px-3 py-3 text-right">Stock In</th>
+                          <th className="px-3 py-3 text-right">Stock Out</th>
+                          <th className="px-3 py-3 text-right">Records</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {movementEntries.map(([type, value]) => (
+                          <tr key={type} className="hover:bg-slate-50">
+                            <td className="px-3 py-3 font-medium text-slate-800">
+                              {MOVEMENT_LABELS[type] || type}
+                            </td>
+                            <td className="px-3 py-3 text-right font-semibold text-emerald-700">
+                              {formatNumber(value.totalIn)}
+                            </td>
+                            <td className="px-3 py-3 text-right font-semibold text-rose-700">
+                              {formatNumber(value.totalOut)}
+                            </td>
+                            <td className="px-3 py-3 text-right text-slate-600">
+                              {formatNumber(value.recordCount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </section>
 
             {/* Product Summary */}
-            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="p-4 sm:p-5">
                 <SectionHeading
                   title="Product-wise Movement Summary"
@@ -918,81 +963,178 @@ export default function StockLedgerReportsPage() {
                   <EmptyState message="No product movement data found." />
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1150px] text-left text-sm">
-                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                      <tr>
-                        <th className="px-4 py-3">Product</th>
-                        <th className="px-4 py-3 text-right">Opening</th>
-                        <th className="px-4 py-3 text-right">Purchase</th>
-                        <th className="px-4 py-3 text-right">Sales</th>
-                        <th className="px-4 py-3 text-right">
-                          Purchase Return
-                        </th>
-                        <th className="px-4 py-3 text-right">Sales Return</th>
-                        <th className="px-4 py-3 text-right">Adjustment In</th>
-                        <th className="px-4 py-3 text-right">Adjustment Out</th>
-                        <th className="px-4 py-3 text-right">Current Stock</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {report.productSummary.map((item) => (
-                        <tr key={item.productId} className="hover:bg-slate-50">
-                          <td className="px-4 py-3">
-                            <p className="font-semibold text-slate-900">
-                              {item.productName}
+                <>
+                  <div className="space-y-3 px-3 pb-4 md:hidden">
+                    {report.productSummary.map((item) => (
+                      <article
+                        key={item.productId}
+                        className="min-w-0 rounded-xl border border-slate-200 p-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-semibold leading-relaxed text-slate-900">
+                            {item.productName}
+                          </p>
+                          <p className="mt-1 break-words text-xs text-slate-500">
+                            {item.sku || "No SKU"}
+                            {item.brand ? ` · ${item.brand}` : ""}
+                          </p>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-slate-100 pt-3 min-[420px]:grid-cols-3">
+                          <div>
+                            <p className="text-[11px] text-slate-500">
+                              Opening
                             </p>
-                            <p className="mt-1 text-xs text-slate-500">
-                              {item.sku || "No SKU"}
-                              {item.brand ? ` · ${item.brand}` : ""}
+                            <p className="mt-1 text-sm font-semibold text-slate-700">
+                              {formatNumber(item.openingIn)}
                             </p>
-                          </td>
-                          <td className="px-4 py-3 text-right text-slate-700">
-                            {formatNumber(item.openingIn)}
-                          </td>
-                          <td className="px-4 py-3 text-right font-semibold text-emerald-700">
-                            {formatNumber(item.purchaseIn)}
-                          </td>
-                          <td className="px-4 py-3 text-right font-semibold text-rose-700">
-                            {formatNumber(item.salesOut)}
-                          </td>
-                          <td className="px-4 py-3 text-right text-rose-700">
-                            {formatNumber(item.purchaseReturnOut)}
-                          </td>
-                          <td className="px-4 py-3 text-right text-emerald-700">
-                            {formatNumber(item.salesReturnIn)}
-                          </td>
-                          <td className="px-4 py-3 text-right text-emerald-700">
-                            {formatNumber(item.adjustmentIn)}
-                          </td>
-                          <td className="px-4 py-3 text-right text-rose-700">
-                            {formatNumber(item.adjustmentOut)}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <span className="font-bold text-slate-900">
-                              {formatNumber(item.currentStock)}
-                            </span>
-                            <span className="ml-1 text-xs text-slate-500">
-                              {item.unit}
-                            </span>
-                          </td>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-500">
+                              Purchase In
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-emerald-700">
+                              {formatNumber(item.purchaseIn)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-500">
+                              Sales Out
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-rose-700">
+                              {formatNumber(item.salesOut)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-500">
+                              Purchase Return
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-rose-700">
+                              {formatNumber(item.purchaseReturnOut)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-500">
+                              Sales Return
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-emerald-700">
+                              {formatNumber(item.salesReturnIn)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-500">
+                              Adjustment In
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-emerald-700">
+                              {formatNumber(item.adjustmentIn)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-500">
+                              Adjustment Out
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-rose-700">
+                              {formatNumber(item.adjustmentOut)}
+                            </p>
+                          </div>
+                          <div className="rounded-lg bg-slate-50 p-2">
+                            <p className="text-[11px] text-slate-500">
+                              Current Stock
+                            </p>
+                            <p className="mt-1 break-words text-sm font-bold text-slate-900">
+                              {formatNumber(item.currentStock)} {item.unit}
+                            </p>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full min-w-[1150px] text-left text-sm">
+                      <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                        <tr>
+                          <th className="px-4 py-3">Product</th>
+                          <th className="px-4 py-3 text-right">Opening</th>
+                          <th className="px-4 py-3 text-right">Purchase</th>
+                          <th className="px-4 py-3 text-right">Sales</th>
+                          <th className="px-4 py-3 text-right">
+                            Purchase Return
+                          </th>
+                          <th className="px-4 py-3 text-right">Sales Return</th>
+                          <th className="px-4 py-3 text-right">
+                            Adjustment In
+                          </th>
+                          <th className="px-4 py-3 text-right">
+                            Adjustment Out
+                          </th>
+                          <th className="px-4 py-3 text-right">
+                            Current Stock
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {report.productSummary.map((item) => (
+                          <tr
+                            key={item.productId}
+                            className="hover:bg-slate-50"
+                          >
+                            <td className="px-4 py-3">
+                              <p className="break-words font-semibold text-slate-900">
+                                {item.productName}
+                              </p>
+                              <p className="mt-1 break-words text-xs text-slate-500">
+                                {item.sku || "No SKU"}
+                                {item.brand ? ` · ${item.brand}` : ""}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 text-right text-slate-700">
+                              {formatNumber(item.openingIn)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-semibold text-emerald-700">
+                              {formatNumber(item.purchaseIn)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-semibold text-rose-700">
+                              {formatNumber(item.salesOut)}
+                            </td>
+                            <td className="px-4 py-3 text-right text-rose-700">
+                              {formatNumber(item.purchaseReturnOut)}
+                            </td>
+                            <td className="px-4 py-3 text-right text-emerald-700">
+                              {formatNumber(item.salesReturnIn)}
+                            </td>
+                            <td className="px-4 py-3 text-right text-emerald-700">
+                              {formatNumber(item.adjustmentIn)}
+                            </td>
+                            <td className="px-4 py-3 text-right text-rose-700">
+                              {formatNumber(item.adjustmentOut)}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <span className="font-bold text-slate-900">
+                                {formatNumber(item.currentStock)}
+                              </span>
+                              <span className="ml-1 text-xs text-slate-500">
+                                {item.unit}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </section>
 
             {/* Damaged Stock */}
-            <section className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
+            <section className="min-w-0 overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
               <div className="border-b border-amber-100 p-4 sm:p-5">
                 <SectionHeading
                   title="Damaged Stock Report"
                   subtitle="Adjustment-out records whose reason contains damage-related wording."
                   icon={AlertTriangle}
                 />
-                <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
+                <div className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
                   This report uses reason/notes keyword matching. It is not a
                   complete damage register unless damaged stock is recorded with
                   a clear reason.
@@ -1000,65 +1142,107 @@ export default function StockLedgerReportsPage() {
               </div>
 
               <div className="p-4 sm:p-5">
-                <div className="mb-4 flex flex-wrap items-center gap-3">
-                  <div>
-                    <p className="text-xs text-slate-500">
-                      Matching damaged-stock records
-                    </p>
-                    <p className="text-2xl font-bold text-amber-700">
-                      {formatNumber(report.damagedStockReport.totalRecords)}
-                    </p>
-                  </div>
+                <div className="mb-4">
+                  <p className="text-xs text-slate-500">
+                    Matching damaged-stock records
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-amber-700">
+                    {formatNumber(report.damagedStockReport.totalRecords)}
+                  </p>
                 </div>
 
                 {report.damagedStockReport.records.length === 0 ? (
                   <EmptyState message="No damage-related adjustment records found." />
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[650px] text-left text-sm">
-                      <thead className="bg-slate-50 text-xs text-slate-500">
-                        <tr>
-                          <th className="px-3 py-3">Product</th>
-                          <th className="px-3 py-3 text-right">Quantity</th>
-                          <th className="px-3 py-3">Date</th>
-                          <th className="px-3 py-3">Reason</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {report.damagedStockReport.records.map(
-                          (item, index) => (
-                            <tr key={item._id || index}>
-                              <td className="px-3 py-3 font-medium text-slate-800">
-                                {item.product?.name ||
-                                  item.productName ||
-                                  "Unknown Product"}
-                              </td>
-                              <td className="px-3 py-3 text-right font-semibold text-rose-700">
+                  <>
+                    <div className="space-y-3 md:hidden">
+                      {report.damagedStockReport.records.map((item, index) => (
+                        <article
+                          key={item._id || index}
+                          className="min-w-0 rounded-xl border border-amber-100 p-3"
+                        >
+                          <p className="break-words text-sm font-semibold text-slate-800">
+                            {item.product?.name ||
+                              item.productName ||
+                              "Unknown Product"}
+                          </p>
+                          <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
+                            <div>
+                              <p className="text-[11px] text-slate-500">
+                                Quantity
+                              </p>
+                              <p className="mt-1 text-sm font-bold text-rose-700">
                                 {formatNumber(
                                   item.quantityOut ?? item.quantity ?? 0
                                 )}{" "}
                                 {item.unit || ""}
-                              </td>
-                              <td className="px-3 py-3 text-slate-600">
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[11px] text-slate-500">Date</p>
+                              <p className="mt-1 break-words text-sm text-slate-700">
                                 {item.movementDate
                                   ? formatDate(item.movementDate)
                                   : "—"}
-                              </td>
-                              <td className="px-3 py-3 text-slate-600">
-                                {item.reason || item.notes || "—"}
-                              </td>
-                            </tr>
-                          )
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                              </p>
+                            </div>
+                          </div>
+                          <div className="mt-3 border-t border-slate-100 pt-3">
+                            <p className="text-[11px] text-slate-500">Reason</p>
+                            <p className="mt-1 break-words text-sm leading-relaxed text-slate-700">
+                              {item.reason || item.notes || "—"}
+                            </p>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+
+                    <div className="hidden overflow-x-auto md:block">
+                      <table className="w-full min-w-[650px] text-left text-sm">
+                        <thead className="bg-slate-50 text-xs text-slate-500">
+                          <tr>
+                            <th className="px-3 py-3">Product</th>
+                            <th className="px-3 py-3 text-right">Quantity</th>
+                            <th className="px-3 py-3">Date</th>
+                            <th className="px-3 py-3">Reason</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {report.damagedStockReport.records.map(
+                            (item, index) => (
+                              <tr key={item._id || index}>
+                                <td className="px-3 py-3 font-medium text-slate-800">
+                                  {item.product?.name ||
+                                    item.productName ||
+                                    "Unknown Product"}
+                                </td>
+                                <td className="px-3 py-3 text-right font-semibold text-rose-700">
+                                  {formatNumber(
+                                    item.quantityOut ?? item.quantity ?? 0
+                                  )}{" "}
+                                  {item.unit || ""}
+                                </td>
+                                <td className="px-3 py-3 text-slate-600">
+                                  {item.movementDate
+                                    ? formatDate(item.movementDate)
+                                    : "—"}
+                                </td>
+                                <td className="max-w-sm whitespace-normal break-words px-3 py-3 text-slate-600">
+                                  {item.reason || item.notes || "—"}
+                                </td>
+                              </tr>
+                            )
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             </section>
 
             {/* All Adjustment Out */}
-            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="p-4 sm:p-5">
                 <SectionHeading
                   title="Stock Adjustment Out Report"
@@ -1073,45 +1257,93 @@ export default function StockLedgerReportsPage() {
                 {report.adjustmentOutReport.records.length === 0 ? (
                   <EmptyState message="No stock-out adjustments found." />
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[650px] text-left text-sm">
-                      <thead className="bg-slate-50 text-xs text-slate-500">
-                        <tr>
-                          <th className="px-3 py-3">Product</th>
-                          <th className="px-3 py-3 text-right">Quantity Out</th>
-                          <th className="px-3 py-3">Date</th>
-                          <th className="px-3 py-3">Reason / Notes</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {report.adjustmentOutReport.records.map(
-                          (item, index) => (
-                            <tr key={item._id || index}>
-                              <td className="px-3 py-3 font-medium text-slate-800">
-                                {item.product?.name ||
-                                  item.productName ||
-                                  "Unknown Product"}
-                              </td>
-                              <td className="px-3 py-3 text-right font-semibold text-rose-700">
+                  <>
+                    <div className="space-y-3 md:hidden">
+                      {report.adjustmentOutReport.records.map((item, index) => (
+                        <article
+                          key={item._id || index}
+                          className="min-w-0 rounded-xl border border-slate-200 p-3"
+                        >
+                          <p className="break-words text-sm font-semibold text-slate-800">
+                            {item.product?.name ||
+                              item.productName ||
+                              "Unknown Product"}
+                          </p>
+                          <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
+                            <div>
+                              <p className="text-[11px] text-slate-500">
+                                Quantity Out
+                              </p>
+                              <p className="mt-1 text-sm font-bold text-rose-700">
                                 {formatNumber(
                                   item.quantityOut ?? item.quantity ?? 0
                                 )}{" "}
                                 {item.unit || ""}
-                              </td>
-                              <td className="px-3 py-3 text-slate-600">
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[11px] text-slate-500">Date</p>
+                              <p className="mt-1 break-words text-sm text-slate-700">
                                 {item.movementDate
                                   ? formatDate(item.movementDate)
                                   : "—"}
-                              </td>
-                              <td className="px-3 py-3 text-slate-600">
-                                {item.reason || item.notes || "—"}
-                              </td>
-                            </tr>
-                          )
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                              </p>
+                            </div>
+                          </div>
+                          <div className="mt-3 border-t border-slate-100 pt-3">
+                            <p className="text-[11px] text-slate-500">
+                              Reason / Notes
+                            </p>
+                            <p className="mt-1 break-words text-sm leading-relaxed text-slate-700">
+                              {item.reason || item.notes || "—"}
+                            </p>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+
+                    <div className="hidden overflow-x-auto md:block">
+                      <table className="w-full min-w-[650px] text-left text-sm">
+                        <thead className="bg-slate-50 text-xs text-slate-500">
+                          <tr>
+                            <th className="px-3 py-3">Product</th>
+                            <th className="px-3 py-3 text-right">
+                              Quantity Out
+                            </th>
+                            <th className="px-3 py-3">Date</th>
+                            <th className="px-3 py-3">Reason / Notes</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {report.adjustmentOutReport.records.map(
+                            (item, index) => (
+                              <tr key={item._id || index}>
+                                <td className="px-3 py-3 font-medium text-slate-800">
+                                  {item.product?.name ||
+                                    item.productName ||
+                                    "Unknown Product"}
+                                </td>
+                                <td className="px-3 py-3 text-right font-semibold text-rose-700">
+                                  {formatNumber(
+                                    item.quantityOut ?? item.quantity ?? 0
+                                  )}{" "}
+                                  {item.unit || ""}
+                                </td>
+                                <td className="px-3 py-3 text-slate-600">
+                                  {item.movementDate
+                                    ? formatDate(item.movementDate)
+                                    : "—"}
+                                </td>
+                                <td className="max-w-sm whitespace-normal break-words px-3 py-3 text-slate-600">
+                                  {item.reason || item.notes || "—"}
+                                </td>
+                              </tr>
+                            )
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             </section>

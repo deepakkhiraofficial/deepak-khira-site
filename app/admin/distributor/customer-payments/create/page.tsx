@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -140,20 +139,18 @@ export default function CreateCustomerPaymentPage() {
       try {
         setProfilesLoading(true);
 
-        const response = await fetch(
-          "/api/admin/billing/business-profile",
-          {
-            credentials: "include",
-            cache: "no-store",
-            signal: controller.signal,
-          }
-        );
+        const response = await fetch("/api/admin/billing/business-profile", {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
 
-        const result: ApiResponse<BusinessProfile[]> =
-          await response.json();
+        const result: ApiResponse<BusinessProfile[]> = await response.json();
 
         if (!response.ok || !result.success) {
-          throw new Error(result.message || "Unable to load business profiles.");
+          throw new Error(
+            result.message || "Unable to load business profiles."
+          );
         }
 
         const activeProfiles = (result.data || []).filter(
@@ -279,8 +276,7 @@ export default function CreateCustomerPaymentPage() {
           }
         );
 
-        const result: ApiResponse<OutstandingResponse> =
-          await response.json();
+        const result: ApiResponse<OutstandingResponse> = await response.json();
 
         if (!response.ok || !result.success) {
           throw new Error(
@@ -290,9 +286,7 @@ export default function CreateCustomerPaymentPage() {
 
         setCustomer(result.data.customer);
         setInvoices(result.data.invoices || []);
-        setTotalOutstanding(
-          Number(result.data.summary?.totalOutstanding || 0)
-        );
+        setTotalOutstanding(Number(result.data.summary?.totalOutstanding || 0));
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
 
@@ -350,10 +344,7 @@ export default function CreateCustomerPaymentPage() {
     totalOutstanding
   );
 
-  const estimatedAdvance = Math.max(
-    0,
-    paymentAmount - totalOutstanding
-  );
+  const estimatedAdvance = Math.max(0, paymentAmount - totalOutstanding);
 
   const isValidAmount =
     Number.isFinite(paymentAmount) &&
@@ -418,32 +409,27 @@ export default function CreateCustomerPaymentPage() {
     try {
       setSubmitting(true);
 
-      const response = await fetch(
-        "/api/admin/distributor/customer-payments",
-        {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            businessProfileId: profileId,
-            customerId,
-            amount: paymentAmount,
-            paymentDate,
-            paymentMode,
-            transactionReference: transactionReference.trim(),
-            notes: notes.trim(),
-          }),
-        }
-      );
+      const response = await fetch("/api/admin/distributor/customer-payments", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          businessProfileId: profileId,
+          customerId,
+          amount: paymentAmount,
+          paymentDate,
+          paymentMode,
+          transactionReference: transactionReference.trim(),
+          notes: notes.trim(),
+        }),
+      });
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Unable to record customer payment."
-        );
+        throw new Error(result.message || "Unable to record customer payment.");
       }
 
       const paymentId = result.data?.payment?._id;
@@ -470,17 +456,14 @@ export default function CreateCustomerPaymentPage() {
     }
   }
 
-  const selectedProfile = profiles.find(
-    (profile) => profile._id === profileId
-  );
+  const selectedProfile = profiles.find((profile) => profile._id === profileId);
 
   return (
-    <main className="min-h-screen bg-slate-50 px-3 py-5 sm:px-6 sm:py-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-
+    <main className="min-h-screen w-full min-w-0 bg-slate-50 px-3 py-4 sm:px-6 sm:py-8">
+      <div className="mx-auto w-full min-w-0 max-w-6xl space-y-5 sm:space-y-6">
         {/* Header */}
-        <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <section className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <Link
               href={`/admin/distributor/customer-payments?businessProfileId=${encodeURIComponent(profileId)}`}
               className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-600"
@@ -489,23 +472,24 @@ export default function CreateCustomerPaymentPage() {
               Back to Payments
             </Link>
 
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-700 sm:h-12 sm:w-12">
                 <Wallet size={24} />
               </div>
 
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              <div className="min-w-0">
+                <h1 className="break-words text-xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                   Receive Customer Payment
                 </h1>
-                <p className="mt-1 text-sm text-slate-500">
-                  Record collections, clear outstanding bills and manage advances.
+                <p className="mt-1 text-sm leading-5 text-slate-500">
+                  Record collections, clear outstanding bills and manage
+                  advances.
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs font-semibold text-blue-700">
+          <div className="flex w-fit max-w-full items-start gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-3 text-xs font-semibold leading-5 text-blue-700 sm:px-4">
             <CheckCircle2 size={16} />
             Secure business-scoped payment
           </div>
@@ -528,7 +512,7 @@ export default function CreateCustomerPaymentPage() {
               setCustomers([]);
             }}
             disabled={profilesLoading || profiles.length === 0}
-            className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-800 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 disabled:opacity-50 sm:max-w-md"
+            className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-base font-semibold text-slate-800 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 disabled:opacity-50 sm:max-w-md sm:text-sm"
           >
             {profiles.length === 0 && (
               <option value="">No business profile available</option>
@@ -563,7 +547,6 @@ export default function CreateCustomerPaymentPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
-
           {/* Customer selection */}
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-100 px-4 py-4 sm:px-5">
@@ -580,8 +563,8 @@ export default function CreateCustomerPaymentPage() {
               </div>
             </div>
 
-            <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-2">
-              <div>
+            <div className="grid min-w-0 gap-4 p-4 sm:p-5 lg:grid-cols-2">
+              <div className="min-w-0">
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Search Customer
                 </label>
@@ -592,11 +575,11 @@ export default function CreateCustomerPaymentPage() {
                   onChange={(event) => setCustomerSearch(event.target.value)}
                   placeholder="Customer name, shop or phone..."
                   disabled={!profileId || customersLoading}
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-base outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100 sm:text-sm"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Customer <span className="text-rose-500">*</span>
                 </label>
@@ -610,7 +593,7 @@ export default function CreateCustomerPaymentPage() {
                     setError("");
                   }}
                   disabled={!profileId || customersLoading}
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 disabled:opacity-50"
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-base font-semibold text-slate-800 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 disabled:opacity-50 sm:text-sm"
                 >
                   <option value="">
                     {customersLoading
@@ -637,10 +620,10 @@ export default function CreateCustomerPaymentPage() {
             </div>
 
             {customer && (
-              <div className="mx-4 mb-4 rounded-xl border border-blue-100 bg-blue-50/60 p-4 sm:mx-5 sm:mb-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="font-bold text-slate-900">
+              <div className="mx-3 mb-4 min-w-0 rounded-xl border border-blue-100 bg-blue-50/60 p-3 sm:mx-5 sm:mb-5 sm:p-4">
+                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="break-words font-bold text-slate-900">
                       {customer.customerName}
                     </p>
                     {customer.businessName && (
@@ -655,7 +638,7 @@ export default function CreateCustomerPaymentPage() {
                     )}
                   </div>
 
-                  <div className="rounded-xl border border-white bg-white px-4 py-3">
+                  <div className="w-full min-w-0 rounded-xl border border-white bg-white px-4 py-3 sm:w-auto sm:min-w-[220px]">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Customer Ledger Balance
                     </p>
@@ -676,10 +659,10 @@ export default function CreateCustomerPaymentPage() {
           </section>
 
           {/* Outstanding invoices */}
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-col gap-2 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex min-w-0 flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
                   <FileText size={18} />
                 </div>
                 <div>
@@ -697,7 +680,7 @@ export default function CreateCustomerPaymentPage() {
                   type="button"
                   onClick={() => void loadOutstanding(customerId)}
                   disabled={outstandingLoading}
-                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
                 >
                   <RefreshCw
                     size={14}
@@ -729,7 +712,61 @@ export default function CreateCustomerPaymentPage() {
               </div>
             ) : (
               <>
-                <div className="overflow-x-auto">
+                {/* Mobile invoice cards */}
+                <div className="grid min-w-0 gap-3 p-3 sm:p-4 md:hidden">
+                  {invoices.map((invoice, index) => (
+                    <article
+                      key={invoice._id}
+                      className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+                    >
+                      <div className="flex min-w-0 items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="break-all text-sm font-bold text-blue-700">
+                            {invoice.invoiceNumber}
+                          </p>
+                          {index === 0 && (
+                            <span className="mt-1 inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                              FIFO FIRST
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 text-right text-xs text-slate-500">
+                          {formatDate(invoice.invoiceDate)}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-medium text-slate-400">
+                            Invoice Total
+                          </p>
+                          <p className="mt-1 break-words text-sm font-semibold text-slate-700">
+                            {formatCurrency(invoice.grandTotal)}
+                          </p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-medium text-slate-400">
+                            Paid
+                          </p>
+                          <p className="mt-1 break-words text-sm font-semibold text-emerald-700">
+                            {formatCurrency(invoice.amountPaid)}
+                          </p>
+                        </div>
+                        <div className="col-span-2 min-w-0 rounded-lg bg-rose-50 px-3 py-2">
+                          <p className="text-[11px] font-semibold text-rose-600">
+                            Balance Due
+                          </p>
+                          <p className="mt-1 break-words text-base font-bold text-slate-900">
+                            {formatCurrency(invoice.balanceDue)}
+                          </p>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {/* Tablet and desktop invoice table */}
+                <div className="hidden w-full overflow-x-auto md:block">
                   <table className="w-full min-w-[680px] text-left">
                     <thead className="bg-slate-50">
                       <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -771,15 +808,15 @@ export default function CreateCustomerPaymentPage() {
                   </table>
                 </div>
 
-                <div className="flex flex-col gap-2 border-t border-slate-100 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div className="flex min-w-0 flex-col gap-2 border-t border-slate-100 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                   <span className="text-sm text-slate-500">
                     {invoices.length} outstanding invoice(s)
                   </span>
-                  <div className="text-right">
+                  <div className="text-left sm:text-right">
                     <p className="text-xs font-semibold text-slate-500">
                       Total Outstanding
                     </p>
-                    <p className="text-xl font-bold text-slate-900">
+                    <p className="break-words text-xl font-bold text-slate-900">
                       {formatCurrency(totalOutstanding)}
                     </p>
                   </div>
@@ -820,7 +857,8 @@ export default function CreateCustomerPaymentPage() {
                   className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-lg font-bold text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
                 />
                 <p className="mt-1 text-xs text-slate-400">
-                  Payment can exceed outstanding balance; excess becomes advance.
+                  Payment can exceed outstanding balance; excess becomes
+                  advance.
                 </p>
               </div>
 
@@ -838,7 +876,7 @@ export default function CreateCustomerPaymentPage() {
                     required
                     value={paymentDate}
                     onChange={(event) => setPaymentDate(event.target.value)}
-                    className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                    className="h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-base outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 sm:text-sm"
                   />
                 </div>
               </div>
@@ -851,7 +889,7 @@ export default function CreateCustomerPaymentPage() {
                   required
                   value={paymentMode}
                   onChange={(event) => setPaymentMode(event.target.value)}
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  className="h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-4 text-base outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 sm:text-sm"
                 >
                   {PAYMENT_MODES.map((mode) => (
                     <option key={mode.value} value={mode.value}>
@@ -873,7 +911,7 @@ export default function CreateCustomerPaymentPage() {
                     setTransactionReference(event.target.value)
                   }
                   placeholder="UPI ID, UTR or cheque number"
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  className="h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-4 text-base outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 sm:text-sm"
                 />
               </div>
 
@@ -887,7 +925,7 @@ export default function CreateCustomerPaymentPage() {
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
                   placeholder="Optional payment remarks..."
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  className="w-full min-w-0 rounded-xl border border-slate-200 bg-white px-4 py-3 text-base outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 sm:text-sm"
                 />
                 <p className="mt-1 text-right text-[11px] text-slate-400">
                   {notes.length}/2000
@@ -898,9 +936,12 @@ export default function CreateCustomerPaymentPage() {
 
           {/* Allocation preview */}
           <section className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4 sm:p-5">
-            <h2 className="font-bold text-slate-900">Payment Allocation Preview</h2>
+            <h2 className="font-bold text-slate-900">
+              Payment Allocation Preview
+            </h2>
             <p className="mt-1 text-xs text-slate-500">
-              This is an estimate. Final allocation is calculated and verified by the server.
+              This is an estimate. Final allocation is calculated and verified
+              by the server.
             </p>
 
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -949,7 +990,7 @@ export default function CreateCustomerPaymentPage() {
               type="button"
               onClick={resetForm}
               disabled={submitting}
-              className="h-12 rounded-xl border border-slate-200 bg-white px-6 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              className="h-12 w-full rounded-xl border border-slate-200 bg-white px-6 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
             >
               Reset Form
             </button>
@@ -957,7 +998,7 @@ export default function CreateCustomerPaymentPage() {
             <button
               type="submit"
               disabled={!canSubmit}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-7 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-7 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
               {submitting ? (
                 <>
@@ -975,15 +1016,15 @@ export default function CreateCustomerPaymentPage() {
           </div>
 
           {success && (
-            <p className="text-sm font-semibold text-emerald-700">
-              {success}
-            </p>
+            <p className="text-sm font-semibold text-emerald-700">{success}</p>
           )}
         </form>
 
-        <div className="flex items-start gap-2 rounded-xl border border-amber-100 bg-amber-50 p-4 text-xs leading-5 text-amber-800">
+        <div className="flex min-w-0 items-start gap-2 rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs leading-5 text-amber-800 sm:p-4">
           <CircleAlert size={16} className="mt-0.5 shrink-0" />
-          Payment submit करने पर receipt number generate होगा और customer ledger तथा invoice balances update होंगे। एक ही payment को दोबारा submit न करें।
+          Payment submit करने पर receipt number generate होगा और customer ledger
+          तथा invoice balances update होंगे। एक ही payment को दोबारा submit न
+          करें।
         </div>
       </div>
     </main>

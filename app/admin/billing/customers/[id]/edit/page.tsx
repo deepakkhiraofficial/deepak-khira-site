@@ -16,6 +16,35 @@ type Address = {
   country: string;
 };
 
+type BusinessProfile = {
+  _id: string;
+  legalName?: string;
+  tradeName?: string;
+  businessName?: string;
+};
+
+type CustomerForm = {
+  businessProfileId: string;
+  customerType: "REGISTERED" | "UNREGISTERED";
+  customerName: string;
+  businessName: string;
+  gstin: string;
+  phone: string;
+  alternatePhone: string;
+  email: string;
+  billingAddress: Address;
+  shippingAddress: Address;
+  sameAsBilling: boolean;
+  openingBalance: number | string;
+  balanceType: "RECEIVABLE" | "PAYABLE";
+  creditLimit: number | string;
+  notes: string;
+};
+
+type CustomerRecord = Omit<Partial<CustomerForm>, "businessProfileId"> & {
+  businessProfileId?: string | { _id: string } | null;
+};
+
 const emptyAddress: Address = {
   addressLine1: "",
   addressLine2: "",
@@ -35,9 +64,11 @@ export default function EditCustomerPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [businessProfiles, setBusinessProfiles] = useState<any[]>([]);
+  const [businessProfiles, setBusinessProfiles] = useState<BusinessProfile[]>(
+    []
+  );
 
-  const [form, setForm] = useState<any>({
+  const [form, setForm] = useState<CustomerForm>({
     businessProfileId: "",
     customerType: "UNREGISTERED",
     customerName: "",
@@ -82,17 +113,23 @@ export default function EditCustomerPage() {
           );
         }
 
-        const customer = customerResult.data;
+        const customer = customerResult.data as CustomerRecord;
 
         // setBusinessProfiles(profileResult.data?.profiles || []);
         setBusinessProfiles(
-          Array.isArray(profileResult.data) ? profileResult.data : []
+          Array.isArray(profileResult.data)
+            ? (profileResult.data as BusinessProfile[])
+            : []
         );
 
+        const businessProfileId = customer.businessProfileId;
+        const normalizedBusinessProfileId =
+          typeof businessProfileId === "string"
+            ? businessProfileId
+            : businessProfileId?._id || "";
+
         setForm({
-          businessProfileId: String(
-            customer.businessProfileId?._id || customer.businessProfileId || ""
-          ),
+          businessProfileId: normalizedBusinessProfileId,
           customerType: customer.customerType || "UNREGISTERED",
           customerName: customer.customerName || "",
           businessName: customer.businessName || "",
@@ -126,16 +163,19 @@ export default function EditCustomerPage() {
     if (id) loadData();
   }, [id]);
 
-  const updateField = (name: string, value: any) => {
-    setForm((prev: any) => ({ ...prev, [name]: value }));
+  const updateField = <K extends keyof CustomerForm>(
+    name: K,
+    value: CustomerForm[K]
+  ) => {
+    setForm((prev) => ({ ...prev, [name]: value }));
   };
 
   const updateAddress = (
     type: "billingAddress" | "shippingAddress",
-    name: string,
+    name: keyof Address,
     value: string
   ) => {
-    setForm((prev: any) => ({
+    setForm((prev) => ({
       ...prev,
       [type]: {
         ...prev[type],
@@ -177,7 +217,7 @@ export default function EditCustomerPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-60 items-center justify-center gap-2 text-slate-500">
+      <div className="flex min-h-60 items-center justify-center gap-2 px-4 text-center text-slate-500">
         <RefreshCw className="animate-spin" size={18} />
         Loading customer...
       </div>
@@ -185,35 +225,39 @@ export default function EditCustomerPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <div className="flex items-center gap-3">
+    <main className="mx-auto w-full min-w-0 max-w-5xl space-y-4 px-3 py-4 sm:space-y-6 sm:px-5 sm:py-6 lg:px-6">
+      <div className="flex min-w-0 items-center gap-3">
         <Link
           href="/admin/distributor/billing-customers"
-          className="rounded-xl border border-slate-200 p-2 hover:bg-slate-50"
+          aria-label="Back to customers"
+          className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 p-2 transition hover:bg-slate-50"
         >
           <ArrowLeft size={19} />
         </Link>
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-blue-600">
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600 sm:text-xs">
             GST Billing / Customers
           </p>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">
+          <h1 className="mt-1 break-words text-xl font-bold leading-tight text-slate-900 sm:text-2xl">
             Edit Customer
           </h1>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700 sm:p-4"
+        >
           {error}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+      <form onSubmit={handleSubmit} className="min-w-0 space-y-4 sm:space-y-6">
+        <section className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <h2 className="font-bold text-slate-900">Basic Information</h2>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-4 min-[520px]:grid-cols-2">
             <Field label="Business Profile">
               <select
                 required
@@ -221,7 +265,7 @@ export default function EditCustomerPage() {
                 onChange={(e) =>
                   updateField("businessProfileId", e.target.value)
                 }
-                className="field"
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               >
                 <option value="">Select Business Profile</option>
                 {businessProfiles.map((profile) => (
@@ -237,8 +281,13 @@ export default function EditCustomerPage() {
             <Field label="Customer Type">
               <select
                 value={form.customerType}
-                onChange={(e) => updateField("customerType", e.target.value)}
-                className="field"
+                onChange={(e) =>
+                  updateField(
+                    "customerType",
+                    e.target.value as CustomerForm["customerType"]
+                  )
+                }
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               >
                 <option value="UNREGISTERED">Unregistered</option>
                 <option value="REGISTERED">GST Registered</option>
@@ -250,7 +299,7 @@ export default function EditCustomerPage() {
                 required
                 value={form.customerName}
                 onChange={(e) => updateField("customerName", e.target.value)}
-                className="field"
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               />
             </Field>
 
@@ -258,7 +307,7 @@ export default function EditCustomerPage() {
               <input
                 value={form.businessName}
                 onChange={(e) => updateField("businessName", e.target.value)}
-                className="field"
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               />
             </Field>
 
@@ -269,7 +318,7 @@ export default function EditCustomerPage() {
                   updateField("gstin", e.target.value.toUpperCase())
                 }
                 maxLength={15}
-                className="field"
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               />
             </Field>
 
@@ -279,7 +328,7 @@ export default function EditCustomerPage() {
                 maxLength={10}
                 value={form.phone}
                 onChange={(e) => updateField("phone", e.target.value)}
-                className="field"
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               />
             </Field>
 
@@ -287,7 +336,7 @@ export default function EditCustomerPage() {
               <input
                 value={form.alternatePhone}
                 onChange={(e) => updateField("alternatePhone", e.target.value)}
-                className="field"
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               />
             </Field>
 
@@ -296,7 +345,7 @@ export default function EditCustomerPage() {
                 type="email"
                 value={form.email}
                 onChange={(e) => updateField("email", e.target.value)}
-                className="field"
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               />
             </Field>
           </div>
@@ -310,10 +359,11 @@ export default function EditCustomerPage() {
           }
         />
 
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
-          <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+        <section className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <label className="flex min-w-0 items-start gap-2 text-sm font-medium leading-5 text-slate-700">
             <input
               type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0"
               checked={form.sameAsBilling}
               onChange={(e) => updateField("sameAsBilling", e.target.checked)}
             />
@@ -331,10 +381,10 @@ export default function EditCustomerPage() {
           )}
         </section>
 
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+        <section className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <h2 className="font-bold text-slate-900">Opening Balance & Credit</h2>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-4 min-[520px]:grid-cols-2">
             <Field label="Opening Balance">
               <input
                 type="number"
@@ -342,15 +392,20 @@ export default function EditCustomerPage() {
                 step="0.01"
                 value={form.openingBalance}
                 onChange={(e) => updateField("openingBalance", e.target.value)}
-                className="field"
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               />
             </Field>
 
             <Field label="Balance Type">
               <select
                 value={form.balanceType}
-                onChange={(e) => updateField("balanceType", e.target.value)}
-                className="field"
+                onChange={(e) =>
+                  updateField(
+                    "balanceType",
+                    e.target.value as CustomerForm["balanceType"]
+                  )
+                }
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               >
                 <option value="RECEIVABLE">Receivable</option>
                 <option value="PAYABLE">Payable</option>
@@ -364,7 +419,7 @@ export default function EditCustomerPage() {
                 step="0.01"
                 value={form.creditLimit}
                 onChange={(e) => updateField("creditLimit", e.target.value)}
-                className="field"
+                className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
               />
             </Field>
           </div>
@@ -374,15 +429,15 @@ export default function EditCustomerPage() {
               rows={3}
               value={form.notes}
               onChange={(e) => updateField("notes", e.target.value)}
-              className="field"
+              className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
             />
           </Field>
         </section>
 
-        <div className="flex flex-wrap justify-end gap-3">
+        <div className="flex flex-col-reverse gap-2 min-[420px]:flex-row min-[420px]:justify-end min-[420px]:gap-3">
           <Link
             href="/admin/distributor/billing-customers"
-            className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 min-[420px]:w-auto min-[420px]:px-5"
           >
             Cancel
           </Link>
@@ -390,7 +445,7 @@ export default function EditCustomerPage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 min-[420px]:w-auto min-[420px]:px-6"
           >
             {saving ? (
               <RefreshCw size={17} className="animate-spin" />
@@ -401,7 +456,7 @@ export default function EditCustomerPage() {
           </button>
         </div>
       </form>
-    </div>
+    </main>
   );
 }
 
@@ -413,8 +468,10 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="block space-y-1.5">
-      <span className="text-sm font-semibold text-slate-700">{label}</span>
+    <label className="block min-w-0 space-y-1.5">
+      <span className="block break-words text-sm font-semibold text-slate-700">
+        {label}
+      </span>
       {children}
     </label>
   );
@@ -427,7 +484,7 @@ function AddressSection({
 }: {
   title: string;
   address: Address;
-  onChange: (name: string, value: string) => void;
+  onChange: (name: keyof Address, value: string) => void;
 }) {
   const fields: { name: keyof Address; label: string }[] = [
     { name: "addressLine1", label: "Address Line 1" },
@@ -441,15 +498,15 @@ function AddressSection({
   ];
 
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
-      <h2 className="font-bold text-slate-900">{title}</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
+    <section className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      <h2 className="break-words font-bold text-slate-900">{title}</h2>
+      <div className="grid min-w-0 grid-cols-1 gap-4 min-[520px]:grid-cols-2">
         {fields.map((field) => (
           <Field key={field.name} label={field.label}>
             <input
               value={address[field.name] || ""}
               onChange={(e) => onChange(field.name, e.target.value)}
-              className="field"
+              className="field min-h-11 w-full min-w-0 text-base sm:text-sm"
             />
           </Field>
         ))}

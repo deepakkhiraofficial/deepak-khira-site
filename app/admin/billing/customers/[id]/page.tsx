@@ -15,7 +15,6 @@ import {
   FileText,
   CreditCard,
   Wallet,
-  Hash,
 } from "lucide-react";
 
 type Address = {
@@ -95,9 +94,11 @@ export default function CustomerDetailsPage() {
         setCustomer(customerData);
 
         if (profileResponse.ok && profileResult.success) {
-          const profiles = Array.isArray(profileResult.data)
-            ? profileResult.data
-            : [];
+          const profiles: {
+            _id: string;
+            legalName?: string;
+            tradeName?: string;
+          }[] = Array.isArray(profileResult.data) ? profileResult.data : [];
 
           const profileId =
             typeof customerData.businessProfileId === "object"
@@ -105,7 +106,7 @@ export default function CustomerDetailsPage() {
               : customerData.businessProfileId;
 
           const profile = profiles.find(
-            (item: any) => String(item._id) === String(profileId)
+            (item) => String(item._id) === String(profileId)
           );
 
           setBusinessName(
@@ -134,7 +135,7 @@ export default function CustomerDetailsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-72 items-center justify-center gap-2 text-sm text-slate-500">
+      <div className="flex min-h-64 items-center justify-center gap-2 px-4 text-center text-sm text-slate-500 sm:min-h-72">
         <RefreshCw size={18} className="animate-spin" />
         Loading customer details...
       </div>
@@ -143,7 +144,7 @@ export default function CustomerDetailsPage() {
 
   if (error || !customer) {
     return (
-      <div className="mx-auto max-w-4xl rounded-2xl border border-red-200 bg-red-50 p-6">
+      <div className="mx-auto w-full max-w-4xl rounded-2xl border border-red-200 bg-red-50 p-4 sm:p-6">
         <p className="font-semibold text-red-700">
           {error || "Customer not found."}
         </p>
@@ -180,25 +181,26 @@ export default function CustomerDetailsPage() {
     : "—";
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <main className="mx-auto w-full min-w-0 max-w-7xl space-y-4 px-3 py-4 sm:space-y-6 sm:px-5 sm:py-6 lg:px-6">
       {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="flex items-start gap-3">
+      <div className="flex min-w-0 flex-col justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
+        <div className="flex min-w-0 items-start gap-2 sm:gap-3">
           <Link
             href="/admin/distributor/billing-customers"
-            className="mt-1 rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
+            aria-label="Back to customers"
+            className="mt-1 inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-50"
           >
             <ArrowLeft size={19} />
           </Link>
 
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-blue-600">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600 sm:text-xs">
               GST Billing / Customers / Details
             </p>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900 sm:text-3xl">
+            <h1 className="mt-1 break-words text-xl font-bold leading-tight text-slate-900 sm:text-2xl lg:text-3xl">
               Customer Details
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm leading-5 text-slate-500">
               Complete customer profile and account information.
             </p>
           </div>
@@ -206,7 +208,7 @@ export default function CustomerDetailsPage() {
 
         <Link
           href={`/admin/distributor/billing-customers/${customer._id}/edit`}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700"
+          className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 sm:w-auto sm:px-5"
         >
           <Pencil size={17} />
           Edit Customer
@@ -214,15 +216,15 @@ export default function CustomerDetailsPage() {
       </div>
 
       {/* Customer Profile */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <div className="flex min-w-0 flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 sm:h-16 sm:w-16 sm:rounded-2xl">
               <UserRound size={32} />
             </div>
 
-            <div>
-              <h2 className="text-xl font-bold text-slate-900">
+            <div className="min-w-0">
+              <h2 className="break-words text-lg font-bold text-slate-900 sm:text-xl">
                 {customer.customerName}
               </h2>
               <p className="mt-1 text-sm text-slate-500">
@@ -248,7 +250,7 @@ export default function CustomerDetailsPage() {
             </div>
           </div>
 
-          <div className="rounded-xl bg-slate-50 p-4">
+          <div className="min-w-0 rounded-xl bg-slate-50 p-3 sm:p-4">
             <p className="text-xs text-slate-500">Customer ID</p>
             <p className="mt-1 break-all font-mono text-sm font-semibold text-slate-800">
               {customer._id}
@@ -258,7 +260,7 @@ export default function CustomerDetailsPage() {
       </section>
 
       {/* Account Summary */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-3 sm:gap-4">
         <SummaryCard
           icon={<Wallet size={21} />}
           title="Opening Balance"
@@ -284,13 +286,13 @@ export default function CustomerDetailsPage() {
       </div>
 
       {/* Basic Information */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <SectionTitle
           icon={<UserRound size={19} />}
           title="Basic Information"
         />
 
-        <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid min-w-0 grid-cols-1 gap-4 min-[520px]:grid-cols-2 lg:mt-5 lg:grid-cols-3 sm:gap-5">
           <Info label="Customer Name" value={customer.customerName} />
           <Info label="Business Name" value={customer.businessName} />
           <Info label="Customer Type" value={customer.customerType} />
@@ -301,10 +303,10 @@ export default function CustomerDetailsPage() {
       </section>
 
       {/* Contact Information */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <SectionTitle icon={<Phone size={19} />} title="Contact Information" />
 
-        <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid min-w-0 grid-cols-1 gap-4 min-[520px]:grid-cols-2 lg:mt-5 lg:grid-cols-3 sm:gap-5">
           <Info
             label="Mobile Number"
             value={customer.phone}
@@ -324,7 +326,7 @@ export default function CustomerDetailsPage() {
       </section>
 
       {/* Addresses */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2 sm:gap-5">
         <AddressCard
           title="Billing Address"
           address={billing}
@@ -340,10 +342,10 @@ export default function CustomerDetailsPage() {
       </div>
 
       {/* Account Details */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <SectionTitle icon={<FileText size={19} />} title="Account Details" />
 
-        <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid min-w-0 grid-cols-1 gap-4 min-[520px]:grid-cols-2 lg:mt-5 lg:grid-cols-3 sm:gap-5">
           <Info
             label="Opening Balance"
             value={`₹${Number(customer.openingBalance || 0).toFixed(2)}`}
@@ -369,10 +371,10 @@ export default function CustomerDetailsPage() {
       </section>
 
       {/* Footer */}
-      <div className="flex justify-between gap-3">
+      <div className="flex flex-col-reverse gap-2 min-[420px]:flex-row min-[420px]:items-center min-[420px]:justify-between sm:gap-3">
         <Link
           href="/admin/distributor/billing-customers"
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 min-[420px]:w-auto min-[420px]:px-5"
         >
           <ArrowLeft size={16} />
           Back to Customers
@@ -380,13 +382,13 @@ export default function CustomerDetailsPage() {
 
         <Link
           href={`/admin/distributor/billing-customers/${customer._id}/edit`}
-          className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-blue-700 min-[420px]:w-auto min-[420px]:px-5"
         >
           <Pencil size={16} />
           Edit
         </Link>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -398,9 +400,9 @@ function SectionTitle({
   title: string;
 }) {
   return (
-    <div className="flex items-center gap-2 border-b border-slate-100 pb-4">
+    <div className="flex min-w-0 items-center gap-2 border-b border-slate-100 pb-3 sm:pb-4">
       <span className="text-blue-600">{icon}</span>
-      <h2 className="font-bold text-slate-900">{title}</h2>
+      <h2 className="min-w-0 break-words font-bold text-slate-900">{title}</h2>
     </div>
   );
 }
@@ -417,7 +419,7 @@ function Info({
   return (
     <div className="min-w-0">
       <p className="text-xs font-medium text-slate-500">{label}</p>
-      <div className="mt-1 flex items-center gap-2 text-sm font-semibold text-slate-800">
+      <div className="mt-1 flex min-w-0 items-start gap-2 text-sm font-semibold text-slate-800">
         {icon && <span className="shrink-0 text-slate-400">{icon}</span>}
         <span className="break-all">{value || "—"}</span>
       </div>
@@ -437,12 +439,12 @@ function SummaryCard({
   description: string;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-500">{title}</p>
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <p className="min-w-0 break-words text-sm text-slate-500">{title}</p>
         <span className="text-blue-600">{icon}</span>
       </div>
-      <p className="mt-3 break-words text-xl font-bold text-slate-900">
+      <p className="mt-3 break-words text-lg font-bold text-slate-900 sm:text-xl">
         {value}
       </p>
       <p className="mt-1 text-xs text-slate-400">{description}</p>
@@ -464,7 +466,7 @@ function AddressCard({
   const fullAddress = formatAddress(address);
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <SectionTitle icon={<MapPin size={19} />} title={title} />
 
       {sameAsBilling && (
@@ -473,11 +475,11 @@ function AddressCard({
         </p>
       )}
 
-      <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-700">
+      <p className="mt-4 break-words whitespace-pre-wrap text-sm leading-7 text-slate-700">
         {fullAddress || "Address not provided"}
       </p>
 
-      <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+      <div className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 min-[380px]:grid-cols-2 sm:gap-4">
         <Info label="State Code" value={address.stateCode} />
         <Info label="Pincode" value={address.pincode} />
       </div>

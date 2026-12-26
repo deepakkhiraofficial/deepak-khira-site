@@ -5,14 +5,11 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
-  CheckCircle2,
   CircleAlert,
   FileText,
   Loader2,
   Printer,
   RefreshCw,
-  Wallet,
-  XCircle,
 } from "lucide-react";
 
 type Customer = {
@@ -484,9 +481,9 @@ export default function CustomerPaymentDetailPage() {
     .join(", ");
 
   return (
-    <main className="min-h-screen bg-slate-50 px-3 py-5 sm:px-6 sm:py-8">
-      <div className="mx-auto w-full max-w-5xl space-y-5 sm:space-y-6">
-        <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between print:hidden">
+    <main className="min-h-screen w-full min-w-0 overflow-x-hidden bg-slate-50 px-3 py-4 sm:px-6 sm:py-8">
+      <div className="mx-auto w-full min-w-0 max-w-5xl space-y-4 sm:space-y-6">
+        <section className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between print:hidden">
           <div>
             <Link
               href={`/admin/distributor/customer-payments?businessProfileId=${encodeURIComponent(profileId)}`}
@@ -495,7 +492,7 @@ export default function CustomerPaymentDetailPage() {
               <ArrowLeft size={17} />
               Back to Payments
             </Link>
-            <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
+            <h1 className="text-xl font-bold leading-tight text-slate-900 sm:text-3xl">
               Payment Receipt
             </h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -506,7 +503,7 @@ export default function CustomerPaymentDetailPage() {
             type="button"
             onClick={handlePrintReceipt}
             disabled={!businessProfile}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             <Printer size={17} />
             Print A4 Receipt
@@ -514,11 +511,11 @@ export default function CustomerPaymentDetailPage() {
         </section>
 
         {/* Responsive on-screen receipt */}
-        <section className="mx-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <header className="border-b-2 border-slate-900 px-5 py-6 sm:px-8">
+        <section className="mx-auto w-full min-w-0 max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <header className="border-b-2 border-slate-900 px-4 py-5 sm:px-8 sm:py-6">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
-                <p className="text-xl font-extrabold uppercase tracking-wide text-slate-900 sm:text-2xl">
+                <p className="break-words text-lg font-extrabold uppercase tracking-wide text-slate-900 sm:text-2xl">
                   {businessName}
                 </p>
                 {businessProfile?.tradeName &&
@@ -548,9 +545,9 @@ export default function CustomerPaymentDetailPage() {
                 )}
               </div>
 
-              <div className="shrink-0 sm:text-right">
-                <div className="inline-block rounded-lg border-2 border-slate-900 px-4 py-2">
-                  <p className="text-lg font-black tracking-widest text-slate-900">
+              <div className="min-w-0 shrink-0 sm:text-right">
+                <div className="inline-block max-w-full rounded-lg border-2 border-slate-900 px-3 py-2 sm:px-4">
+                  <p className="break-words text-base font-black tracking-wider text-slate-900 sm:text-lg sm:tracking-widest">
                     PAYMENT RECEIPT
                   </p>
                   <p className="mt-1 text-center text-[10px] font-semibold uppercase tracking-widest text-slate-500">
@@ -560,7 +557,7 @@ export default function CustomerPaymentDetailPage() {
                 <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Receipt Number
                 </p>
-                <p className="mt-1 text-base font-extrabold text-slate-900">
+                <p className="mt-1 break-all text-sm font-extrabold text-slate-900 sm:text-base">
                   {payment.paymentNumber || "—"}
                 </p>
                 <span
@@ -576,14 +573,14 @@ export default function CustomerPaymentDetailPage() {
             </div>
           </header>
 
-          <section className="border-b border-slate-100 bg-slate-50 px-5 py-6 sm:px-8">
+          <section className="border-b border-slate-100 bg-slate-50 px-4 py-5 sm:px-8 sm:py-6">
             <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Amount {isCancelled ? "Recorded" : "Received"}
             </p>
-            <p className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+            <p className="mt-2 break-words text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
               {money(payment.amount)}
             </p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-3 sm:gap-4">
               <div>
                 <p className="text-xs text-slate-500">Payment Date</p>
                 <p className="mt-1 text-sm font-semibold text-slate-800">
@@ -607,7 +604,7 @@ export default function CustomerPaymentDetailPage() {
             </div>
           </section>
 
-          <section className="grid gap-6 border-b border-slate-100 px-5 py-6 sm:grid-cols-2 sm:px-8">
+          <section className="grid min-w-0 gap-5 border-b border-slate-100 px-4 py-5 sm:grid-cols-2 sm:gap-6 sm:px-8 sm:py-6">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Received From
@@ -653,72 +650,110 @@ export default function CustomerPaymentDetailPage() {
             </div>
           </section>
 
-          <section className="px-5 py-6 sm:px-8">
+          <section className="min-w-0 px-4 py-5 sm:px-8 sm:py-6">
             <div className="mb-4 flex items-center gap-2">
-              <FileText size={18} className="text-blue-600" />
+              <FileText size={18} className="shrink-0 text-blue-600" />
               <h2 className="font-bold text-slate-900">
                 Invoice Allocation Details
               </h2>
             </div>
 
             {allocations.length === 0 ? (
-              <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">
+              <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm leading-6 text-amber-800">
                 No invoice allocation. This payment is recorded as customer
                 advance.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[480px] text-left">
-                  <thead className="border-y border-slate-100 bg-slate-50">
-                    <tr className="text-xs font-bold uppercase text-slate-500">
-                      <th className="px-4 py-3">S.No.</th>
-                      <th className="px-4 py-3">Invoice Number</th>
-                      <th className="px-4 py-3">Invoice Date</th>
-                      <th className="px-4 py-3 text-right">Allocated</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {allocations.map((allocation, index) => {
-                      const invoice = getInvoice(allocation.invoiceId);
-                      return (
-                        <tr
-                          key={`${invoice?._id || allocation.invoiceNumber || index}`}
-                        >
-                          <td className="px-4 py-4 text-sm text-slate-500">
-                            {index + 1}
-                          </td>
-                          <td className="px-4 py-4 text-sm font-semibold text-slate-800">
-                            {invoice?.invoiceNumber ||
-                              allocation.invoiceNumber ||
-                              "—"}
-                          </td>
-                          <td className="px-4 py-4 text-sm text-slate-600">
-                            {dateFormat(invoice?.invoiceDate)}
-                          </td>
-                          <td className="px-4 py-4 text-right text-sm font-bold text-slate-900">
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:hidden">
+                  {allocations.map((allocation, index) => {
+                    const invoice = getInvoice(allocation.invoiceId);
+                    return (
+                      <article
+                        key={`${invoice?._id || allocation.invoiceNumber || index}`}
+                        className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                              Invoice {index + 1}
+                            </p>
+                            <p className="mt-1 break-all text-sm font-bold text-slate-800">
+                              {invoice?.invoiceNumber ||
+                                allocation.invoiceNumber ||
+                                "—"}
+                            </p>
+                          </div>
+                          <p className="shrink-0 text-sm font-bold text-slate-900">
                             {money(allocation.amount)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </p>
+                        </div>
+                        <div className="mt-3 border-t border-slate-200 pt-2">
+                          <p className="text-[11px] font-medium text-slate-400">
+                            Invoice Date
+                          </p>
+                          <p className="mt-0.5 text-xs font-semibold text-slate-600">
+                            {dateFormat(invoice?.invoiceDate)}
+                          </p>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden overflow-x-auto sm:block">
+                  <table className="w-full min-w-[480px] text-left">
+                    <thead className="border-y border-slate-100 bg-slate-50">
+                      <tr className="text-xs font-bold uppercase text-slate-500">
+                        <th className="px-4 py-3">S.No.</th>
+                        <th className="px-4 py-3">Invoice Number</th>
+                        <th className="px-4 py-3">Invoice Date</th>
+                        <th className="px-4 py-3 text-right">Allocated</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {allocations.map((allocation, index) => {
+                        const invoice = getInvoice(allocation.invoiceId);
+                        return (
+                          <tr
+                            key={`${invoice?._id || allocation.invoiceNumber || index}`}
+                          >
+                            <td className="px-4 py-4 text-sm text-slate-500">
+                              {index + 1}
+                            </td>
+                            <td className="px-4 py-4 text-sm font-semibold text-slate-800">
+                              {invoice?.invoiceNumber ||
+                                allocation.invoiceNumber ||
+                                "—"}
+                            </td>
+                            <td className="px-4 py-4 text-sm text-slate-600">
+                              {dateFormat(invoice?.invoiceDate)}
+                            </td>
+                            <td className="px-4 py-4 text-right text-sm font-bold text-slate-900">
+                              {money(allocation.amount)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
 
             {payment.notes && (
-              <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="mt-5 min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Remarks
                 </p>
-                <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">
+                <p className="mt-2 break-words whitespace-pre-wrap text-sm leading-6 text-slate-700">
                   {payment.notes}
                 </p>
               </div>
             )}
           </section>
 
-          <footer className="border-t border-dashed border-slate-300 px-5 py-6 sm:px-8">
+          <footer className="border-t border-dashed border-slate-300 px-4 py-5 sm:px-8 sm:py-6">
             <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <p className="text-sm font-bold text-slate-800">
@@ -735,7 +770,7 @@ export default function CustomerPaymentDetailPage() {
                   Generated on {dateFormat(new Date().toISOString())}
                 </p>
               </div>
-              <div className="min-w-44 text-center sm:text-right">
+              <div className="w-full min-w-0 text-center sm:w-auto sm:min-w-44 sm:text-right">
                 <div className="mb-2 ml-auto w-40 border-t border-slate-400" />
                 <p className="text-xs font-bold text-slate-700">
                   Authorized Signatory
@@ -747,7 +782,7 @@ export default function CustomerPaymentDetailPage() {
 
         {/* Ledger stays on screen only and is never included in print document */}
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 px-5 py-4">
+          <div className="border-b border-slate-100 px-4 py-4 sm:px-5">
             <h2 className="font-bold text-slate-900">Customer Ledger Entry</h2>
             <p className="mt-1 text-xs text-slate-500">
               Accounting entries associated with this payment.
@@ -764,18 +799,18 @@ export default function CustomerPaymentDetailPage() {
                   key={entry._id}
                   className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div>
-                    <p className="text-sm font-bold text-slate-800">
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-bold text-slate-800">
                       {entry.transactionType.replaceAll("_", " ")}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 break-words text-xs text-slate-500">
                       {dateFormat(entry.transactionDate)}
                       {entry.referenceNumber
                         ? ` · ${entry.referenceNumber}`
                         : ""}
                     </p>
                   </div>
-                  <div className="sm:text-right">
+                  <div className="shrink-0 sm:text-right">
                     <p
                       className={`text-sm font-bold ${
                         entry.entrySide === "CREDIT"
@@ -800,10 +835,10 @@ export default function CustomerPaymentDetailPage() {
           )}
         </section>
 
-        <div className="flex justify-end">
+        <div className="flex justify-end print:hidden">
           <Link
             href={`/admin/distributor/customer-payments?businessProfileId=${encodeURIComponent(profileId)}`}
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto"
           >
             <ArrowLeft size={16} />
             Back to Payment History

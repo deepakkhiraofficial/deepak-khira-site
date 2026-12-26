@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 
 import {
@@ -56,9 +56,9 @@ type NavLinkItem = {
   icon: LucideIcon;
   permission?: AdminPermission;
 };
-
 type NavSection = {
-  id: AdminModuleId;
+  id: string;
+  moduleId: AdminModuleId;
   label: string;
   description: string;
   icon: LucideIcon;
@@ -74,6 +74,12 @@ const ICON_REGISTRY: Record<string, LucideIcon> = {
   "layout-dashboard": LayoutDashboard,
   users: Users,
   "user-cog": UserCog,
+  "user-round": Users,
+  "map-pin": Contact,
+  route: Truck,
+  "chart-no-axes-combined": BarChart3,
+  "file-chart-column": FileText,
+
   package: Package,
   "shopping-bag": ShoppingBag,
   settings: Settings,
@@ -90,7 +96,6 @@ const ICON_REGISTRY: Record<string, LucideIcon> = {
   "package-minus": PackageMinus,
   "hand-coins": HandCoins,
 };
-
 function resolveIcon(iconName: string): LucideIcon {
   return ICON_REGISTRY[iconName] ?? LayoutDashboard;
 }
@@ -112,11 +117,19 @@ const dashboardLink: NavLinkItem = {
 // -----------------------------------------------------------------------------
 
 const ADMIN_SECTIONS: NavSection[] = ADMIN_NAVIGATION.map((section) => ({
-  id: section.moduleId,
+  // Unique navigation section ID
+  id: section.id,
+
+  // Permission module remains distributor/ecommerce/gst
+  moduleId: section.moduleId,
+
   label: section.label,
   description: section.description,
   icon: resolveIcon(section.icon),
+
+  // Permission is checked using moduleId, not section id
   modulePermission: ADMIN_MODULE_PERMISSION[section.moduleId],
+
   links: section.items.map((item: AdminNavigationItem) => ({
     id: item.id,
     href: item.href,
@@ -173,10 +186,10 @@ function NavLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={[
-        "group flex min-h-10 items-center gap-3 rounded-xl px-3 transition-colors duration-150",
+        "group flex min-h-11 items-center gap-3 rounded-xl px-3 transition-colors duration-150",
         compact ? "py-2 text-xs" : "py-2.5 text-sm",
         active
-          ? "bg-blue-600 text-white shadow-sm shadow-blue-950/20"
+          ? "bg-[#D4AF37] text-black shadow-sm shadow-[#D4AF37]/20"
           : "text-slate-400 hover:bg-white/[0.06] hover:text-white",
       ].join(" ")}
     >
@@ -198,7 +211,7 @@ function NavLink({
           <span
             className={`mt-0.5 block truncate text-[10px] ${
               active
-                ? "text-blue-100/70"
+                ? "text-black/70"
                 : "text-slate-600 group-hover:text-slate-500"
             }`}
           >
@@ -223,6 +236,10 @@ export default function Sidebar() {
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const sidebarRef = useRef<HTMLElement | null>(null);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
 
   // null means permissions are still loading.
   const [adminPermissions, setAdminPermissions] = useState<string[] | null>(
@@ -367,22 +384,78 @@ export default function Sidebar() {
   }, [pathname]);
 
   // ---------------------------------------------------------------------------
-  // Escape Key Support
+  // Mobile Drawer Accessibility: Scroll Lock, Focus Management and Keyboard
   // ---------------------------------------------------------------------------
 
   useEffect(() => {
     if (!mobileOpen) return;
 
+    previouslyFocusedElementRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    // Move focus into the drawer after it has been rendered.
+    const focusTimer = window.setTimeout(() => {
+      sidebarRef.current
+        ?.querySelector<HTMLElement>('button[aria-label="Close navigation"]')
+        ?.focus();
+    }, 0);
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setMobileOpen(false);
+        return;
+      }
+
+      if (event.key !== "Tab" || !sidebarRef.current) return;
+
+      const focusableElements = Array.from(
+        sidebarRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter(
+        (element) =>
+          element.getClientRects().length > 0 &&
+          !element.closest('[aria-hidden="true"]')
+      );
+
+      if (focusableElements.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const firstElement = focusableElements[0];
+      const lastElement = focusableElements[focusableElements.length - 1];
+
+      if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault();
+        firstElement.focus();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
+      window.clearTimeout(focusTimer);
       window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
+
+      // Return keyboard focus to the menu trigger after closing.
+      window.requestAnimationFrame(() => {
+        if (mobileMenuButtonRef.current?.isConnected) {
+          mobileMenuButtonRef.current.focus();
+        } else {
+          previouslyFocusedElementRef.current?.focus();
+        }
+      });
     };
   }, [mobileOpen]);
 
@@ -438,19 +511,19 @@ export default function Sidebar() {
     <>
       {/* Mobile Top Bar */}
 
-      <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 shadow-sm backdrop-blur lg:hidden">
+      <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-[#3A3324] bg-[#0B0B0B]/95 px-4 text-white shadow-sm backdrop-blur lg:hidden">
         <Link
           href="/admin"
           onClick={closeMobile}
           className="flex min-w-0 items-center gap-3"
           aria-label="Deepak Khira Admin Home"
         >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/20">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37] text-black shadow-lg shadow-[#D4AF37]/20">
             <Store size={20} strokeWidth={2.2} />
           </span>
 
           <span className="min-w-0 leading-tight">
-            <span className="block truncate text-sm font-bold tracking-tight text-slate-900">
+            <span className="block truncate text-sm font-bold tracking-tight text-white">
               DEEPAK KHIRA
             </span>
 
@@ -461,9 +534,10 @@ export default function Sidebar() {
         </Link>
 
         <button
+          ref={mobileMenuButtonRef}
           type="button"
           onClick={() => setMobileOpen((value) => !value)}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 active:scale-95"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#3A3324] bg-[#14120D] text-[#D4AF37] transition hover:bg-[#242019] active:scale-95"
           aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
           aria-expanded={mobileOpen}
           aria-controls="admin-sidebar"
@@ -486,12 +560,13 @@ export default function Sidebar() {
       {/* Sidebar */}
 
       <aside
+        ref={sidebarRef}
         id="admin-sidebar"
         aria-label="Admin navigation"
         aria-hidden={!mobileOpen ? undefined : false}
         className={[
           "fixed left-0 top-0 z-50 flex h-dvh w-[288px] max-w-[88vw] flex-col",
-          "border-r border-slate-800 bg-slate-950 text-white shadow-2xl shadow-slate-950/25",
+          "border-r border-[#3A3324] bg-[#0B0B0B] text-white shadow-2xl shadow-black/25",
           "transition-transform duration-200 ease-out motion-reduce:transition-none",
           "lg:translate-x-0",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
@@ -505,7 +580,7 @@ export default function Sidebar() {
             onClick={closeMobile}
             className="flex min-w-0 items-center gap-3"
           >
-            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/20">
+            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#D4AF37] text-black shadow-lg shadow-[#D4AF37]/20">
               <Store size={22} strokeWidth={2.2} />
 
               <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-emerald-400" />
@@ -525,7 +600,7 @@ export default function Sidebar() {
           <button
             type="button"
             onClick={closeMobile}
-            className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white lg:hidden"
+            className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.06] hover:text-[#D4AF37] lg:hidden"
             aria-label="Close navigation"
           >
             <X size={18} />
@@ -536,7 +611,7 @@ export default function Sidebar() {
 
         <div className="mx-3 mt-4 shrink-0 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-3">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/10 text-[#D4AF37]">
               <ShieldCheck size={18} />
             </span>
 
@@ -603,7 +678,7 @@ export default function Sidebar() {
                     className={[
                       "group flex min-h-[58px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150",
                       activeSection
-                        ? "bg-blue-600/10 text-blue-200"
+                        ? "bg-[#D4AF37]/10 text-[#D4AF37]"
                         : "text-slate-400 hover:bg-white/[0.05] hover:text-white",
                     ].join(" ")}
                   >
@@ -611,7 +686,7 @@ export default function Sidebar() {
                       className={[
                         "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors",
                         activeSection
-                          ? "bg-blue-500/15 text-blue-300"
+                          ? "bg-[#D4AF37]/15 text-[#D4AF37]"
                           : "bg-white/[0.035] text-slate-500 group-hover:bg-white/[0.07] group-hover:text-slate-200",
                       ].join(" ")}
                     >
@@ -633,7 +708,7 @@ export default function Sidebar() {
                       className={[
                         "shrink-0 transition-transform duration-200",
                         expanded
-                          ? "rotate-180 text-blue-300"
+                          ? "rotate-180 text-[#D4AF37]"
                           : "text-slate-600",
                       ].join(" ")}
                     />
@@ -679,7 +754,7 @@ export default function Sidebar() {
             target="_blank"
             rel="noopener noreferrer"
             onClick={closeMobile}
-            className="group mb-1.5 flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition hover:bg-white/[0.05] hover:text-white"
+            className="group mb-1.5 flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition hover:bg-white/[0.05] hover:text-[#D4AF37]"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.035] text-slate-500 transition group-hover:bg-white/[0.07] group-hover:text-white">
               <Store size={17} />
@@ -699,7 +774,7 @@ export default function Sidebar() {
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="group flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/[0.08] hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-60"
+            className="group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/[0.08] hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-500/[0.06] transition group-hover:bg-red-500/[0.12]">
               {loggingOut ? (
