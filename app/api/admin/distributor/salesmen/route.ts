@@ -2,7 +2,8 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
-
+import { Pencil } from "lucide-react";
+import { normalizeBrandKey } from "@/lib/billing/brand";
 import connectDB from "@/lib/db";
 import User from "@/models/User";
 import BusinessProfile from "@/models/BusinessProfile";
@@ -13,6 +14,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MOBILE_REGEX = /^[0-9+\-\s()]{7,20}$/;
 const MAX_REQUEST_SIZE = 16 * 1024;
 const BCRYPT_COST = 12;
 
@@ -31,6 +33,65 @@ function jsonResponse(
       Pragma: "no-cache",
     },
   });
+}
+
+// ============================================================
+// MONGODB DUPLICATE KEY ERROR HANDLING
+// ============================================================
+
+function isDuplicateKeyError(error: unknown): error is {
+  code: number;
+  keyPattern?: Record<string, number>;
+  message?: string;
+} {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === 11000
+  );
+}
+
+function getDuplicateKeyResponse(error: unknown) {
+  if (!isDuplicateKeyError(error)) return null;
+
+  const keyPattern = error.keyPattern || {};
+  const errorMessage = error.message || "";
+
+  if (
+    "assignedBrands" in keyPattern ||
+    errorMessage.includes("uniq_active_salesman_brand_per_business")
+  ) {
+    return jsonResponse(
+      {
+        success: false,
+        code: "BRAND_ALREADY_ASSIGNED",
+        message:
+          "This brand has just been assigned to another Salesman. Refresh the page and try again.",
+      },
+      409
+    );
+  }
+
+  if ("email" in keyPattern || errorMessage.includes("email_1")) {
+    return jsonResponse(
+      {
+        success: false,
+        code: "EMAIL_ALREADY_EXISTS",
+        message: "This email is already registered.",
+      },
+      409
+    );
+  }
+
+  return jsonResponse(
+    {
+      success: false,
+      code: "DUPLICATE_RECORD",
+      message: "Duplicate record detected. Please refresh and try again.",
+    },
+    409
+  );
 }
 
 // ============================================================
@@ -161,7 +222,9 @@ async function resolveAssignedBrands(
       };
     }
 
-    requestedBrands.push(item.trim());
+    requestedBrands.push(
+      item.normalize("NFKC").trim().replace(/\s+/g, " ")
+    );
   }
 
   const availableRaw = await BillingProduct.distinct("brand", {
@@ -171,20 +234,39 @@ async function resolveAssignedBrands(
     brand: { $exists: true, $nin: ["", null] },
   });
 
-  // Preserve original database spelling but match case-insensitively.
   const availableBrands = new Map<string, string>();
 
   for (const item of availableRaw) {
-    if (typeof item === "string" && item.trim()) {
-      const originalName = item.trim();
-      availableBrands.set(originalName.toLowerCase(), originalName);
+    if (typeof item !== "string" || !item.trim()) {
+      continue;
     }
+
+    const originalName = item
+      .normalize("NFKC")
+      .trim()
+      .replace(/\s+/g, " ");
+
+    const key = normalizeBrandKey(originalName);
+
+    if (!key) continue;
+
+    const existing = availableBrands.get(key);
+
+    if (existing && existing !== originalName) {
+      return {
+        brands: [],
+        error: `Duplicate brand variants detected: "${existing}" and "${originalName}". Please merge them first.`,
+      };
+    }
+
+    availableBrands.set(key, originalName);
   }
 
   const resolvedBrands = new Set<string>();
 
   for (const requested of requestedBrands) {
-    const canonical = availableBrands.get(requested.toLowerCase());
+    const key = normalizeBrandKey(requested);
+    const canonical = availableBrands.get(key);
 
     if (!canonical) {
       return {
@@ -198,6 +280,60 @@ async function resolveAssignedBrands(
 
   return {
     brands: Array.from(resolvedBrands),
+  };
+}
+
+// ============================================================
+// UNIQUE BRAND OWNERSHIP VALIDATION
+// ============================================================
+
+function escapeRegex(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function findBrandAssignmentConflict(
+  brands: string[],
+  adminId: mongoose.Types.ObjectId,
+  businessProfileId: mongoose.Types.ObjectId,
+  excludeSalesmanId?: mongoose.Types.ObjectId
+): Promise<{ brand: string; salesmanName: string } | null> {
+  if (brands.length === 0) return null;
+
+  const brandRegexes = brands.map(
+    (brand) => new RegExp(`^${escapeRegex(brand.trim())}$`, "i")
+  );
+
+  const query: Record<string, unknown> = {
+    role: "salesman",
+    ownerId: adminId,
+    businessProfileId,
+    isArchived: { $ne: true },
+    assignedBrands: { $in: brandRegexes },
+  };
+
+  if (excludeSalesmanId) {
+    query._id = { $ne: excludeSalesmanId };
+  }
+
+  const conflictingSalesman = await User.findOne(query)
+    .select("_id name assignedBrands")
+    .lean();
+
+  if (!conflictingSalesman) return null;
+
+  const conflictingBrand = (conflictingSalesman.assignedBrands || []).find(
+    (assigned: string) =>
+      brands.some(
+        (requested) =>
+          requested.trim().toLowerCase() === assigned.trim().toLowerCase()
+      )
+  );
+
+  if (!conflictingBrand) return null;
+
+  return {
+    brand: conflictingBrand,
+    salesmanName: conflictingSalesman.name,
   };
 }
 
@@ -245,6 +381,64 @@ export async function POST(req: Request) {
     }
 
     const requestBody = body as Record<string, unknown>;
+
+    
+const rawProfile =
+typeof requestBody.profile === "object" &&
+requestBody.profile !== null &&
+!Array.isArray(requestBody.profile)
+  ? (requestBody.profile as Record<string, unknown>)
+  : {};
+
+function readProfileText(key: string, maxLength: number) {
+const value = rawProfile[key];
+
+if (value === undefined || value === null) return "";
+
+if (typeof value !== "string") return "";
+
+return value.trim().slice(0, maxLength);
+}
+
+const joiningDateValue = rawProfile.joiningDate;
+
+const joiningDate =
+typeof joiningDateValue === "string" && joiningDateValue.trim()
+  ? new Date(joiningDateValue)
+  : null;
+
+if (joiningDate && Number.isNaN(joiningDate.getTime())) {
+return jsonResponse(
+  { success: false, message: "Invalid joining date." },
+  400
+);
+}
+
+const mobile = readProfileText("mobile", 20);
+
+if (!mobile || !MOBILE_REGEX.test(mobile)) {
+  return jsonResponse(
+    {
+      success: false,
+      message: "Valid mobile number is required.",
+    },
+    400
+  );
+}
+
+const salesmanProfile = {
+mobile,
+photo: readProfileText("photo", 1000),
+address: readProfileText("address", 500),
+city: readProfileText("city", 100),
+state: readProfileText("state", 100),
+pinCode: readProfileText("pinCode", 10),
+joiningDate,
+employeeId: readProfileText("employeeId", 50),
+emergencyContact: readProfileText("emergencyContact", 20),
+remarks: readProfileText("remarks", 1000),
+};
+
 
     // 4. Accept only allowed fields
     const name =
@@ -358,6 +552,23 @@ if (brandAssignment.error) {
   );
 }
 
+    const brandConflict = await findBrandAssignmentConflict(
+      brandAssignment.brands,
+      admin._id,
+      businessProfile._id
+    );
+
+    if (brandConflict) {
+      return jsonResponse(
+        {
+          success: false,
+          code: "BRAND_ALREADY_ASSIGNED",
+          message: `Brand "${brandConflict.brand}" is already assigned to Salesman "${brandConflict.salesmanName}".`,
+        },
+        409
+      );
+    }
+
     // 9. Check duplicate email
     const existingUser = await User.findOne({ email }).select("_id");
 
@@ -387,6 +598,7 @@ if (brandAssignment.error) {
       ownerId: admin._id,
       businessProfileId: businessProfile._id,
       assignedBrands: brandAssignment.brands,
+      profile: salesmanProfile,
     });
 
     // 12. Success response
@@ -414,19 +626,10 @@ if (brandAssignment.error) {
       201
     );
   } catch (error: unknown) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === 11000
-    ) {
-      return jsonResponse(
-        {
-          success: false,
-          message: "This email is already registered.",
-        },
-        409
-      );
+    const duplicateResponse = getDuplicateKeyResponse(error);
+
+    if (duplicateResponse) {
+      return duplicateResponse;
     }
 
     console.error(
@@ -592,6 +795,192 @@ export async function PATCH(req: Request) {
         200
       );
     }
+
+
+    // ========================================================
+    // UPDATE COMPLETE SALESMAN PROFILE
+    // ========================================================
+
+    if (action === "profile-update") {
+      const name =
+        typeof data.name === "string" ? data.name.trim() : "";
+
+      const email =
+        typeof data.email === "string"
+          ? data.email.trim().toLowerCase()
+          : "";
+
+      if (name.length < 2 || name.length > 100) {
+        return jsonResponse(
+          { success: false, message: "Name must be between 2 and 100 characters." },
+          400
+        );
+      }
+
+      if (!email || email.length > 254 || !EMAIL_REGEX.test(email)) {
+        return jsonResponse(
+          { success: false, message: "Please enter a valid email address." },
+          400
+        );
+      }
+
+      if (
+        typeof data.profile !== "object" ||
+        data.profile === null ||
+        Array.isArray(data.profile)
+      ) {
+        return jsonResponse(
+          { success: false, message: "Valid profile details are required." },
+          400
+        );
+      }
+
+      const rawProfile = data.profile as Record<string, unknown>;
+
+      const readProfileText = (key: string, maxLength: number) => {
+        const value = rawProfile[key];
+
+        if (value === undefined || value === null) return "";
+        if (typeof value !== "string") return "";
+
+        return value.trim().slice(0, maxLength);
+      };
+
+      const mobile = readProfileText("mobile", 20);
+
+if (!mobile || !MOBILE_REGEX.test(mobile)) {
+  return jsonResponse(
+    {
+      success: false,
+      message: "Valid mobile number is required.",
+    },
+    400
+  );
+}
+
+      const joiningDateValue = rawProfile.joiningDate;
+
+      const joiningDate =
+        typeof joiningDateValue === "string" && joiningDateValue.trim()
+          ? new Date(joiningDateValue)
+          : null;
+
+      if (joiningDate && Number.isNaN(joiningDate.getTime())) {
+        return jsonResponse(
+          { success: false, message: "Invalid joining date." },
+          400
+        );
+      }
+
+      const businessProfile = await getAdminBusinessProfile(admin._id);
+
+      if (!businessProfile) {
+        return jsonResponse(
+          { success: false, message: "Active Business Profile not found." },
+          404
+        );
+      }
+
+      const salesman = await User.findOne({
+        _id: salesmanId,
+        role: "salesman",
+        ownerId: admin._id,
+        businessProfileId: businessProfile._id,
+        isArchived: { $ne: true },
+      });
+
+      if (!salesman) {
+        return jsonResponse(
+          { success: false, message: "Salesman not found or access denied." },
+          404
+        );
+      }
+
+      const duplicateEmail = await User.findOne({
+        email,
+        _id: { $ne: salesman._id },
+      }).select("_id");
+
+      if (duplicateEmail) {
+        return jsonResponse(
+          { success: false, message: "This email is already registered." },
+          409
+        );
+      }
+
+      let assignedBrands = salesman.assignedBrands || [];
+
+      if (Object.prototype.hasOwnProperty.call(data, "assignedBrands")) {
+        const brandAssignment = await resolveAssignedBrands(
+          data.assignedBrands,
+          admin._id,
+          businessProfile._id
+        );
+
+        if (brandAssignment.error) {
+          return jsonResponse(
+            { success: false, message: brandAssignment.error },
+            400
+          );
+        }
+
+        assignedBrands = brandAssignment.brands;
+      }
+
+      const brandConflict = await findBrandAssignmentConflict(
+        assignedBrands,
+        admin._id,
+        businessProfile._id,
+        salesman._id
+      );
+
+      if (brandConflict) {
+        return jsonResponse(
+          {
+            success: false,
+            code: "BRAND_ALREADY_ASSIGNED",
+            message: `Brand "${brandConflict.brand}" is already assigned to Salesman "${brandConflict.salesmanName}".`,
+          },
+          409
+        );
+      }
+
+      salesman.name = name;
+      salesman.email = email;
+      salesman.assignedBrands = assignedBrands;
+
+      salesman.profile = {
+        mobile,
+        photo: readProfileText("photo", 1000),
+        address: readProfileText("address", 500),
+        city: readProfileText("city", 100),
+        state: readProfileText("state", 100),
+        pinCode: readProfileText("pinCode", 10),
+        joiningDate,
+        employeeId: readProfileText("employeeId", 50),
+        emergencyContact: readProfileText("emergencyContact", 20),
+        remarks: readProfileText("remarks", 1000),
+      };
+
+      await salesman.save();
+
+      return jsonResponse(
+        {
+          success: true,
+          message: "Salesman profile updated successfully.",
+          salesman: {
+            id: salesman._id.toString(),
+            name: salesman.name,
+            email: salesman.email,
+            isActive: salesman.isActive,
+            assignedBrands: salesman.assignedBrands || [],
+            profile: salesman.profile || {},
+          },
+        },
+        200
+      );
+    }
+
 
     // UPDATE NAME AND EMAIL
     if (action === "update") {
@@ -770,10 +1159,27 @@ export async function PATCH(req: Request) {
           400
         );
       }
-
       assignedBrands = brandAssignment.brands;
     }
 
+    // Prevent assigning a brand already owned by another Salesman
+const brandConflict = await findBrandAssignmentConflict(
+  assignedBrands,
+  admin._id,
+  businessProfile._id,
+  salesman._id
+);
+
+if (brandConflict) {
+  return jsonResponse(
+    {
+      success: false,
+      code: "BRAND_ALREADY_ASSIGNED",
+      message: `Brand "${brandConflict.brand}" is already assigned to Salesman "${brandConflict.salesmanName}". Please remove it from that Salesman first.`,
+    },
+    409
+  );
+} 
     salesman.ownerId = admin._id;
     salesman.businessProfileId = businessProfile._id;
     salesman.assignedBrands = assignedBrands;
@@ -802,16 +1208,10 @@ export async function PATCH(req: Request) {
       200
     );
   } catch (error: unknown) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === 11000
-    ) {
-      return jsonResponse(
-        { success: false, message: "This email is already registered." },
-        409
-      );
+    const duplicateResponse = getDuplicateKeyResponse(error);
+
+    if (duplicateResponse) {
+      return duplicateResponse;
     }
 
     console.error(
@@ -825,7 +1225,6 @@ export async function PATCH(req: Request) {
     );
   }
 }
-
 
 // ============================================================
 // GET — AVAILABLE BRANDS AND ADMIN SALESMEN
@@ -868,7 +1267,7 @@ const [availableRaw, salesmen, archivedSalesmen] = await Promise.all([
     isArchived: { $ne: true },
   })
     .select(
-      "_id name email role isActive isArchived assignedBrands createdAt"
+      "_id name email role isActive isArchived profile  assignedBrands createdAt"
     )
     .sort({ createdAt: -1 })
     .lean(),
@@ -881,7 +1280,7 @@ const [availableRaw, salesmen, archivedSalesmen] = await Promise.all([
     isArchived: true,
   })
     .select(
-      "_id name email role isActive isArchived archivedAt archivedBy assignedBrands createdAt"
+      "_id name email role isActive isArchived profile archivedAt archivedBy assignedBrands createdAt"
     )
     .sort({ archivedAt: -1 })
     .lean(),
@@ -914,6 +1313,7 @@ salesmen: salesmen.map((salesman) => ({
   id: salesman._id.toString(),
   name: salesman.name,
   email: salesman.email,
+  profile: salesman.profile || {},
   isActive: salesman.isActive,
   isArchived: salesman.isArchived ?? false,
   assignedBrands: salesman.assignedBrands || [],

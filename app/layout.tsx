@@ -140,11 +140,11 @@ export const viewport: Viewport = {
   themeColor: [
     {
       media: "(prefers-color-scheme: light)",
-      color: "#ffffff",
+      color: "#F8F7F3",
     },
     {
       media: "(prefers-color-scheme: dark)",
-      color: "#020617",
+      color: "#0B0B0B",
     },
   ],
 };
@@ -158,7 +158,7 @@ export default function RootLayout({
   return (
     <html lang="en-IN" suppressHydrationWarning data-scroll-behavior="smooth">
       <body
-        className={`${inter.className} bg-white text-gray-900 antialiased dark:bg-slate-950 dark:text-white`}
+        className={`${inter.className} min-h-screen w-full bg-white text-gray-900 antialiased dark:bg-[#0B0B0B] dark:text-white`}
       >
         <CartProvider>
           <SiteChrome>{children}</SiteChrome>
@@ -186,6 +186,7 @@ export default function RootLayout({
             }}
           />
         </CartProvider>
+
         <WhatsAppButton />
       </body>
     </html>

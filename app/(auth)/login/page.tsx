@@ -106,7 +106,7 @@ export default function LoginPage() {
       // ======================================================
 
       if (role === "admin") {
-        router.replace("/admin/dashboard");
+        router.replace("/admin");
         return;
       }
 
@@ -216,7 +216,7 @@ export default function LoginPage() {
           ================================================== */}
 
           <p className="mt-6 text-center text-sm text-gray-500 dark:text-gray-400">
-            Don't have an account?{" "}
+            Don&apos;t have an account?{" "}
             <Link
               href="/signup"
               className="font-semibold text-blue-600 hover:text-blue-700 hover:underline dark:text-blue-400"

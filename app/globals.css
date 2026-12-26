@@ -7,7 +7,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (@media (prefers-color-scheme: dark));
 
 /* Custom CSS */
 :root {
@@ -88,19 +88,6 @@ img {
   -ms-user-select: none;
 }
 
-:root {
-  --background: #0b1b2b;
-  /* navy-dark */
-  --foreground: #e0e0e0;
-  /* light text */
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0f1c;
-    --foreground: #ededed;
-  }
-}
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
@@ -140,7 +127,8 @@ img {
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-.dark {
+@media (prefers-color-scheme: dark) {
+  :root {
   --background: oklch(0.141 0.005 285.823);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.21 0.006 285.885);
@@ -172,6 +160,7 @@ img {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.552 0.016 285.938);
+  }
 }
 
 @layer base {
@@ -188,7 +177,10 @@ img {
   border: 1px solid #e2e8f0;
   border-radius: 0.75rem;
   padding: 0.65rem 0.8rem;
-  font-size: 0.875rem;
+  min-height: 44px;
+  box-sizing: border-box;
+  font-size: 16px;
+  line-height: 1.4;
   outline: none;
   background: white;
 }
@@ -196,3 +188,110 @@ img {
 .field:focus {
   border-color: #3b82f6;
 }
+
+
+
+/* ==========================================
+   KhiraMart - Global Responsive Improvements
+   ========================================== */
+
+/* Responsive media */
+img,
+video,
+canvas {
+  max-width: 100%;
+}
+
+/* Prevent flex and grid children from forcing overflow */
+@layer base {
+  * {
+    min-width: 0;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    min-width: 320px;
+    width: 100%;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid #D4AF37;
+    outline-offset: 2px;
+  }
+}
+
+/* Standard form field - Light mode */
+.field {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #d6d3d1;
+  border-radius: 0.75rem;
+  background-color: #ffffff;
+  color: #171717;
+  font-size: 16px;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.field:focus {
+  border-color: #D4AF37;
+  box-shadow: 0 0 0 3px rgb(212 175 55 / 15%);
+}
+
+/* Standard form field - Dark mode */
+@media (prefers-color-scheme: dark) {
+  .field {
+    border-color: #3A3324;
+    background-color: #171717;
+    color: #ffffff;
+    color-scheme: dark;
+  }
+
+  .field::placeholder {
+    color: #a3a3a3;
+  }
+}
+
+/* Touch devices */
+@media (hover: none) {
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+

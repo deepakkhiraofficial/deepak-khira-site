@@ -10,23 +10,33 @@ export default function SiteChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   // Admin routes use their own layout.
-  const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isAdminRoute =
+    pathname === "/admin" || pathname.startsWith("/admin/");
 
   // Salesman routes use their own portal layout.
   const isSalesmanRoute =
     pathname === "/salesman" || pathname.startsWith("/salesman/");
 
-  // Do not render public website navigation on Admin or Salesman pages.
-  if (isAdminRoute || isSalesmanRoute) {
+  // Billing dashboard has its own navigation and layout.
+  const isBillingRoute =
+    pathname === "/dashboard/billing" ||
+    pathname.startsWith("/dashboard/billing/");
+
+  // Do not render public navigation on separate application layouts.
+  if (isAdminRoute || isSalesmanRoute || isBillingRoute) {
     return <>{children}</>;
   }
 
   // Public website layout.
   return (
-    <>
+    <div className="flex min-h-screen min-w-0 flex-col overflow-x-clip">
       <Navbar />
-      <main className="min-h-screen pt-20">{children}</main>
+
+      <main className="min-w-0 flex-1">
+        {children}
+      </main>
+
       <Footer />
-    </>
+    </div>
   );
 }

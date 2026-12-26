@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 
@@ -19,8 +20,26 @@ type ProductForm = {
   status: "active" | "draft";
 };
 
+type ApiResponse<T = unknown> = {
+  success?: boolean;
+  message?: string;
+  product?: T;
+  url?: string;
+};
+
+type ApiProduct = {
+  name?: string;
+  description?: string;
+  category?: string;
+  price?: number | string;
+  stock?: number | string;
+  images?: string[];
+  featured?: boolean;
+  status?: string;
+};
+
 // ============================================================
-// INITIAL STATE
+// CONSTANTS
 // ============================================================
 
 const initialProduct: ProductForm = {
@@ -34,12 +53,40 @@ const initialProduct: ProductForm = {
   status: "active",
 };
 
+const inputClassName =
+  "w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 caret-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 dark:border-[#3A3324] dark:bg-[#0B0B0B] dark:text-white dark:caret-white dark:placeholder:text-slate-500 dark:disabled:bg-[#242019]";
+
+const labelClassName =
+  "mb-2 block text-sm font-medium text-slate-700 dark:text-[#C6C6C6]";
+
+const cardClassName =
+  "rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 dark:border-[#3A3324] dark:bg-[#111111]";
+
+const buttonSecondaryClassName =
+  "rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#3A3324] dark:bg-[#0B0B0B] dark:text-white dark:hover:bg-[#242019]";
+
+// ============================================================
+// HELPERS
+// ============================================================
+
+async function readApiResponse<T>(response: Response): Promise<ApiResponse<T>> {
+  try {
+    return (await response.json()) as ApiResponse<T>;
+  } catch {
+    throw new Error("Invalid server response. Please try again.");
+  }
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
 // ============================================================
 // PAGE
 // ============================================================
 
 export default function EditProductPage() {
-  const params = useParams();
+  const params = useParams<{ id: string }>();
   const router = useRouter();
 
   const id = typeof params?.id === "string" ? params.id : "";
@@ -49,11 +96,8 @@ export default function EditProductPage() {
   // ==========================================================
 
   const [product, setProduct] = useState<ProductForm>(initialProduct);
-
   const [loading, setLoading] = useState(true);
-
   const [saving, setSaving] = useState(false);
-
   const [uploading, setUploading] = useState(false);
 
   // ==========================================================
@@ -72,42 +116,39 @@ export default function EditProductPage() {
       try {
         setLoading(true);
 
-        const res = await fetch(`/api/admin/products/${id}`, {
+        const response = await fetch(`/api/admin/products/${id}`, {
           method: "GET",
           cache: "no-store",
+          credentials: "same-origin",
         });
 
-        const data = await res.json();
+        const data = await readApiResponse<ApiProduct>(response);
 
-        if (!res.ok || !data.success) {
-          throw new Error(data.message || "Failed to load product");
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Failed to load product.");
         }
 
         if (!data.product) {
           throw new Error("Product data not found.");
         }
 
-        if (!cancelled) {
-          setProduct({
-            name: data.product.name || "",
-            description: data.product.description || "",
-            category: data.product.category || "",
-            price: Number(data.product.price) || 0,
-            stock: Number(data.product.stock) || 0,
-            images: Array.isArray(data.product.images)
-              ? data.product.images
-              : [],
-            featured: Boolean(data.product.featured),
-            status: data.product.status === "draft" ? "draft" : "active",
-          });
-        }
+        if (cancelled) return;
+
+        setProduct({
+          name: data.product.name || "",
+          description: data.product.description || "",
+          category: data.product.category || "",
+          price: Number(data.product.price) || 0,
+          stock: Number(data.product.stock) || 0,
+          images: Array.isArray(data.product.images) ? data.product.images : [],
+          featured: Boolean(data.product.featured),
+          status: data.product.status === "draft" ? "draft" : "active",
+        });
       } catch (error: unknown) {
         console.error("EDIT PRODUCT FETCH ERROR:", error);
 
         if (!cancelled) {
-          toast.error(
-            error instanceof Error ? error.message : "Failed to load product"
-          );
+          toast.error(getErrorMessage(error, "Failed to load product."));
         }
       } finally {
         if (!cancelled) {
@@ -116,7 +157,7 @@ export default function EditProductPage() {
       }
     };
 
-    fetchProduct();
+    void fetchProduct();
 
     return () => {
       cancelled = true;
@@ -131,8 +172,8 @@ export default function EditProductPage() {
     field: K,
     value: ProductForm[K]
   ) => {
-    setProduct((prev) => ({
-      ...prev,
+    setProduct((previous) => ({
+      ...previous,
       [field]: value,
     }));
   };
@@ -141,24 +182,13 @@ export default function EditProductPage() {
   // IMAGE UPLOAD
   // ==========================================================
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleImageUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
 
-    // Reset input so same file can be selected again
-    e.target.value = "";
+    // Allow selecting the same file again.
+    event.target.value = "";
 
-    if (!file) {
-      return;
-    }
-
-    // --------------------------------------------------------
-    // FILE TYPE
-    // --------------------------------------------------------
-
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select a valid image file.");
-      return;
-    }
+    if (!file) return;
 
     const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
@@ -166,10 +196,6 @@ export default function EditProductPage() {
       toast.error("Only JPG, PNG, WEBP and GIF images are allowed.");
       return;
     }
-
-    // --------------------------------------------------------
-    // FILE SIZE
-    // --------------------------------------------------------
 
     if (file.size > 5 * 1024 * 1024) {
       toast.error("Image size must be less than 5MB.");
@@ -180,35 +206,29 @@ export default function EditProductPage() {
       setUploading(true);
 
       const formData = new FormData();
-
       formData.append("file", file);
 
-      const res = await fetch("/api/products/upload", {
+      const response = await fetch("/api/products/upload", {
         method: "POST",
+        credentials: "same-origin",
         body: formData,
       });
 
-      const data = await res.json();
+      const data = await readApiResponse(response);
 
-      // Your upload API returns:
-      // { url: "..." }
-
-      if (!res.ok || !data.url) {
+      if (!response.ok || !data.url || typeof data.url !== "string") {
         throw new Error(data.message || "Image upload failed.");
       }
 
-      setProduct((prev) => ({
-        ...prev,
-        images: [...prev.images, data.url],
+      setProduct((previous) => ({
+        ...previous,
+        images: [...previous.images, data.url as string],
       }));
 
       toast.success("Image uploaded successfully.");
     } catch (error: unknown) {
       console.error("EDIT IMAGE UPLOAD ERROR:", error);
-
-      toast.error(
-        error instanceof Error ? error.message : "Image upload failed."
-      );
+      toast.error(getErrorMessage(error, "Image upload failed."));
     } finally {
       setUploading(false);
     }
@@ -219,9 +239,9 @@ export default function EditProductPage() {
   // ==========================================================
 
   const removeImage = (index: number) => {
-    setProduct((prev) => ({
-      ...prev,
-      images: prev.images.filter((_, i) => i !== index),
+    setProduct((previous) => ({
+      ...previous,
+      images: previous.images.filter((_, imageIndex) => imageIndex !== index),
     }));
   };
 
@@ -239,33 +259,29 @@ export default function EditProductPage() {
       "Are you sure you want to permanently delete this product?"
     );
 
-    if (!confirmed) {
-      return;
-    }
+    if (!confirmed) return;
 
     try {
       setSaving(true);
 
-      const res = await fetch(`/api/admin/products/${id}`, {
+      const response = await fetch(`/api/admin/products/${id}`, {
         method: "DELETE",
+        credentials: "same-origin",
       });
 
-      const data = await res.json();
+      const data = await readApiResponse(response);
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || "Failed to delete product");
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to delete product.");
       }
 
-      toast.success(data.message || "Product deleted successfully!");
+      toast.success(data.message || "Product deleted successfully.");
 
       router.push("/admin/products");
       router.refresh();
     } catch (error: unknown) {
       console.error("DELETE PRODUCT ERROR:", error);
-
-      toast.error(
-        error instanceof Error ? error.message : "Failed to delete product."
-      );
+      toast.error(getErrorMessage(error, "Failed to delete product."));
     } finally {
       setSaving(false);
     }
@@ -275,30 +291,18 @@ export default function EditProductPage() {
   // UPDATE PRODUCT
   // ==========================================================
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    // --------------------------------------------------------
-    // BASIC CHECK
-    // --------------------------------------------------------
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
 
     if (!id) {
       toast.error("Product ID is missing.");
       return;
     }
 
-    // --------------------------------------------------------
-    // NORMALIZE
-    // --------------------------------------------------------
-
     const name = product.name.trim();
-
     const description = product.description.trim();
-
     const category = product.category.trim();
-
     const price = Number(product.price);
-
     const stock = Number(product.stock);
 
     // --------------------------------------------------------
@@ -325,28 +329,13 @@ export default function EditProductPage() {
       return;
     }
 
-    if (!Number.isFinite(price)) {
-      toast.error("Please enter a valid product price.");
+    if (!Number.isFinite(price) || price < 0) {
+      toast.error("Please enter a valid non-negative product price.");
       return;
     }
 
-    if (price < 0) {
-      toast.error("Product price cannot be negative.");
-      return;
-    }
-
-    if (!Number.isFinite(stock)) {
-      toast.error("Please enter a valid stock quantity.");
-      return;
-    }
-
-    if (stock < 0) {
-      toast.error("Stock cannot be negative.");
-      return;
-    }
-
-    if (!Number.isInteger(stock)) {
-      toast.error("Stock must be a whole number.");
+    if (!Number.isFinite(stock) || stock < 0 || !Number.isInteger(stock)) {
+      toast.error("Stock must be a valid non-negative whole number.");
       return;
     }
 
@@ -354,6 +343,11 @@ export default function EditProductPage() {
       product.images.some((image) => typeof image !== "string" || !image.trim())
     ) {
       toast.error("One or more product images are invalid.");
+      return;
+    }
+
+    if (product.status !== "active" && product.status !== "draft") {
+      toast.error("Please select a valid product status.");
       return;
     }
 
@@ -372,33 +366,31 @@ export default function EditProductPage() {
         stock,
         images: product.images,
         featured: Boolean(product.featured),
-        status: product.status === "draft" ? "draft" : "active",
+        status: product.status,
       };
 
-      const res = await fetch(`/api/admin/products/${id}`, {
+      const response = await fetch(`/api/admin/products/${id}`, {
         method: "PUT",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
+      const data = await readApiResponse(response);
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || "Failed to update product");
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to update product.");
       }
 
-      toast.success(data.message || "Product updated successfully!");
+      toast.success(data.message || "Product updated successfully.");
 
       router.push("/admin/products");
       router.refresh();
     } catch (error: unknown) {
       console.error("UPDATE PRODUCT ERROR:", error);
-
-      toast.error(
-        error instanceof Error ? error.message : "Failed to update product."
-      );
+      toast.error(getErrorMessage(error, "Failed to update product."));
     } finally {
       setSaving(false);
     }
@@ -410,11 +402,13 @@ export default function EditProductPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[500px] items-center justify-center">
+      <div className="flex min-h-[400px] items-center justify-center">
         <div className="text-center">
-          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600" />
+          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-[#D4AF37] dark:border-[#3A3324] dark:border-t-[#D4AF37]" />
 
-          <p className="text-slate-600">Loading product...</p>
+          <p className="text-sm text-slate-600 dark:text-[#C6C6C6]">
+            Loading product...
+          </p>
         </div>
       </div>
     );
@@ -425,153 +419,141 @@ export default function EditProductPage() {
   // ==========================================================
 
   return (
-    <div className="mx-auto max-w-5xl">
-      {/* =====================================================
-          HEADER
-      ===================================================== */}
+    <div className="mx-auto w-full max-w-5xl space-y-6 pb-8">
+      {/* HEADER */}
 
-      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Edit Product</h1>
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl dark:text-white">
+            Edit Product
+          </h1>
 
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-[#C6C6C6]">
             Update your product information, pricing, stock and images.
           </p>
         </div>
 
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || uploading}
           onClick={() => router.push("/admin/products")}
-          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+          className={buttonSecondaryClassName}
         >
           ← Back to Products
         </button>
       </div>
 
-      {/* =====================================================
-          FORM
-      ===================================================== */}
+      {/* FORM */}
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* ===================================================
-            BASIC INFORMATION
-        =================================================== */}
+        {/* BASIC INFORMATION */}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="mb-5 text-xl font-semibold text-slate-900">
+        <section className={cardClassName}>
+          <h2 className="mb-5 text-lg font-semibold text-slate-900 sm:text-xl dark:text-white">
             Basic Information
           </h2>
 
           <div className="space-y-5">
-            {/* NAME */}
-
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
-                Product Name
-              </label>
+              <label className={labelClassName}>Product Name</label>
 
               <input
                 type="text"
                 value={product.name}
-                onChange={(e) => updateField("name", e.target.value)}
+                onChange={(event) => updateField("name", event.target.value)}
                 placeholder="Enter product name"
                 maxLength={200}
                 disabled={saving}
-                className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
+                className={inputClassName}
               />
 
-              <p className="mt-1 text-xs text-slate-500">
-                {product.name.length}/200
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {product.name.length}/200 characters
               </p>
             </div>
 
-            {/* DESCRIPTION */}
-
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
-                Description
-              </label>
+              <label className={labelClassName}>Description</label>
 
               <textarea
                 value={product.description}
-                onChange={(e) => updateField("description", e.target.value)}
+                onChange={(event) =>
+                  updateField("description", event.target.value)
+                }
                 placeholder="Enter product description"
                 rows={6}
                 disabled={saving}
-                className="w-full resize-none rounded-xl border border-slate-300 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
+                className={`${inputClassName} resize-y`}
               />
 
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {product.description.length} characters
               </p>
             </div>
 
-            {/* CATEGORY */}
-
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
-                Category
-              </label>
+              <label className={labelClassName}>Category</label>
 
               <input
                 type="text"
                 value={product.category}
-                onChange={(e) => updateField("category", e.target.value)}
+                onChange={(event) =>
+                  updateField("category", event.target.value)
+                }
                 placeholder="e.g. Electronics"
                 disabled={saving}
-                className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
+                className={inputClassName}
               />
             </div>
           </div>
         </section>
 
-        {/* ===================================================
-            PRICING & INVENTORY
-        =================================================== */}
+        {/* PRICING & INVENTORY */}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="mb-5 text-xl font-semibold text-slate-900">
+        <section className={cardClassName}>
+          <h2 className="mb-5 text-lg font-semibold text-slate-900 sm:text-xl dark:text-white">
             Pricing & Inventory
           </h2>
 
           <div className="grid gap-5 sm:grid-cols-2">
-            {/* PRICE */}
-
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
-                Price (₹)
-              </label>
+              <label className={labelClassName}>Price (₹)</label>
 
               <input
                 type="number"
                 min="0"
                 step="0.01"
                 value={product.price}
-                onChange={(e) => updateField("price", Number(e.target.value))}
+                onChange={(event) =>
+                  updateField(
+                    "price",
+                    event.target.value === "" ? 0 : Number(event.target.value)
+                  )
+                }
                 disabled={saving}
-                className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
+                className={inputClassName}
               />
             </div>
 
-            {/* STOCK */}
-
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
-                Stock
-              </label>
+              <label className={labelClassName}>Stock Quantity</label>
 
               <input
                 type="number"
                 min="0"
                 step="1"
                 value={product.stock}
-                onChange={(e) => updateField("stock", Number(e.target.value))}
+                onChange={(event) =>
+                  updateField(
+                    "stock",
+                    event.target.value === "" ? 0 : Number(event.target.value)
+                  )
+                }
                 disabled={saving}
-                className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
+                className={inputClassName}
               />
 
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {product.stock > 0
                   ? "Product is in stock"
                   : "Product is out of stock"}
@@ -580,21 +562,21 @@ export default function EditProductPage() {
           </div>
         </section>
 
-        {/* ===================================================
-            IMAGES
-        =================================================== */}
+        {/* PRODUCT IMAGES */}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-5 flex items-center justify-between">
+        <section className={cardClassName}>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-semibold text-slate-900">
+              <h2 className="text-lg font-semibold text-slate-900 sm:text-xl dark:text-white">
                 Product Images
               </h2>
 
-              <p className="text-sm text-slate-500">Upload product images.</p>
+              <p className="text-sm text-slate-500 dark:text-[#C6C6C6]">
+                Upload and manage product images.
+              </p>
             </div>
 
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-[#242019] dark:text-[#D4AF37]">
               {product.images.length} image
               {product.images.length !== 1 ? "s" : ""}
             </span>
@@ -603,11 +585,11 @@ export default function EditProductPage() {
           {/* IMAGE GRID */}
 
           {product.images.length > 0 && (
-            <div className="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4">
               {product.images.map((image, index) => (
                 <div
                   key={`${image}-${index}`}
-                  className="group relative overflow-hidden rounded-xl border bg-slate-50"
+                  className="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-[#3A3324] dark:bg-[#0B0B0B]"
                 >
                   <img
                     src={image}
@@ -619,13 +601,13 @@ export default function EditProductPage() {
                     type="button"
                     disabled={saving || uploading}
                     onClick={() => removeImage(index)}
-                    className="absolute right-2 top-2 rounded-lg bg-red-600 px-2 py-1 text-xs font-medium text-white opacity-0 shadow transition group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="absolute right-2 top-2 rounded-lg bg-red-600 px-3 py-2 text-xs font-medium text-white opacity-100 shadow transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:opacity-0 sm:group-hover:opacity-100"
                   >
                     Remove
                   </button>
 
                   {index === 0 && (
-                    <span className="absolute bottom-2 left-2 rounded-lg bg-black/70 px-2 py-1 text-xs text-white">
+                    <span className="absolute bottom-2 left-2 rounded-lg bg-black/75 px-2 py-1 text-xs text-white">
                       Main Image
                     </span>
                   )}
@@ -634,21 +616,23 @@ export default function EditProductPage() {
             </div>
           )}
 
-          {/* UPLOAD */}
+          {/* IMAGE UPLOAD */}
 
           <label
-            className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-6 py-10 text-center transition hover:border-blue-400 hover:bg-blue-50 ${
-              uploading || saving ? "pointer-events-none opacity-60" : ""
+            className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center text-slate-900 transition hover:border-[#D4AF37] hover:bg-amber-50 dark:border-[#3A3324] dark:bg-[#0B0B0B] dark:text-white dark:hover:bg-[#242019] ${
+              uploading || saving
+                ? "pointer-events-none cursor-not-allowed opacity-60"
+                : "cursor-pointer"
             }`}
           >
-            <span className="mb-2 text-3xl">📷</span>
+            <span className="mb-3 text-3xl">📷</span>
 
-            <span className="font-medium text-slate-700">
-              {uploading ? "Uploading..." : "Upload Image"}
+            <span className="font-semibold text-slate-800 dark:text-white">
+              {uploading ? "Uploading..." : "Upload Product Image"}
             </span>
 
-            <span className="mt-1 text-xs text-slate-500">
-              JPG, PNG, WEBP or GIF · Max 5MB
+            <span className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              JPG, PNG, WEBP or GIF · Maximum 5MB
             </span>
 
             <input
@@ -661,55 +645,62 @@ export default function EditProductPage() {
           </label>
         </section>
 
-        {/* ===================================================
-            PRODUCT SETTINGS
-        =================================================== */}
+        {/* PRODUCT SETTINGS */}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="mb-5 text-xl font-semibold text-slate-900">
+        <section className={cardClassName}>
+          <h2 className="mb-5 text-lg font-semibold text-slate-900 sm:text-xl dark:text-white">
             Product Settings
           </h2>
 
           <div className="grid gap-5 sm:grid-cols-2">
-            {/* STATUS */}
-
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
-                Status
-              </label>
+              <label className={labelClassName}>Product Status</label>
 
               <select
                 value={product.status}
-                onChange={(e) =>
-                  updateField("status", e.target.value as "active" | "draft")
+                onChange={(event) =>
+                  updateField(
+                    "status",
+                    event.target.value as "active" | "draft"
+                  )
                 }
                 disabled={saving}
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
+                className={inputClassName}
               >
-                <option value="active">Active</option>
+                <option
+                  value="active"
+                  className="bg-white text-slate-900 dark:bg-[#0B0B0B] dark:text-white"
+                >
+                  Active
+                </option>
 
-                <option value="draft">Draft</option>
+                <option
+                  value="draft"
+                  className="bg-white text-slate-900 dark:bg-[#0B0B0B] dark:text-white"
+                >
+                  Draft
+                </option>
               </select>
             </div>
 
-            {/* FEATURED */}
-
             <div className="flex items-center">
-              <label className="flex cursor-pointer items-center gap-3">
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 dark:border-[#3A3324]">
                 <input
                   type="checkbox"
                   checked={product.featured}
-                  onChange={(e) => updateField("featured", e.target.checked)}
+                  onChange={(event) =>
+                    updateField("featured", event.target.checked)
+                  }
                   disabled={saving}
-                  className="h-5 w-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  className="h-5 w-5 accent-[#D4AF37]"
                 />
 
                 <span>
-                  <span className="block font-medium text-slate-800">
+                  <span className="block font-medium text-slate-900 dark:text-white">
                     Featured Product
                   </span>
 
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
                     Show this product in featured sections.
                   </span>
                 </span>
@@ -718,40 +709,32 @@ export default function EditProductPage() {
           </div>
         </section>
 
-        {/* ===================================================
-            ACTIONS
-        =================================================== */}
+        {/* ACTIONS */}
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-          {/* DELETE */}
-
           <button
             type="button"
             disabled={saving || uploading}
             onClick={handleDeleteProduct}
-            className="rounded-xl border border-red-200 bg-red-50 px-6 py-3 font-medium text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400 dark:hover:bg-red-950/60"
           >
             Delete Product
           </button>
 
           <div className="flex flex-col gap-3 sm:flex-row">
-            {/* CANCEL */}
-
             <button
               type="button"
               disabled={saving || uploading}
               onClick={() => router.push("/admin/products")}
-              className="rounded-xl border border-slate-300 bg-white px-6 py-3 font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              className={buttonSecondaryClassName}
             >
               Cancel
             </button>
 
-            {/* SAVE */}
-
             <button
               type="submit"
               disabled={saving || uploading}
-              className="rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-xl bg-[#D4AF37] px-6 py-3 text-sm font-bold text-black shadow-sm transition hover:bg-[#c49e27] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? "Saving Changes..." : "Save Changes"}
             </button>

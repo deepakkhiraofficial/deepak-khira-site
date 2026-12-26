@@ -37,6 +37,20 @@ export interface IUser {
   // SALESMAN MULTIPLE BRAND ASSIGNMENT
   assignedBrands?: string[];
 
+    // SALESMAN PROFILE
+    profile?: {
+      mobile?: string;
+      photo?: string;
+      address?: string;
+      city?: string;
+      state?: string;
+      pinCode?: string;
+      joiningDate?: Date;
+      employeeId?: string;
+      emergencyContact?: string;
+      remarks?: string;
+    };
+
   // TIMESTAMPS
   createdAt?: Date;
   updatedAt?: Date;
@@ -168,6 +182,73 @@ const UserSchema = new mongoose.Schema<IUser>(
       ],
       default: [],
     },
+
+        // SALESMAN PROFILE
+        profile: {
+          type: new mongoose.Schema(
+            {
+              mobile: {
+                type: String,
+                trim: true,
+                maxlength: 20,
+                default: "",
+              },
+              photo: {
+                type: String,
+                trim: true,
+                default: "",
+              },
+              address: {
+                type: String,
+                trim: true,
+                maxlength: 500,
+                default: "",
+              },
+              city: {
+                type: String,
+                trim: true,
+                maxlength: 100,
+                default: "",
+              },
+              state: {
+                type: String,
+                trim: true,
+                maxlength: 100,
+                default: "",
+              },
+              pinCode: {
+                type: String,
+                trim: true,
+                maxlength: 10,
+                default: "",
+              },
+              joiningDate: {
+                type: Date,
+                default: null,
+              },
+              employeeId: {
+                type: String,
+                trim: true,
+                maxlength: 50,
+                default: "",
+              },
+              emergencyContact: {
+                type: String,
+                trim: true,
+                maxlength: 20,
+                default: "",
+              },
+              remarks: {
+                type: String,
+                trim: true,
+                maxlength: 1000,
+                default: "",
+              },
+            },
+            { _id: false }
+          ),
+          default: () => ({}),
+        },
   },
   {
     timestamps: true,
@@ -178,6 +259,39 @@ const UserSchema = new mongoose.Schema<IUser>(
 // ============================================================
 // INDEXES
 // ============================================================
+
+// ============================================================
+// DATABASE-LEVEL UNIQUE SALESMAN BRAND OWNERSHIP
+// ============================================================
+
+// One brand can belong to only one non-archived Salesman
+// within the same Admin and Business Profile.
+//
+// MongoDB unique multikey index protects every value in
+// assignedBrands across different Salesman documents.
+// Collation makes brand comparison case-insensitive.
+
+UserSchema.index(
+  {
+    ownerId: 1,
+    businessProfileId: 1,
+    assignedBrands: 1,
+  },
+  {
+    name: "uniq_active_salesman_brand_per_business",
+    unique: true,
+
+    partialFilterExpression: {
+      role: "salesman",
+      isArchived: false,
+    },
+
+    collation: {
+      locale: "en",
+      strength: 2,
+    },
+  }
+);
 
 UserSchema.index({
   role: 1,

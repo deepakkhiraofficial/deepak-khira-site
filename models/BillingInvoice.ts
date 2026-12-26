@@ -10,9 +10,26 @@ const InvoiceItemSchema = new Schema(
       default: null,
     },
 
+    productOwnerId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    
+    productBusinessProfileId: {
+      type: Schema.Types.ObjectId,
+      ref: "BusinessProfile",
+      default: null,
+    },
+
     name: { type: String, required: true, trim: true },
     description: { type: String, default: "" },
     sku: { type: String, default: "" },
+    brand: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     mrp: { type: Number, default: 0, min: 0 },
     weight: { type: String, default: "" },
     hsnSacCode: { type: String, default: "" },

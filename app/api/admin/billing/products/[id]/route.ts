@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
-
+import { resolveCanonicalBrand } from "@/lib/billing/brand";
 import connectDB from "@/lib/db";
 import { getAuthUser } from "@/lib/auth";
 import BillingProduct from "@/models/BillingProduct";
@@ -24,12 +24,8 @@ type RouteContext = {
 const GST_RATES = [0, 0.1, 0.25, 3, 5, 12, 18, 28];
 
 const PRODUCT_IDENTITY_FIELDS = [
-  "name",
-  "brand",
-  "sku",
   "barcode",
   "productType",
-  "size",
   "unit",
   "hsnSacCode",
 ] as const;
@@ -359,7 +355,17 @@ for (const field of [
       if (!existingProduct) {
         throw new Error("PRODUCT_NOT_FOUND");
       }
-
+      
+      // Normalize brand only when the request includes a brand update.
+      if (updates.brand !== undefined) {
+        updates.brand = await resolveCanonicalBrand({
+          brand: updates.brand,
+          ownerId: admin.id,
+          businessProfileId: String(existingProduct.businessProfileId),
+          session,
+        });
+      }
+      
       const identityChanged = hasProductIdentityChanged(
         existingProduct,
         updates

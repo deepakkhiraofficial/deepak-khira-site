@@ -112,10 +112,13 @@ export default function CreateSalesOrderPage() {
               credentials: "include",
               cache: "no-store",
             }),
-            fetch("/api/admin/billing/products?limit=100", {
-              credentials: "include",
-              cache: "no-store",
-            }),
+            fetch(
+              "/api/admin/billing/products?purpose=distributor-sales&limit=100",
+              {
+                credentials: "include",
+                cache: "no-store",
+              }
+            ),
           ]);
 
         const [profileData, customerData, productData] = await Promise.all([

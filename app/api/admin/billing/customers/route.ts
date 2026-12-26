@@ -36,20 +36,86 @@ async function authorizeAdmin() {
   return admin;
 }
 
+
+const INDIAN_GST_STATE_CODES: Record<string, string> = {
+  "JAMMU AND KASHMIR": "01",
+  "HIMACHAL PRADESH": "02",
+  "PUNJAB": "03",
+  "CHANDIGARH": "04",
+  "UTTARAKHAND": "05",
+  "HARYANA": "06",
+  "DELHI": "07",
+  "RAJASTHAN": "08",
+  "UTTAR PRADESH": "09",
+  "BIHAR": "10",
+  "SIKKIM": "11",
+  "ARUNACHAL PRADESH": "12",
+  "NAGALAND": "13",
+  "MANIPUR": "14",
+  "MIZORAM": "15",
+  "TRIPURA": "16",
+  "MEGHALAYA": "17",
+  "ASSAM": "18",
+  "WEST BENGAL": "19",
+  "JHARKHAND": "20",
+  "ODISHA": "21",
+  "CHHATTISGARH": "22",
+  "MADHYA PRADESH": "23",
+  "GUJARAT": "24",
+  "DADRA AND NAGAR HAVELI AND DAMAN AND DIU": "26",
+  "MAHARASHTRA": "27",
+  "KARNATAKA": "29",
+  "GOA": "30",
+  "LAKSHADWEEP": "31",
+  "KERALA": "32",
+  "TAMIL NADU": "33",
+  "PUDUCHERRY": "34",
+  "ANDAMAN AND NICOBAR ISLANDS": "35",
+  "TELANGANA": "36",
+  "ANDHRA PRADESH": "37",
+  "LADAKH": "38",
+};
+
+function resolveIndianStateCode(
+  state: string,
+  providedCode?: string
+): string {
+  const code = String(providedCode || "").trim();
+
+  if (/^[0-9]{2}$/.test(code)) {
+    return code;
+  }
+
+  const normalizedState = String(state || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, " ");
+
+  return INDIAN_GST_STATE_CODES[normalizedState] || "";
+}
+
+
+
 function validateAddress(address: any) {
   if (!address || typeof address !== "object") return {};
+
+  const state = String(address.state || "").trim();
 
   return {
     addressLine1: String(address.addressLine1 || "").trim(),
     addressLine2: String(address.addressLine2 || "").trim(),
     city: String(address.city || "").trim(),
     district: String(address.district || "").trim(),
-    state: String(address.state || "").trim(),
-    stateCode: String(address.stateCode || "").trim(),
+    state,
+    stateCode: resolveIndianStateCode(
+      state,
+      address.stateCode
+    ),
     pincode: String(address.pincode || "").trim(),
     country: String(address.country || "India").trim(),
   };
 }
+
 
 function validateCustomer(body: any) {
   const customerName = String(body.customerName || "").trim();

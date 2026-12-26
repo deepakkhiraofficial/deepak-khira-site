@@ -32,7 +32,6 @@ type ApiResponse = {
   totalProducts?: number;
   totalPages?: number;
 };
-
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<ProductType[]>([]);
 

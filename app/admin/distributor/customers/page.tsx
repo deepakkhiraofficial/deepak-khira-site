@@ -272,30 +272,30 @@ export default function DistributorCustomersPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-5 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl space-y-6">
+    <div className="min-h-screen w-full min-w-0 bg-slate-50 px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl min-w-0 space-y-4 sm:space-y-6">
         {/* Header */}
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <div className="flex items-center gap-2 text-sm text-slate-500">
+        <div className="flex min-w-0 flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 sm:text-sm">
               <Users size={16} />
               <span>Distributor Management</span>
               <span>/</span>
               <span className="text-blue-600">Customers</span>
             </div>
 
-            <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl lg:text-3xl">
               Customer Management
             </h1>
 
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 max-w-2xl text-sm leading-5 text-slate-500">
               Manage customers, outstanding balances and account details.
             </p>
           </div>
 
           <Link
             href="/admin/distributor/customers/create"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+            className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto sm:px-5"
           >
             <Plus size={18} />
             Add Customer
@@ -303,18 +303,18 @@ export default function DistributorCustomersPage() {
         </div>
 
         {/* Business Profile */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
+        <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="shrink-0 rounded-xl bg-blue-50 p-3 text-blue-600">
                 <Building2 size={22} />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                   Selected Business Profile
                 </p>
-                <p className="font-semibold text-slate-900">
+                <p className="break-words text-sm font-semibold text-slate-900 sm:text-base">
                   {activeProfile?.tradeName ||
                     activeProfile?.legalName ||
                     "Select business profile"}
@@ -326,7 +326,7 @@ export default function DistributorCustomersPage() {
               value={profileId}
               onChange={(e) => handleProfileChange(e.target.value)}
               disabled={loadingProfiles || profiles.length === 0}
-              className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:max-w-xs"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-3 text-base text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:max-w-xs sm:px-4 sm:text-sm"
             >
               {profiles.map((profile) => (
                 <option key={profile._id} value={profile._id}>
@@ -342,15 +342,15 @@ export default function DistributorCustomersPage() {
         </div>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-3 sm:gap-4">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">Total Customers</p>
               <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600">
                 <Users size={20} />
               </div>
             </div>
-            <p className="mt-3 text-2xl font-bold text-slate-900">
+            <p className="mt-3 break-words text-xl font-bold tabular-nums text-slate-900 sm:text-2xl">
               {totalRecords}
             </p>
             <p className="mt-1 text-xs text-slate-400">
@@ -358,14 +358,14 @@ export default function DistributorCustomersPage() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">Receivable on Page</p>
               <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-600">
                 <Wallet size={20} />
               </div>
             </div>
-            <p className="mt-3 text-2xl font-bold text-emerald-700">
+            <p className="mt-3 break-words text-xl font-bold tabular-nums text-emerald-700 sm:text-2xl">
               {formatCurrency(totalReceivable)}
             </p>
             <p className="mt-1 text-xs text-slate-400">
@@ -373,7 +373,7 @@ export default function DistributorCustomersPage() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm min-[420px]:col-span-2 sm:p-5 xl:col-span-1">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">
                 Customer Advances on Page
@@ -382,7 +382,7 @@ export default function DistributorCustomersPage() {
                 <Wallet size={20} />
               </div>
             </div>
-            <p className="mt-3 text-2xl font-bold text-amber-700">
+            <p className="mt-3 break-words text-xl font-bold tabular-nums text-amber-700 sm:text-2xl">
               {formatCurrency(totalAdvance)}
             </p>
             <p className="mt-1 text-xs text-slate-400">
@@ -392,24 +392,28 @@ export default function DistributorCustomersPage() {
         </div>
 
         {/* Search and Filters */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-            <div className="relative lg:col-span-6">
+        <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
+          <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-12">
+            <div className="relative min-w-0 lg:col-span-6">
               <Search
                 size={19}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
                 type="search"
+                aria-label="Search customers by name, business, phone or GSTIN"
                 value={search}
                 onChange={(e) => handleSearch(e.target.value)}
                 placeholder="Search name, business, phone, GSTIN..."
-                className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-base outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:pr-4 sm:text-sm"
               />
             </div>
 
-            <div className="flex items-center gap-2 lg:col-span-6">
-              <Filter size={18} className="shrink-0 text-slate-400" />
+            <div className="grid min-w-0 grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:col-span-6 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-center">
+              <Filter
+                size={18}
+                className="hidden shrink-0 text-slate-400 lg:block"
+              />
 
               <select
                 value={customerType}
@@ -417,7 +421,8 @@ export default function DistributorCustomersPage() {
                   setCustomerType(e.target.value);
                   setPage(1);
                 }}
-                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
+                aria-label="Filter by customer type"
+                className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-3 text-base outline-none focus:border-blue-500 sm:text-sm"
               >
                 <option value="all">All Customer Types</option>
                 <option value="REGISTERED">GST Registered</option>
@@ -430,7 +435,8 @@ export default function DistributorCustomersPage() {
                   setStatus(e.target.value);
                   setPage(1);
                 }}
-                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
+                aria-label="Filter by customer status"
+                className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-3 text-base outline-none focus:border-blue-500 sm:text-sm"
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
@@ -442,7 +448,8 @@ export default function DistributorCustomersPage() {
                 onClick={() => fetchCustomers()}
                 disabled={loading}
                 title="Refresh customers"
-                className="rounded-xl border border-slate-200 p-3 text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                aria-label="Refresh customers"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 p-3 text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 min-[420px]:col-span-2 lg:col-span-1"
               >
                 <RefreshCw
                   size={18}
@@ -455,18 +462,21 @@ export default function DistributorCustomersPage() {
 
         {/* Error */}
         {error && (
-          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div
+            role="alert"
+            className="flex min-w-0 items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 sm:p-4"
+          >
             <AlertCircle size={19} className="mt-0.5 shrink-0" />
             <div>
               <p className="font-semibold">Unable to load customers</p>
-              <p className="mt-1">{error}</p>
+              <p className="mt-1 break-words">{error}</p>
             </div>
           </div>
         )}
 
         {/* Customer List */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-col gap-2 border-b border-slate-100 px-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div>
               <h2 className="font-semibold text-slate-900">
                 Customer Directory
@@ -535,10 +545,10 @@ export default function DistributorCustomersPage() {
                         className="transition hover:bg-slate-50/70"
                       >
                         <td className="px-5 py-4">
-                          <p className="font-semibold text-slate-900">
+                          <p className="break-words font-semibold text-slate-900">
                             {customer.customerName}
                           </p>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 break-words text-xs text-slate-500">
                             {customer.businessName || "Individual customer"}
                           </p>
                         </td>
@@ -614,14 +624,14 @@ export default function DistributorCustomersPage() {
                             <Link
                               href={`/admin/distributor/customers/${customer._id}`}
                               title="View customer"
-                              className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+                              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
                             >
                               <Eye size={17} />
                             </Link>
                             <Link
                               href={`/admin/distributor/customers/${customer._id}?edit=true`}
                               title="Edit customer"
-                              className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+                              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
                             >
                               <Pencil size={17} />
                             </Link>
@@ -636,19 +646,22 @@ export default function DistributorCustomersPage() {
               {/* Mobile Cards */}
               <div className="divide-y divide-slate-100 md:hidden">
                 {customers.map((customer) => (
-                  <div key={customer._id} className="space-y-3 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-slate-900">
+                  <article
+                    key={customer._id}
+                    className="min-w-0 space-y-3 p-3 sm:p-4"
+                  >
+                    <div className="flex min-w-0 items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-sm font-bold text-slate-900 sm:text-base">
                           {customer.customerName}
                         </p>
-                        <p className="mt-1 text-sm text-slate-500">
+                        <p className="mt-1 break-words text-xs text-slate-500 sm:text-sm">
                           {customer.businessName || "Individual customer"}
                         </p>
                       </div>
 
                       <span
-                        className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                           customer.isActive
                             ? "bg-emerald-50 text-emerald-700"
                             : "bg-red-50 text-red-700"
@@ -658,68 +671,108 @@ export default function DistributorCustomersPage() {
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-500">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Phone size={14} />
-                        {customer.phone}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <MapPin size={14} />
-                        {customer.billingAddress?.city || "-"}
-                      </span>
+                    <div className="grid min-w-0 grid-cols-1 gap-2 text-sm min-[380px]:grid-cols-2">
+                      <div className="flex min-w-0 items-start gap-2 text-slate-600">
+                        <Phone
+                          size={14}
+                          className="mt-0.5 shrink-0 text-slate-400"
+                        />
+                        <span className="break-all">{customer.phone}</span>
+                      </div>
+                      <div className="flex min-w-0 items-start gap-2 text-slate-600">
+                        <MapPin
+                          size={14}
+                          className="mt-0.5 shrink-0 text-slate-400"
+                        />
+                        <span className="break-words">
+                          {[
+                            customer.billingAddress?.city,
+                            customer.billingAddress?.state,
+                          ]
+                            .filter(Boolean)
+                            .join(", ") || "Location not available"}
+                        </span>
+                      </div>
+                      {customer.email && (
+                        <div className="flex min-w-0 items-start gap-2 text-slate-600 min-[380px]:col-span-2">
+                          <Mail
+                            size={14}
+                            className="mt-0.5 shrink-0 text-slate-400"
+                          />
+                          <span className="break-all">{customer.email}</span>
+                        </div>
+                      )}
+                      <div className="min-w-0 min-[380px]:col-span-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                          Customer Type
+                        </p>
+                        <p className="mt-0.5 text-xs font-medium text-slate-700">
+                          {customer.customerType === "REGISTERED"
+                            ? "GST Registered"
+                            : "Unregistered"}
+                        </p>
+                        {customer.customerType === "REGISTERED" &&
+                          customer.gstin && (
+                            <p className="mt-1 break-all text-xs text-slate-500">
+                              GSTIN: {customer.gstin}
+                            </p>
+                          )}
+                      </div>
                     </div>
 
-                    <div className="flex items-center justify-between rounded-xl bg-slate-50 p-3">
-                      <div>
+                    <div className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
+                      <div className="min-w-0">
                         <p className="text-xs text-slate-500">
                           {customer.balanceStatus}
                         </p>
-                        <p className="mt-1 font-bold text-slate-900">
+                        <p className="mt-1 break-words text-sm font-bold tabular-nums text-slate-900 sm:text-base">
                           {formatCurrency(Math.abs(customer.currentBalance))}
                         </p>
                       </div>
 
-                      <div className="flex gap-2">
+                      <div className="flex shrink-0 gap-2">
                         <Link
                           href={`/admin/distributor/customers/${customer._id}`}
-                          className="rounded-lg border border-slate-200 bg-white p-2.5 text-slate-600"
-                          aria-label="View customer"
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+                          aria-label={`View ${customer.customerName}`}
+                          title="View customer"
                         >
                           <Eye size={17} />
                         </Link>
                         <Link
                           href={`/admin/distributor/customers/${customer._id}?edit=true`}
-                          className="rounded-lg border border-slate-200 bg-white p-2.5 text-slate-600"
-                          aria-label="Edit customer"
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+                          aria-label={`Edit ${customer.customerName}`}
+                          title="Edit customer"
                         >
                           <Pencil size={17} />
                         </Link>
                       </div>
                     </div>
-                  </div>
+                  </article>
                 ))}
               </div>
             </>
           )}
 
           {/* Pagination */}
-          <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex min-w-0 flex-col gap-3 border-t border-slate-100 px-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <p className="text-xs text-slate-500">
               Showing {customers.length} of {totalRecords} customers
             </p>
 
-            <div className="flex items-center gap-2">
+            <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
               <button
                 type="button"
                 disabled={page <= 1 || loading}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-sm"
               >
                 <ChevronLeft size={17} />
                 Previous
               </button>
 
-              <span className="min-w-16 text-center text-sm font-medium text-slate-700">
+              <span className="min-w-12 text-center text-xs font-semibold text-slate-700 sm:min-w-16 sm:text-sm">
                 {page} / {Math.max(totalPages, 1)}
               </span>
 
@@ -727,7 +780,7 @@ export default function DistributorCustomersPage() {
                 type="button"
                 disabled={page >= totalPages || loading}
                 onClick={() => setPage((p) => p + 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:text-sm"
               >
                 Next
                 <ChevronRight size={17} />

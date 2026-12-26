@@ -4,7 +4,7 @@ import connectDB from "@/lib/mongodb";
 import Order from "@/models/Order";
 import Product from "@/models/Product";
 import User from "@/models/User";
-import jwt from "jsonwebtoken";
+import { requireUser } from "@/lib/auth";
 import mongoose from "mongoose";
 
 type AuthPayload = {
@@ -26,45 +26,15 @@ class InsufficientStockError extends Error {
   }
 }
 
-function getUserFromRequest(req: Request) {
-  const cookieHeader = req.headers.get("cookie") || "";
-
-  const match = cookieHeader
-    .split(";")
-    .map((cookie) => cookie.trim())
-    .find((cookie) => cookie.startsWith("auth-token="));
-
-  if (!match) return null;
-
-  const token = match.slice("auth-token=".length);
-
-  if (!token || !process.env.JWT_SECRET) return null;
-
-  try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    ) as AuthPayload;
-
-    if (!decoded.id || decoded.role !== "user") {
-      return null;
-    }
-
-    return decoded;
-  } catch {
-    return null;
-  }
-}
-
 // ============================================================
 // GET MY ORDERS
 // ============================================================
 
-export async function GET(req: Request) {
+export async function GET() {
   try {
     await connectDB();
 
-    const user = getUserFromRequest(req);
+    const user = await requireUser();
 
     if (!user) {
       return NextResponse.json(
@@ -118,7 +88,7 @@ export async function POST(req: Request) {
     // AUTHENTICATION
     // --------------------------------------------------------
 
-    const authUser = getUserFromRequest(req);
+    const authUser = await requireUser();
 
     if (!authUser) {
       return NextResponse.json(

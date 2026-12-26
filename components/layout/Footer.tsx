@@ -84,15 +84,15 @@ export default function Footer() {
   };
 
   return (
-    <footer className="border-t border-slate-200 bg-slate-950 text-white dark:border-slate-800">
+    <footer className="border-t border-[#3A3324] bg-[#0B0B0B] text-white">
       {/* =========================================================
           TRUST STRIP
       ========================================================== */}
 
-      <div className="border-b border-white/10 bg-slate-900">
+      <div className="border-b border-[#3A3324] bg-[#14120D]">
         <div className="mx-auto grid max-w-7xl grid-cols-1 divide-y divide-white/10 px-5 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4 lg:px-8">
           <div className="flex items-center gap-4 px-0 py-5 sm:px-6">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/10 text-[#D4AF37]">
               <HiOutlineShieldCheck className="text-xl" />
             </div>
 
@@ -105,7 +105,7 @@ export default function Footer() {
           </div>
 
           <div className="flex items-center gap-4 px-0 py-5 sm:px-6">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/10 text-[#D4AF37]">
               <HiOutlineTruck className="text-xl" />
             </div>
 
@@ -116,7 +116,7 @@ export default function Footer() {
           </div>
 
           <div className="flex items-center gap-4 px-0 py-5 sm:px-6">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/10 text-[#D4AF37]">
               <HiOutlineRefresh className="text-xl" />
             </div>
 
@@ -129,7 +129,7 @@ export default function Footer() {
           </div>
 
           <div className="flex items-center gap-4 px-0 py-5 sm:px-6">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/10 text-[#D4AF37]">
               <HiOutlineCreditCard className="text-xl" />
             </div>
 
@@ -147,8 +147,8 @@ export default function Footer() {
           MAIN FOOTER
       ========================================================== */}
 
-      <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 lg:px-8 lg:py-16">
-        <div className="grid grid-cols-1 gap-12 lg:grid-cols-[1.4fr_1fr_1.2fr_1.1fr_1.4fr] lg:gap-8">
+      <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8 lg:py-16">
+        <div className="grid min-w-0 grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-8 lg:grid-cols-[1.4fr_1fr_1.2fr_1.1fr_1.4fr] lg:gap-8">
           {/* =====================================================
               BRAND
           ====================================================== */}
@@ -191,7 +191,7 @@ export default function Footer() {
               <a
                 href="#"
                 aria-label="Facebook"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-300 transition hover:border-blue-500 hover:bg-blue-600 hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3A3324] bg-white/5 text-slate-300 transition hover:border-[#D4AF37] hover:bg-[#D4AF37] hover:text-black"
               >
                 <FaFacebookF className="text-sm" />
               </a>
@@ -199,7 +199,7 @@ export default function Footer() {
               <a
                 href="#"
                 aria-label="Instagram"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-300 transition hover:border-pink-500 hover:bg-pink-600 hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3A3324] bg-white/5 text-slate-300 transition hover:border-[#D4AF37] hover:bg-[#D4AF37] hover:text-black"
               >
                 <FaInstagram className="text-sm" />
               </a>
@@ -207,7 +207,7 @@ export default function Footer() {
               <a
                 href="#"
                 aria-label="YouTube"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-300 transition hover:border-red-500 hover:bg-red-600 hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3A3324] bg-white/5 text-slate-300 transition hover:border-[#D4AF37] hover:bg-[#D4AF37] hover:text-black"
               >
                 <FaYoutube className="text-sm" />
               </a>
@@ -217,7 +217,7 @@ export default function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="WhatsApp"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-300 transition hover:border-green-500 hover:bg-green-600 hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3A3324] bg-white/5 text-slate-300 transition hover:border-[#D4AF37] hover:bg-[#D4AF37] hover:text-black"
               >
                 <FaWhatsapp className="text-sm" />
               </a>
@@ -238,7 +238,7 @@ export default function Footer() {
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="text-sm text-slate-400 transition hover:text-white"
+                    className="inline-flex min-h-11 items-center text-sm text-slate-400 transition hover:text-[#D4AF37]"
                   >
                     {link.label}
                   </Link>
@@ -261,7 +261,7 @@ export default function Footer() {
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="text-sm text-slate-400 transition hover:text-white"
+                    className="inline-flex min-h-11 items-center text-sm text-slate-400 transition hover:text-[#D4AF37]"
                   >
                     {link.label}
                   </Link>
@@ -284,7 +284,7 @@ export default function Footer() {
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="text-sm text-slate-400 transition hover:text-white"
+                    className="inline-flex min-h-11 items-center text-sm text-slate-400 transition hover:text-[#D4AF37]"
                   >
                     {link.label}
                   </Link>
@@ -319,9 +319,9 @@ export default function Footer() {
 
               <a
                 href="tel:+919109001109"
-                className="group flex items-start gap-3"
+                className="group flex min-h-11 items-start gap-3"
               >
-                <FaPhoneAlt className="mt-1 shrink-0 text-sm text-blue-400" />
+                <FaPhoneAlt className="mt-1 shrink-0 text-sm text-[#D4AF37]" />
 
                 <span className="text-sm text-slate-400 transition group-hover:text-white">
                   +91 91090 01109
@@ -332,9 +332,9 @@ export default function Footer() {
 
               <a
                 href="mailto:deepakkhiraenterprises@gmail.com"
-                className="group flex items-start gap-3"
+                className="group flex min-h-11 items-start gap-3"
               >
-                <FaEnvelope className="mt-1 shrink-0 text-sm text-blue-400" />
+                <FaEnvelope className="mt-1 shrink-0 text-sm text-[#D4AF37]" />
 
                 <span className="break-all text-sm text-slate-400 transition group-hover:text-white">
                   deepakkhiraenterprises@gmail.com
@@ -347,9 +347,9 @@ export default function Footer() {
                 href="https://www.google.com/maps/search/?api=1&query=Dabra%2C%20Gwalior%2C%20Madhya%20Pradesh%20475110%2C%20India"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group flex items-start gap-3"
+                className="group flex min-h-11 items-start gap-3"
               >
-                <FaMapMarkerAlt className="mt-1 shrink-0 text-sm text-blue-400" />
+                <FaMapMarkerAlt className="mt-1 shrink-0 text-sm text-[#D4AF37]" />
 
                 <span className="text-sm leading-6 text-slate-400 transition group-hover:text-white">
                   Dabra, Gwalior
@@ -361,7 +361,7 @@ export default function Footer() {
               {/* Hours */}
 
               <div className="flex items-start gap-3">
-                <FaClock className="mt-1 shrink-0 text-sm text-blue-400" />
+                <FaClock className="mt-1 shrink-0 text-sm text-[#D4AF37]" />
 
                 <span className="text-sm leading-6 text-slate-400">
                   Monday — Sunday
@@ -377,7 +377,7 @@ export default function Footer() {
               href="https://wa.me/919109001109?text=Hello%20Deepak%20Khira%20Enterprises%2C%20I%20need%20help."
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-6 flex items-center justify-between rounded-xl bg-green-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-green-700"
+              className="mt-6 flex min-h-12 items-center justify-between rounded-xl bg-green-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-green-700"
             >
               <span className="flex items-center gap-2">
                 <FaWhatsapp className="text-lg" />
@@ -405,9 +405,9 @@ export default function Footer() {
               return (
                 <div
                   key={service.title}
-                  className="flex items-start gap-3 rounded-xl border border-white/5 bg-white/[0.03] p-4"
+                  className="flex items-start gap-3 rounded-xl border border-[#3A3324] bg-[#14120D] p-4"
                 >
-                  <Icon className="mt-0.5 shrink-0 text-xl text-blue-400" />
+                  <Icon className="mt-0.5 shrink-0 text-xl text-[#D4AF37]" />
 
                   <div>
                     <p className="text-sm font-semibold text-slate-200">
@@ -438,38 +438,38 @@ export default function Footer() {
 
             {/* Legal */}
 
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
               <Link
                 href="/privacy-policy"
-                className="text-xs text-slate-500 transition hover:text-white"
+                className="inline-flex min-h-11 items-center text-xs text-slate-400 transition hover:text-[#D4AF37]"
               >
                 Privacy
               </Link>
 
               <Link
                 href="/security-policy"
-                className="text-xs text-slate-500 transition hover:text-white"
+                className="inline-flex min-h-11 items-center text-xs text-slate-400 transition hover:text-[#D4AF37]"
               >
                 Security
               </Link>
 
               <Link
                 href="/refund-policy"
-                className="text-xs text-slate-500 transition hover:text-white"
+                className="inline-flex min-h-11 items-center text-xs text-slate-400 transition hover:text-[#D4AF37]"
               >
                 Refunds
               </Link>
 
               <Link
                 href="/shipping-policy"
-                className="text-xs text-slate-500 transition hover:text-white"
+                className="inline-flex min-h-11 items-center text-xs text-slate-400 transition hover:text-[#D4AF37]"
               >
                 Shipping
               </Link>
 
               <Link
                 href="/terms-and-conditions"
-                className="text-xs text-slate-500 transition hover:text-white"
+                className="inline-flex min-h-11 items-center text-xs text-slate-400 transition hover:text-[#D4AF37]"
               >
                 Terms
               </Link>
@@ -481,7 +481,7 @@ export default function Footer() {
               type="button"
               onClick={scrollToTop}
               aria-label="Back to top"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-400 transition hover:border-blue-500 hover:bg-blue-600 hover:text-white"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3A3324] bg-white/5 text-[#D4AF37] transition hover:border-[#D4AF37] hover:bg-[#D4AF37] hover:text-black"
             >
               ↑
             </button>
@@ -491,3 +491,4 @@ export default function Footer() {
     </footer>
   );
 }
+

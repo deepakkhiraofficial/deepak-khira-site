@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import connectDB from "@/lib/db";
+import User from "@/models/User";
 import { requireAdminPermission } from "@/lib/auth";
 
 import BillingSalesOrder from "@/models/BillingSalesOrder";
@@ -42,6 +43,62 @@ function validDate(value: string) {
 
   return date;
 }
+
+const INDIAN_GST_STATE_CODES: Record<string, string> = {
+  "JAMMU AND KASHMIR": "01",
+  "HIMACHAL PRADESH": "02",
+  "PUNJAB": "03",
+  "CHANDIGARH": "04",
+  "UTTARAKHAND": "05",
+  "HARYANA": "06",
+  "DELHI": "07",
+  "RAJASTHAN": "08",
+  "UTTAR PRADESH": "09",
+  "BIHAR": "10",
+  "SIKKIM": "11",
+  "ARUNACHAL PRADESH": "12",
+  "NAGALAND": "13",
+  "MANIPUR": "14",
+  "MIZORAM": "15",
+  "TRIPURA": "16",
+  "MEGHALAYA": "17",
+  "ASSAM": "18",
+  "WEST BENGAL": "19",
+  "JHARKHAND": "20",
+  "ODISHA": "21",
+  "CHHATTISGARH": "22",
+  "MADHYA PRADESH": "23",
+  "GUJARAT": "24",
+  "MAHARASHTRA": "27",
+  "KARNATAKA": "29",
+  "GOA": "30",
+  "KERALA": "32",
+  "TAMIL NADU": "33",
+  "PUDUCHERRY": "34",
+  "ANDAMAN AND NICOBAR ISLANDS": "35",
+  "TELANGANA": "36",
+  "ANDHRA PRADESH": "37",
+  "LADAKH": "38",
+};
+
+function resolveIndianStateCode(
+  state: string,
+  providedCode?: string
+): string {
+  const code = String(providedCode || "").trim();
+
+  if (/^[0-9]{2}$/.test(code)) {
+    return code;
+  }
+
+  const normalizedState = String(state || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, " ");
+
+  return INDIAN_GST_STATE_CODES[normalizedState] || "";
+}
+
 
 function calculateItem(
   product: any,
@@ -106,9 +163,12 @@ function calculateItem(
 
   return {
     productId: product._id,
+    productOwnerId: product.ownerId,
+    productBusinessProfileId: product.businessProfileId,
     name: product.name,
     description: product.description || "",
     sku: product.sku || "",
+    brand: String(product.brand || "").trim(),
     hsnSacCode: product.hsnSacCode || "",
     productType: product.productType || "GOODS",       
     quantity,
@@ -229,6 +289,16 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
+    const adminRecord = await User.findById(admin.id)
+      .select("adminType")
+      .lean();
+    
+    if (!adminRecord) {
+      return respond(false, "Admin account not found.", null, 404);
+    }
+    
+    const isPrimaryAdmin = adminRecord.adminType === "PRIMARY";
+    
     const body = await request.json();
 
     const businessProfileId = String(body.businessProfileId || "");
@@ -321,9 +391,10 @@ export async function POST(request: NextRequest) {
     }
 
     const sellerStateCode = String(business.stateCode || "").trim();
-    const customerStateCode = String(
+    const customerStateCode = resolveIndianStateCode(
+      customer.billingAddress?.state || "",
       customer.billingAddress?.stateCode || ""
-    ).trim();
+    );
 
     if (
       !/^[0-9]{2}$/.test(sellerStateCode) ||
@@ -404,21 +475,77 @@ export async function POST(request: NextRequest) {
 
         // Touch all referenced products in the same transaction as draft creation.
         // This serializes identity PATCH operations against pending sales orders.
-        await coordinateProductIdentity({
-          productIds: uniqueProductIds,
-          ownerId: admin.id,
-          businessProfileId,
-          session,
-        });
+// Fetch products using server-side ownership authorization.
+// PRIMARY Admin can access products across all owners.
+// NORMAL Admin can access only their own products.
+const productFilter: Record<string, any> = {
+  _id: { $in: uniqueProductIds },
+  isActive: true,
+};
 
-        const products = await BillingProduct.find({
-          _id: { $in: uniqueProductIds },
-          ownerId: admin.id,
-          businessProfileId,
-          isActive: true,
-        })
-          .session(session)
-          .lean();
+if (!isPrimaryAdmin) {
+  productFilter.ownerId = admin.id;
+}
+
+const products = await BillingProduct.find(productFilter)
+  .session(session)
+  .lean();
+
+if (products.length !== uniqueProductIds.length) {
+  throw new Error("SALES_ORDER_PRODUCTS_UNAVAILABLE");
+}
+
+// Group products by their ORIGINAL owner and business profile.
+// Never replace these identities with the current admin's identity.
+const productGroups = new Map<
+  string,
+  {
+    ownerId: string;
+    businessProfileId: string;
+    productIds: string[];
+  }
+>();
+
+for (const product of products as any[]) {
+  const productOwnerId = String(product.ownerId || "");
+  const productBusinessProfileId = String(
+    product.businessProfileId || ""
+  );
+
+  if (
+    !mongoose.Types.ObjectId.isValid(productOwnerId) ||
+    !mongoose.Types.ObjectId.isValid(productBusinessProfileId)
+  ) {
+    throw new ProductIdentityCoordinationError(
+      `Invalid source ownership for product: ${product._id}`
+    );
+  }
+
+  const groupKey = `${productOwnerId}:${productBusinessProfileId}`;
+
+  const existingGroup = productGroups.get(groupKey);
+
+  if (existingGroup) {
+    existingGroup.productIds.push(String(product._id));
+  } else {
+    productGroups.set(groupKey, {
+      ownerId: productOwnerId,
+      businessProfileId: productBusinessProfileId,
+      productIds: [String(product._id)],
+    });
+  }
+}
+
+// Coordinate each source owner's products independently.
+// The existing strict helper remains unchanged.
+for (const group of productGroups.values()) {
+  await coordinateProductIdentity({
+    productIds: group.productIds,
+    ownerId: group.ownerId,
+    businessProfileId: group.businessProfileId,
+    session,
+  });
+}
 
         if (products.length !== uniqueProductIds.length) {
           throw new Error("SALES_ORDER_PRODUCTS_UNAVAILABLE");

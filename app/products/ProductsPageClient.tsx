@@ -628,7 +628,7 @@ export default function ProductsPageClient() {
             <div className="mt-3 h-5 w-96 max-w-full animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
           </div>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 min-[375px]:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
             {Array.from({
               length: 8,
             }).map((_, index) => (
@@ -939,7 +939,7 @@ export default function ProductsPageClient() {
 
             {products.length > 0 && (
               <div
-                className={`grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 ${
+                className={`grid grid-cols-1 gap-3 min-[375px]:grid-cols-2 sm:gap-5 xl:grid-cols-3 ${
                   loading ? "opacity-70 transition-opacity" : ""
                 }`}
               >
@@ -968,7 +968,7 @@ export default function ProductsPageClient() {
                         href={`/products/${product.slug}`}
                         className="relative block overflow-hidden bg-slate-100 dark:bg-slate-800"
                       >
-                        <div className="relative h-64 w-full">
+                        <div className="relative h-36 w-full sm:h-48 lg:h-64">
                           <Image
                             src={productImage}
                             alt={`${product.name} - ${product.category}`}
@@ -995,12 +995,12 @@ export default function ProductsPageClient() {
 
                       {/* INFO */}
 
-                      <div className="flex flex-1 flex-col p-5">
+                      <div className="flex min-w-0 flex-1 flex-col p-3 sm:p-5">
                         <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
                           {product.category}
                         </p>
 
-                        <h2 className="mt-2 line-clamp-2 min-h-[48px] text-lg font-bold leading-6 text-slate-900 dark:text-white">
+                        <h2 className="mt-2 line-clamp-3 min-h-[60px] text-sm font-bold leading-5 sm:min-h-[72px] sm:text-base sm:leading-6 text-slate-900 dark:text-white">
                           {product.name}
                         </h2>
 
@@ -1033,7 +1033,7 @@ export default function ProductsPageClient() {
                         {/* PRICE */}
 
                         <div className="mt-4">
-                          <span className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                          <span className="text-lg font-extrabold text-slate-900 dark:text-white sm:text-2xl">
                             ₹{productPrice.toLocaleString("en-IN")}
                           </span>
                         </div>
@@ -1054,12 +1054,12 @@ export default function ProductsPageClient() {
 
                         {/* ACTIONS */}
 
-                        <div className="mt-auto grid grid-cols-2 gap-2 pt-5">
+                        <div className="mt-auto grid grid-cols-2 gap-1.5 pt-4 sm:gap-2 sm:pt-5">
                           <Link
                             href={`/products/${product.slug}`}
-                            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-white dark:hover:bg-slate-800"
+                            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-1.5 text-[11px] font-bold text-slate-700 sm:px-3 sm:text-sm transition hover:bg-slate-50 dark:border-slate-700 dark:text-white dark:hover:bg-slate-800"
                           >
-                            View Details
+                            <span className="sm:hidden">View</span><span className="hidden sm:inline">View Details</span>
                           </Link>
 
                           <button
@@ -1068,7 +1068,7 @@ export default function ProductsPageClient() {
                             disabled={
                               !isAvailable || addingProductId === product._id
                             }
-                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#D4AF37] px-1.5 text-[11px] font-bold text-black transition hover:bg-[#C5A028] disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 sm:text-sm"
                           >
                             <ShoppingCart size={16} />
 

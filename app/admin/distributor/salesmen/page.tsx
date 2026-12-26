@@ -29,7 +29,14 @@ import {
   Archive,
   RotateCcw,
 } from "lucide-react";
-
+// Client-safe brand normalization. Do not import server-side Mongoose helpers here.
+function normalizeBrandKey(value: string): string {
+  return value
+    .normalize("NFKC")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("en-IN");
+}
 // ============================================================
 // TYPES
 // ============================================================
@@ -126,6 +133,24 @@ export default function SalesmenPage() {
     message: string;
   } | null>(null);
 
+  //
+
+  const normalizedAvailableBrands = useMemo(() => {
+    const uniqueBrands = new Map<string, string>();
+
+    for (const brand of availableBrands) {
+      const normalized = brand.normalize("NFKC").trim().replace(/\s+/g, " ");
+
+      const key = normalizeBrandKey(normalized);
+
+      if (key && !uniqueBrands.has(key)) {
+        uniqueBrands.set(key, normalized);
+      }
+    }
+
+    return Array.from(uniqueBrands.values());
+  }, [availableBrands]);
+
   // ==========================================================
   // FETCH ADMIN SALESMEN AND BRANDS
   // ==========================================================
@@ -180,8 +205,12 @@ export default function SalesmenPage() {
   function toggleCreateBrand(brand: string) {
     setForm((previous) => ({
       ...previous,
-      assignedBrands: previous.assignedBrands.includes(brand)
-        ? previous.assignedBrands.filter((item) => item !== brand)
+      assignedBrands: previous.assignedBrands.some(
+        (item) => normalizeBrandKey(item) === normalizeBrandKey(brand)
+      )
+        ? previous.assignedBrands.filter(
+            (item) => normalizeBrandKey(item) !== normalizeBrandKey(brand)
+          )
         : [...previous.assignedBrands, brand],
     }));
   }
@@ -189,7 +218,7 @@ export default function SalesmenPage() {
   function selectAllCreateBrands() {
     setForm((previous) => ({
       ...previous,
-      assignedBrands: [...availableBrands],
+      assignedBrands: [...normalizedAvailableBrands],
     }));
   }
 
@@ -258,7 +287,13 @@ export default function SalesmenPage() {
 
   function openBrandEditor(salesman: Salesman) {
     setEditingSalesman(salesman);
-    setEditingBrands([...salesman.assignedBrands]);
+    setEditingBrands(
+      normalizedAvailableBrands.filter((brand) =>
+        salesman.assignedBrands.some(
+          (assigned) => normalizeBrandKey(assigned) === normalizeBrandKey(brand)
+        )
+      )
+    );
   }
 
   function closeBrandEditor() {
@@ -269,11 +304,23 @@ export default function SalesmenPage() {
   }
 
   function toggleEditingBrand(brand: string) {
-    setEditingBrands((previous) =>
-      previous.includes(brand)
-        ? previous.filter((item) => item !== brand)
-        : [...previous, brand]
-    );
+    const key = normalizeBrandKey(brand);
+
+    setEditingBrands((previous) => {
+      const alreadySelected = previous.some(
+        (item) => normalizeBrandKey(item) === key
+      );
+
+      if (alreadySelected) {
+        return previous.filter((item) => normalizeBrandKey(item) !== key);
+      }
+
+      const canonicalBrand = normalizedAvailableBrands.find(
+        (item) => normalizeBrandKey(item) === key
+      );
+
+      return canonicalBrand ? [...previous, canonicalBrand] : previous;
+    });
   }
 
   // ==========================================================
@@ -595,7 +642,8 @@ export default function SalesmenPage() {
       {notice && (
         <div
           role="alert"
-          className={`flex items-start gap-3 rounded-xl border p-4 ${
+          aria-live="assertive"
+          className={`fixed right-4 top-4 z-[100] flex w-[calc(100%-2rem)] max-w-md items-start gap-3 rounded-xl border p-4 shadow-2xl ${
             notice.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-red-200 bg-red-50 text-red-800"
@@ -845,7 +893,7 @@ export default function SalesmenPage() {
                   <button
                     type="button"
                     onClick={selectAllCreateBrands}
-                    disabled={availableBrands.length === 0}
+                    disabled={normalizedAvailableBrands.length === 0}
                     className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
                   >
                     Select All
@@ -868,8 +916,11 @@ export default function SalesmenPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {availableBrands.map((brand) => {
-                    const selected = form.assignedBrands.includes(brand);
+                  {normalizedAvailableBrands.map((brand) => {
+                    const selected = form.assignedBrands.some(
+                      (item) =>
+                        normalizeBrandKey(item) === normalizeBrandKey(brand)
+                    );
 
                     return (
                       <label
@@ -901,8 +952,8 @@ export default function SalesmenPage() {
               )}
 
               <p className="mt-3 text-xs font-medium text-slate-500">
-                {form.assignedBrands.length} of {availableBrands.length} brands
-                selected
+                {form.assignedBrands.length} of{" "}
+                {normalizedAvailableBrands.length} brands selected
               </p>
             </div>
 
@@ -925,7 +976,7 @@ export default function SalesmenPage() {
                 type="submit"
                 disabled={
                   saving ||
-                  availableBrands.length === 0 ||
+                  normalizedAvailableBrands.length === 0 ||
                   form.assignedBrands.length === 0
                 }
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
@@ -1425,7 +1476,7 @@ export default function SalesmenPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-salesman-title"
-            className="my-auto w-full max-w-md space-y-5 rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
+            className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-5 overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1544,7 +1595,7 @@ export default function SalesmenPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-brand-title"
-            className="my-auto w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
           >
             <div className="flex items-start justify-between border-b border-slate-100 p-5">
               <div>
@@ -1571,7 +1622,7 @@ export default function SalesmenPage() {
               </button>
             </div>
 
-            <div className="space-y-5 p-5">
+            <div className="min-h-0 space-y-5 overflow-y-auto p-5">
               <div className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">
                 Only selected brands will be visible to this salesman in the
                 stock portal.
@@ -1585,7 +1636,9 @@ export default function SalesmenPage() {
                 <div className="flex gap-3">
                   <button
                     type="button"
-                    onClick={() => setEditingBrands([...availableBrands])}
+                    onClick={() =>
+                      setEditingBrands([...normalizedAvailableBrands])
+                    }
                     className="text-xs font-semibold text-blue-600 hover:underline"
                   >
                     Select All
@@ -1602,8 +1655,11 @@ export default function SalesmenPage() {
               </div>
 
               <div className="max-h-64 space-y-2 overflow-y-auto">
-                {availableBrands.map((brand) => {
-                  const selected = editingBrands.includes(brand);
+                {normalizedAvailableBrands.map((brand) => {
+                  const selected = editingBrands.some(
+                    (item) =>
+                      normalizeBrandKey(item) === normalizeBrandKey(brand)
+                  );
 
                   return (
                     <label
@@ -1634,8 +1690,8 @@ export default function SalesmenPage() {
               </div>
 
               <p className="text-xs text-slate-500">
-                {editingBrands.length} of {availableBrands.length} brands
-                selected
+                {editingBrands.length} of {normalizedAvailableBrands.length}{" "}
+                brands selected
               </p>
 
               <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
@@ -1670,3 +1726,4 @@ export default function SalesmenPage() {
     </div>
   );
 }
+

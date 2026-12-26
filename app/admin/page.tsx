@@ -10,6 +10,7 @@ import {
   ShoppingBag,
   Truck,
   Receipt,
+  Users,
 } from "lucide-react";
 
 import { ADMIN_MODULES, type AdminModule } from "@/config/admin/modules";
@@ -20,6 +21,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   "shopping-bag": ShoppingBag,
   truck: Truck,
   receipt: Receipt,
+  users: Users,
 };
 
 function getAdminName(admin: unknown): string {

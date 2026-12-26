@@ -119,33 +119,72 @@ export async function POST(
         throw new Error("BUSINESS_PROFILE_NOT_FOUND");
       }
 
-      // 7. Collect all product IDs
-      const productIds: string[] = [
-        ...new Set<string>(
-          order.items.map((item: any): string => {
-            const productId = String(item.productId || "");
-      
-            if (!mongoose.Types.ObjectId.isValid(productId)) {
-              throw new Error("INVALID_PRODUCT_REFERENCE");
-            }
-      
-            return productId;
-          })
-        ),
-      ];
+   
+      // 7. Group products using their original ownership snapshots.
+      // Legacy orders without source identity use the order owner's identity.
+      const productGroups = new Map<
+        string,
+        {
+          ownerId: string;
+          businessProfileId: string;
+          productIds: string[];
+        }
+      >();
 
-      // 8. Coordinate product identity inside the same transaction
+      for (const item of order.items as any[]) {
+        const productId = String(item.productId || "");
 
+        if (!mongoose.Types.ObjectId.isValid(productId)) {
+          throw new Error("INVALID_PRODUCT_REFERENCE");
+        }
+
+        const productOwnerId = String(
+          item.productOwnerId || admin.id
+        );
+
+        const productBusinessProfileId = String(
+          item.productBusinessProfileId || order.businessProfileId
+        );
+
+        if (
+          !mongoose.Types.ObjectId.isValid(productOwnerId) ||
+          !mongoose.Types.ObjectId.isValid(productBusinessProfileId)
+        ) {
+          throw new Error("INVALID_PRODUCT_IDENTITY");
+        }
+
+        const groupKey =
+          `${productOwnerId}:${productBusinessProfileId}`;
+
+        const existingGroup = productGroups.get(groupKey);
+
+        if (existingGroup) {
+          if (!existingGroup.productIds.includes(productId)) {
+            existingGroup.productIds.push(productId);
+          }
+        } else {
+          productGroups.set(groupKey, {
+            ownerId: productOwnerId,
+            businessProfileId: productBusinessProfileId,
+            productIds: [productId],
+          });
+        }
+      }
+
+      // 8. Coordinate each original owner's products independently.
       if (!session || !session.inTransaction()) {
         throw new Error("TRANSACTION_NOT_ACTIVE");
       }
-      
-      await coordinateProductIdentity({
-        productIds,
-        ownerId: admin.id,
-        businessProfileId: order.businessProfileId,
-        session,
-      });
+
+      for (const group of productGroups.values()) {
+        await coordinateProductIdentity({
+          productIds: group.productIds,
+          ownerId: group.ownerId,
+          businessProfileId: group.businessProfileId,
+          session,
+        });
+      }
+
 
       // 9. Conditional order cancellation
       const updatedOrder = await BillingSalesOrder.findOneAndUpdate(
@@ -236,6 +275,14 @@ export async function POST(
         null,
         400
       );
+      if (errorMessage === "INVALID_PRODUCT_IDENTITY") {
+        return respond(
+          false,
+          "Sales order contains invalid product ownership details.",
+          null,
+          400
+        );
+      }
     }
 
     if (errorMessage === "SALES_ORDER_CANCELLATION_CONFLICT") {

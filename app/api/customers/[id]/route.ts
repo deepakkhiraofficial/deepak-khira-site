@@ -3,19 +3,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { Types } from "mongoose";
 
 import connectDB from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import Customer from "@/models/Customer";
 import BusinessProfile from "@/models/BusinessProfile";
-
-// Reuse validation from the main API by moving shared helpers
-// to a shared lib file is recommended as the project grows.
-// This route uses the same essential field validation rules.
 
 export const dynamic = "force-dynamic";
 
 class ApiError extends Error {
   constructor(message: string, public status = 400) {
     super(message);
+    this.name = "ApiError";
   }
 }
 
@@ -60,8 +57,9 @@ function errorResponse(error: unknown) {
   ) {
     const errors =
       "errors" in error && error.errors
-        ? Object.values(error.errors as Record<string, { message?: string }>)
-            .map((item) => item.message || "Invalid field")
+        ? Object.values(
+            error.errors as Record<string, { message?: string }>
+          ).map((item) => item.message || "Invalid field")
         : [];
 
     return NextResponse.json(
@@ -79,28 +77,36 @@ function errorResponse(error: unknown) {
   );
 }
 
-async function getUser() {
-  const user = await requireUser();
+/**
+ * Admin authentication
+ * All customer detail operations require admin-token.
+ */
+async function getAdmin() {
+  const admin = await requireAdmin();
 
-  if (!user?.id || !validId(user.id)) {
+  if (!admin?.id || !validId(admin.id)) {
     throw new ApiError("Unauthorized", 401);
   }
 
-  return user;
+  return admin;
 }
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
-async function findOwnedCustomer(id: string, userId: string) {
+/**
+ * Find customer belonging to the authenticated admin.
+ * Ownership restriction is intentionally preserved.
+ */
+async function findOwnedCustomer(id: string, adminId: string) {
   if (!validId(id)) {
     throw new ApiError("Invalid customer ID");
   }
 
   const customer = await Customer.findOne({
     _id: id,
-    ownerId: userId,
+    ownerId: adminId,
   });
 
   if (!customer) {
@@ -110,17 +116,21 @@ async function findOwnedCustomer(id: string, userId: string) {
   return customer;
 }
 
+// ======================================================
 // GET: Individual customer
+// ======================================================
+
 export async function GET(
   _request: NextRequest,
   context: RouteContext
 ) {
   try {
-    const user = await getUser();
+    const admin = await getAdmin();
     await connectDB();
 
     const { id } = await context.params;
-    const customer = await findOwnedCustomer(id, user.id);
+
+    const customer = await findOwnedCustomer(id, admin.id);
 
     return NextResponse.json({
       success: true,
@@ -131,17 +141,21 @@ export async function GET(
   }
 }
 
+// ======================================================
 // PATCH: Update customer
+// ======================================================
+
 export async function PATCH(
   request: NextRequest,
   context: RouteContext
 ) {
   try {
-    const user = await getUser();
+    const admin = await getAdmin();
     await connectDB();
 
     const { id } = await context.params;
-    const customer = await findOwnedCustomer(id, user.id);
+
+    const customer = await findOwnedCustomer(id, admin.id);
 
     if (!customer.isActive) {
       throw new ApiError("Inactive customer cannot be edited", 400);
@@ -153,6 +167,7 @@ export async function PATCH(
       throw new ApiError("Invalid request body");
     }
 
+    // Business profile ownership validation
     if (data.businessProfileId !== undefined) {
       if (!validId(data.businessProfileId)) {
         throw new ApiError("Invalid business profile ID");
@@ -160,7 +175,7 @@ export async function PATCH(
 
       const business = await BusinessProfile.findOne({
         _id: data.businessProfileId,
-        ownerId: user.id,
+        ownerId: admin.id,
         isActive: true,
       }).select("_id");
 
@@ -209,6 +224,7 @@ export async function PATCH(
     }
 
     const current = customer.toObject();
+
     const merged = {
       ...current,
       ...data,
@@ -264,6 +280,7 @@ export async function PATCH(
     const pan = String(merged.pan || "").trim().toUpperCase();
     const phone = String(merged.phone || "").trim();
     const email = String(merged.email || "").trim().toLowerCase();
+
     const customerCode = String(merged.customerCode || "")
       .trim()
       .toUpperCase();
@@ -308,11 +325,15 @@ export async function PATCH(
       ["Shipping", merged.shippingAddress],
     ] as const) {
       if (address?.stateCode && !/^[0-9]{2}$/.test(address.stateCode)) {
-        throw new ApiError(`${label} address state code must be 2 digits`);
+        throw new ApiError(
+          `${label} address state code must be 2 digits`
+        );
       }
 
       if (address?.pincode && !/^[0-9]{6}$/.test(address.pincode)) {
-        throw new ApiError(`${label} address pincode must be 6 digits`);
+        throw new ApiError(
+          `${label} address pincode must be 6 digits`
+        );
       }
     }
 
@@ -328,10 +349,9 @@ export async function PATCH(
       creditLimit,
       openingBalance,
       billingAddress: merged.billingAddress,
-      shippingAddress:
-        merged.sameAsBillingAddress
-          ? merged.billingAddress
-          : merged.shippingAddress,
+      shippingAddress: merged.sameAsBillingAddress
+        ? merged.billingAddress
+        : merged.shippingAddress,
       sameAsBillingAddress: Boolean(merged.sameAsBillingAddress),
       notes: String(merged.notes || "").trim(),
     });
@@ -348,23 +368,28 @@ export async function PATCH(
   }
 }
 
+// ======================================================
 // DELETE: Safe soft delete
+// ======================================================
+
 export async function DELETE(
   _request: NextRequest,
   context: RouteContext
 ) {
   try {
-    const user = await getUser();
+    const admin = await getAdmin();
     await connectDB();
 
     const { id } = await context.params;
-    const customer = await findOwnedCustomer(id, user.id);
+
+    const customer = await findOwnedCustomer(id, admin.id);
 
     if (!customer.isActive) {
       throw new ApiError("Customer is already inactive");
     }
 
     customer.isActive = false;
+
     await customer.save();
 
     return NextResponse.json({

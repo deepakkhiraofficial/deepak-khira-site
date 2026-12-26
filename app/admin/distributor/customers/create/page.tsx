@@ -635,7 +635,7 @@ export default function CreateDistributorCustomerPage() {
                   Billing Address
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Customer's billing address.
+                  Customer&apos;s billing address.{" "}
                 </p>
               </div>
             </div>

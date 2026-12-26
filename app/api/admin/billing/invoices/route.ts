@@ -120,6 +120,7 @@ function calculateItem(
     name: product.name,
     description: product.description || "",
     sku: product.sku || "",
+    brand: String(product.brand || "").trim(),
     mrp: Number(product.mrp || 0),
     weight: String(product.size || "").trim(),
     hsnSacCode: product.hsnSacCode || "",

@@ -10,22 +10,22 @@ export default function CartPage() {
     useCart();
 
   return (
-    <main className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <main className="min-h-screen min-w-0 overflow-x-clip bg-[#F8F7F3] dark:bg-[#0B0B0B]">
+      <section className="mx-auto w-full max-w-7xl min-w-0 px-3 py-6 pb-24 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
         {/* =====================================================
             HEADER
         ====================================================== */}
 
         <div className="mb-8">
-          <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-blue-600">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#9A7410] dark:text-[#D4AF37] sm:text-sm">
             Shopping Cart
           </p>
 
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
             Your Cart
           </h1>
 
-          <p className="mt-2 text-slate-600 dark:text-slate-400">
+          <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-[#C6C6C6] sm:text-base">
             Review your selected products before checkout.
           </p>
         </div>
@@ -35,8 +35,8 @@ export default function CartPage() {
         ====================================================== */}
 
         {items.length === 0 ? (
-          <div className="rounded-3xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+          <div className="rounded-2xl border border-[#E5DFD0] bg-white px-4 py-12 text-center shadow-sm dark:border-[#3A3324] dark:bg-[#111111] sm:rounded-3xl sm:px-6 sm:py-16">
+            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-[#F5EBC8] text-[#9A7410] dark:bg-[#332A15] dark:text-[#D4AF37]">
               <ShoppingBag size={30} />
             </div>
 
@@ -45,13 +45,13 @@ export default function CartPage() {
             </h2>
 
             <p className="mx-auto mt-3 max-w-md text-slate-500 dark:text-slate-400">
-              You haven't added any products yet. Explore our products and find
-              something you like.
+              You haven&apos;t added any products yet. Explore our products and
+              find something you like.
             </p>
 
             <Link
               href="/products"
-              className="mt-7 inline-flex items-center justify-center rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700"
+              className="mt-7 inline-flex min-h-12 items-center justify-center rounded-xl bg-[#D4AF37] px-6 py-3 font-semibold text-black transition hover:bg-[#C5A02E]"
             >
               Continue Shopping
             </Link>
@@ -61,7 +61,7 @@ export default function CartPage() {
              CART CONTENT
           ====================================================== */
 
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_380px]">
+          <div className="grid min-w-0 grid-cols-1 gap-5 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
             {/* =================================================
                 PRODUCTS
             ================================================== */}
@@ -83,20 +83,20 @@ export default function CartPage() {
                 return (
                   <article
                     key={product._id}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5"
+                    className="min-w-0 rounded-2xl border border-[#E5DFD0] bg-white p-3 shadow-sm dark:border-[#3A3324] dark:bg-[#111111] sm:p-5"
                   >
-                    <div className="flex flex-col gap-5 sm:flex-row">
+                    <div className="flex min-w-0 flex-row items-start gap-3 sm:gap-5">
                       {/* IMAGE */}
 
                       <Link
                         href={`/products/${product.slug || product._id}`}
-                        className="relative h-32 w-full shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:h-32 sm:w-32 dark:bg-slate-800"
+                        className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-[#F8F7F3] dark:bg-[#242019] min-[375px]:h-28 min-[375px]:w-28 sm:h-32 sm:w-32"
                       >
                         <Image
                           src={image}
                           alt={product.name}
                           fill
-                          sizes="128px"
+                          sizes="(max-width: 374px) 96px, (max-width: 639px) 112px, 128px"
                           className="object-contain p-3"
                         />
                       </Link>
@@ -107,19 +107,19 @@ export default function CartPage() {
                         <div className="flex flex-col justify-between gap-3 sm:flex-row">
                           <div className="min-w-0">
                             {product.category && (
-                              <p className="mb-1 text-xs font-bold uppercase tracking-wider text-blue-600">
+                              <p className="mb-1 text-xs font-bold uppercase tracking-wider text-[#9A7410] dark:text-[#D4AF37]">
                                 {product.category}
                               </p>
                             )}
 
                             <Link
                               href={`/products/${product.slug || product._id}`}
-                              className="line-clamp-2 text-lg font-bold text-slate-900 transition hover:text-blue-600 dark:text-white dark:hover:text-blue-400"
+                              className="line-clamp-3 break-words text-sm font-bold leading-5 text-slate-900 transition hover:text-[#9A7410] dark:text-white dark:hover:text-[#D4AF37] min-[375px]:text-base sm:text-lg"
                             >
                               {product.name}
                             </Link>
 
-                            <p className="mt-2 text-base font-semibold text-slate-700 dark:text-slate-300">
+                            <p className="mt-2 text-sm font-semibold text-[#9A7410] dark:text-[#D4AF37] sm:text-base">
                               ₹{Number(product.price).toLocaleString("en-IN")}
                             </p>
                           </div>
@@ -139,10 +139,10 @@ export default function CartPage() {
 
                         {/* ACTIONS */}
 
-                        <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 sm:mt-5 sm:gap-4">
                           {/* QUANTITY */}
 
-                          <div className="flex items-center rounded-xl border border-slate-200 dark:border-slate-700">
+                          <div className="flex items-center rounded-xl border border-[#E5DFD0] dark:border-[#3A3324]">
                             <button
                               type="button"
                               aria-label={`Decrease quantity of ${product.name}`}
@@ -153,12 +153,12 @@ export default function CartPage() {
                                   Math.max(1, item.quantity - 1)
                                 )
                               }
-                              className="flex h-10 w-10 items-center justify-center text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
+                              className="flex h-11 w-11 items-center justify-center text-slate-700 transition hover:bg-[#F5EBC8] disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#C6C6C6] dark:hover:bg-[#242019]"
                             >
                               <Minus size={16} />
                             </button>
 
-                            <span className="flex h-10 min-w-12 items-center justify-center border-x border-slate-200 px-3 text-sm font-bold text-slate-900 dark:border-slate-700 dark:text-white">
+                            <span className="flex h-11 min-w-12 items-center justify-center border-x border-[#E5DFD0] px-3 text-sm font-bold text-slate-900 dark:border-[#3A3324] dark:text-white">
                               {item.quantity}
                             </span>
 
@@ -172,7 +172,7 @@ export default function CartPage() {
                               onClick={() =>
                                 updateQuantity(product._id, item.quantity + 1)
                               }
-                              className="flex h-10 w-10 items-center justify-center text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
+                              className="flex h-11 w-11 items-center justify-center text-slate-700 transition hover:bg-[#F5EBC8] disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#C6C6C6] dark:hover:bg-[#242019]"
                             >
                               <Plus size={16} />
                             </button>
@@ -183,7 +183,7 @@ export default function CartPage() {
                           <button
                             type="button"
                             onClick={() => removeFromCart(product._id)}
-                            className="inline-flex items-center gap-2 text-sm font-semibold text-red-600 transition hover:text-red-700 dark:text-red-400"
+                            className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-red-600 transition hover:text-red-700 dark:text-red-400"
                           >
                             <Trash2 size={16} />
                             Remove
@@ -222,7 +222,7 @@ export default function CartPage() {
                 ORDER SUMMARY
             ================================================== */}
 
-            <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-24">
+            <aside className="h-fit min-w-0 rounded-2xl border border-[#E5DFD0] bg-white p-4 shadow-sm dark:border-[#3A3324] dark:bg-[#111111] sm:p-6 lg:sticky lg:top-24">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">
                 Order Summary
               </h2>
@@ -254,7 +254,7 @@ export default function CartPage() {
                       Total
                     </span>
 
-                    <span className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                    <span className="text-2xl font-extrabold text-[#9A7410] dark:text-[#D4AF37]">
                       ₹{subtotal.toLocaleString("en-IN")}
                     </span>
                   </div>
@@ -263,14 +263,14 @@ export default function CartPage() {
 
               <Link
                 href="/checkout"
-                className="mt-7 flex w-full items-center justify-center rounded-xl bg-blue-600 px-6 py-3.5 font-bold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.99]"
+                className="mt-7 flex min-h-12 w-full items-center justify-center rounded-xl bg-[#D4AF37] px-4 py-3.5 text-sm font-bold text-black shadow-sm transition hover:bg-[#C5A02E] active:scale-[0.99] sm:px-6 sm:text-base"
               >
                 Proceed to Checkout
               </Link>
 
               <Link
                 href="/products"
-                className="mt-3 flex w-full items-center justify-center rounded-xl border border-slate-200 px-6 py-3.5 font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="mt-3 flex min-h-12 w-full items-center justify-center rounded-xl border border-[#D4AF37] px-4 py-3.5 text-sm font-semibold text-[#765B0B] transition hover:bg-[#F5EBC8] dark:text-[#D4AF37] dark:hover:bg-[#242019] sm:px-6 sm:text-base"
               >
                 Continue Shopping
               </Link>
@@ -285,3 +285,4 @@ export default function CartPage() {
     </main>
   );
 }
+

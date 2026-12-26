@@ -16,11 +16,19 @@ import {
 } from "./navigation";
 import { ADMIN_MODULE_PERMISSION } from "./permissions";
 
+// ============================================================
+// MODULE ROUTE ROOTS
+// ============================================================
+
 const MODULE_ROOTS = {
   ecommerce: "/admin/ecommerce",
   distributor: "/admin/distributor",
   gst: "/admin/gst",
 } as const;
+
+// ============================================================
+// ROUTE VALIDATION HELPERS
+// ============================================================
 
 function isValidAdminPath(path: string): boolean {
   return (
@@ -43,14 +51,27 @@ function isWithinNamespace(
   );
 }
 
+// ============================================================
+// MAIN CONFIGURATION VALIDATOR
+// ============================================================
+
 export function validateAdminConfiguration(): string[] {
   const errors: string[] = [];
 
   const moduleIds = new Set<string>();
+
+  // Multiple navigation sections can belong to one module.
   const navigationModuleIds = new Set<string>();
+
+  // Every navigation section must have a unique ID.
+  const navigationSectionIds = new Set<string>();
+
   const navigationHrefs = new Map<string, string>();
 
-  // 1. Validate module registry
+  // ============================================================
+  // 1. VALIDATE MODULE REGISTRY
+  // ============================================================
+
   for (const module of ADMIN_MODULES) {
     if (moduleIds.has(module.id)) {
       errors.push(`Duplicate module ID: ${module.id}`);
@@ -84,7 +105,10 @@ export function validateAdminConfiguration(): string[] {
     }
   }
 
-  // 2. Validate Admin dashboard link
+  // ============================================================
+  // 2. VALIDATE ADMIN DASHBOARD LINK
+  // ============================================================
+
   if (ADMIN_DASHBOARD_LINK.href !== "/admin") {
     errors.push(
       "Invalid Admin dashboard URL: expected /admin"
@@ -95,13 +119,30 @@ export function validateAdminConfiguration(): string[] {
     errors.push("Admin dashboard label is missing");
   }
 
-  // 3. Validate navigation sections and items
+  // ============================================================
+  // 3. VALIDATE NAVIGATION SECTIONS AND ITEMS
+  // ============================================================
+
   for (const section of ADMIN_NAVIGATION) {
-    if (navigationModuleIds.has(section.moduleId)) {
+    // ----------------------------------------------------------
+    // 3.1 Unique section ID validation
+    // ----------------------------------------------------------
+
+    if (!section.id.trim()) {
       errors.push(
-        `Duplicate navigation section: ${section.moduleId}`
+        `Navigation section ID is missing: ${section.label}`
+      );
+    } else if (navigationSectionIds.has(section.id)) {
+      errors.push(
+        `Duplicate navigation section ID: ${section.id}`
       );
     }
+
+    navigationSectionIds.add(section.id);
+
+    // ----------------------------------------------------------
+    // 3.2 Module mapping validation
+    // ----------------------------------------------------------
 
     navigationModuleIds.add(section.moduleId);
 
@@ -112,12 +153,40 @@ export function validateAdminConfiguration(): string[] {
       continue;
     }
 
+    if (
+      ADMIN_MODULE_PERMISSION[section.moduleId] === undefined
+    ) {
+      errors.push(
+        `Missing module permission mapping: ${section.moduleId}`
+      );
+    }
+
+    // ----------------------------------------------------------
+    // 3.3 Section metadata validation
+    // ----------------------------------------------------------
+
+    if (!section.label.trim()) {
+      errors.push(
+        `Navigation section label is missing: ${section.id}`
+      );
+    }
+
+    if (!section.description.trim()) {
+      errors.push(
+        `Navigation section description is missing: ${section.id}`
+      );
+    }
+
+    // ----------------------------------------------------------
+    // 3.4 Navigation item validation
+    // ----------------------------------------------------------
+
     const itemIds = new Set<string>();
 
     for (const item of section.items) {
       if (itemIds.has(item.id)) {
         errors.push(
-          `Duplicate navigation item ID "${item.id}" in ${section.moduleId}`
+          `Duplicate navigation item ID "${item.id}" in ${section.id}`
         );
       }
 
@@ -125,32 +194,39 @@ export function validateAdminConfiguration(): string[] {
 
       if (!item.label.trim()) {
         errors.push(
-          `Navigation label is missing: ${section.moduleId}/${item.id}`
+          `Navigation label is missing: ${section.id}/${item.id}`
         );
       }
 
       if (!isValidAdminPath(item.href)) {
         errors.push(
-          `Invalid navigation URL: ${section.moduleId}/${item.id}`
+          `Invalid navigation URL: ${section.id}/${item.id}`
         );
         continue;
       }
 
-      // Detect duplicate navigation URLs across all modules.
+      // --------------------------------------------------------
+      // Duplicate navigation URL validation
+      // --------------------------------------------------------
+
       const existingItem = navigationHrefs.get(item.href);
 
       if (existingItem) {
         errors.push(
-          `Duplicate navigation URL "${item.href}" used by ${existingItem} and ${section.moduleId}/${item.id}`
+          `Duplicate navigation URL "${item.href}" used by ${existingItem} and ${section.id}/${item.id}`
         );
       } else {
         navigationHrefs.set(
           item.href,
-          `${section.moduleId}/${item.id}`
+          `${section.id}/${item.id}`
         );
       }
 
-      // Distributor and GST must stay inside their own namespaces.
+      // --------------------------------------------------------
+      // Distributor namespace validation
+      // Includes Distributor Management and Salesman Management.
+      // --------------------------------------------------------
+
       if (
         section.moduleId === "distributor" &&
         !isWithinNamespace(
@@ -159,9 +235,13 @@ export function validateAdminConfiguration(): string[] {
         )
       ) {
         errors.push(
-          `Distributor route outside namespace: ${section.moduleId}/${item.id}`
+          `Distributor route outside namespace: ${section.id}/${item.id}`
         );
       }
+
+      // --------------------------------------------------------
+      // GST namespace validation
+      // --------------------------------------------------------
 
       if (
         section.moduleId === "gst" &&
@@ -171,11 +251,14 @@ export function validateAdminConfiguration(): string[] {
         )
       ) {
         errors.push(
-          `GST route outside namespace: ${section.moduleId}/${item.id}`
+          `GST route outside namespace: ${section.id}/${item.id}`
         );
       }
 
-      // E-Commerce must not use Distributor or GST routes.
+      // --------------------------------------------------------
+      // E-Commerce namespace validation
+      // --------------------------------------------------------
+
       if (
         section.moduleId === "ecommerce" &&
         (
@@ -190,13 +273,16 @@ export function validateAdminConfiguration(): string[] {
         )
       ) {
         errors.push(
-          `E-Commerce route uses another module namespace: ${section.moduleId}/${item.id}`
+          `E-Commerce route uses another module namespace: ${section.id}/${item.id}`
         );
       }
     }
   }
 
-  // 4. Ensure every module has a navigation section.
+  // ============================================================
+  // 4. ENSURE EVERY MODULE HAS NAVIGATION
+  // ============================================================
+
   for (const module of ADMIN_MODULES) {
     if (!navigationModuleIds.has(module.id)) {
       errors.push(
@@ -204,6 +290,10 @@ export function validateAdminConfiguration(): string[] {
       );
     }
   }
+
+  // ============================================================
+  // 5. RETURN VALIDATION ERRORS
+  // ============================================================
 
   return errors;
 }

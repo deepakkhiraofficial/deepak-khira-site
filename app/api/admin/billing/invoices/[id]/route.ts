@@ -274,12 +274,15 @@ export async function PATCH(
           }
         }
 
-        // Group quantities by product to create one ledger entry
-        // per product, even if the product appears on multiple lines.
+        
+        // Group quantities by product and original source ownership.
+        // This preserves the original product owner for stock operations.
         const stockByProduct = new Map<
           string,
           {
             productId: mongoose.Types.ObjectId;
+            productOwnerId: string;
+            productBusinessProfileId: string;
             quantity: number;
             unit: string;
             productName: string;
@@ -303,15 +306,36 @@ export async function PATCH(
             throw new Error("INVALID_INVOICE_ITEM");
           }
 
-          const existing = stockByProduct.get(productId);
+          // Legacy invoices fall back to invoice ownership.
+          const productOwnerId = String(
+            item.productOwnerId || invoice.ownerId
+          );
+
+          const productBusinessProfileId = String(
+            item.productBusinessProfileId || invoice.businessProfileId
+          );
+
+          if (
+            !mongoose.Types.ObjectId.isValid(productOwnerId) ||
+            !mongoose.Types.ObjectId.isValid(productBusinessProfileId)
+          ) {
+            throw new Error("INVALID_PRODUCT_IDENTITY");
+          }
+
+          const groupKey =
+            `${productId}:${productOwnerId}:${productBusinessProfileId}`;
+
+          const existing = stockByProduct.get(groupKey);
 
           if (existing) {
             existing.quantity = roundQuantity(
               existing.quantity + quantity
             );
           } else {
-            stockByProduct.set(productId, {
+            stockByProduct.set(groupKey, {
               productId: new mongoose.Types.ObjectId(productId),
+              productOwnerId,
+              productBusinessProfileId,
               quantity,
               unit: String(item.unit || "PCS"),
               productName: String(item.name || "Product"),
@@ -319,13 +343,26 @@ export async function PATCH(
           }
         }
 
+
+        // Coordinate each original product identity inside this transaction.
+        // This serializes stock operations with other workflows using the same
+        // BillingProduct identity without changing the invoice/customer owner.
+        for (const stockItem of stockByProduct.values()) {
+          await coordinateProductIdentity({
+            productIds: [String(stockItem.productId)],
+            ownerId: stockItem.productOwnerId,
+            businessProfileId: stockItem.productBusinessProfileId,
+            session,
+          });
+        }
+
         // ISSUE: Deduct stock and create SALE ledger entries.
         if (action === "ISSUE") {
           for (const stockItem of stockByProduct.values()) {
             const product = await BillingProduct.findOne({
               _id: stockItem.productId,
-              ownerId: admin.id,
-              businessProfileId: invoice.businessProfileId,
+              ownerId: stockItem.productOwnerId,
+              businessProfileId: stockItem.productBusinessProfileId,
               productType: "GOODS",
             }).session(session);
 
@@ -357,8 +394,8 @@ export async function PATCH(
             await BillingStockLedger.create(
               [
                 {
-                  ownerId: admin.id,
-                  businessProfileId: invoice.businessProfileId,
+                  ownerId: stockItem.productOwnerId,
+                  businessProfileId: stockItem.productBusinessProfileId,
                   productId: stockItem.productId,
                   movementType: "SALE",
                   referenceModel: "BillingInvoice",
@@ -465,13 +502,14 @@ if (!existingSaleEntry) {
           invoice.status = "ISSUED";
         }
 
+        
         // CANCEL: Restore stock and create SALE_RETURN ledger entries.
         if (action === "CANCEL") {
           for (const stockItem of stockByProduct.values()) {
             const product = await BillingProduct.findOne({
               _id: stockItem.productId,
-              ownerId: admin.id,
-              businessProfileId: invoice.businessProfileId,
+              ownerId: stockItem.productOwnerId,
+              businessProfileId: stockItem.productBusinessProfileId,
               productType: "GOODS",
             }).session(session);
 
@@ -498,8 +536,8 @@ if (!existingSaleEntry) {
             await BillingStockLedger.create(
               [
                 {
-                  ownerId: admin.id,
-                  businessProfileId: invoice.businessProfileId,
+                  ownerId: stockItem.productOwnerId,
+                  businessProfileId: stockItem.productBusinessProfileId,
                   productId: stockItem.productId,
                   movementType: "SALE_RETURN",
                   referenceModel: "BillingInvoice",
@@ -695,6 +733,19 @@ if (saleEntry) {
       );
     }
 
+    if (message === "INVALID_PRODUCT_IDENTITY") {
+      return response(
+        false,
+        "Invoice contains invalid product ownership details.",
+        null,
+        400
+      );
+    }
+
+    if (error instanceof ProductIdentityCoordinationError) {
+      return response(false, error.message, null, 409);
+    }
+
     if (message === "INVALID_PRODUCT_STOCK") {
       return response(
         false,
@@ -815,35 +866,57 @@ export async function DELETE(
       }
 
       // A pending DRAFT invoice reserves every referenced product identity.
-      // Coordinate the same Product documents before deleting that reservation.
-      const productIds: string[] = Array.from(
-        new Set<string>(
-          (invoice.items || [])
-            .map((item: any): string | null => {
-              if (!item?.productId) return null;
+      // Use each product's original owner/profile, with invoice ownership as
+      // a safe fallback for legacy invoices created before source snapshots.
+      const productGroups = new Map<
+        string,
+        {
+          ownerId: string;
+          businessProfileId: string;
+          productIds: string[];
+        }
+      >();
 
-              const productId = String(item.productId);
+      for (const item of invoice.items || []) {
+        if (!item?.productId) continue;
 
-              if (!mongoose.Types.ObjectId.isValid(productId)) {
-                throw new ProductIdentityCoordinationError(
-                  `Invalid product ID in invoice: ${productId}`
-                );
-              }
+        const productId = String(item.productId);
+        const productOwnerId = String(item.productOwnerId || invoice.ownerId);
+        const productBusinessProfileId = String(
+          item.productBusinessProfileId || invoice.businessProfileId
+        );
 
-              return productId;
-            })
-            .filter(
-              (productId: string | null): productId is string =>
-                productId !== null
-            )
-        )
-      );
+        if (
+          !mongoose.Types.ObjectId.isValid(productId) ||
+          !mongoose.Types.ObjectId.isValid(productOwnerId) ||
+          !mongoose.Types.ObjectId.isValid(productBusinessProfileId)
+        ) {
+          throw new ProductIdentityCoordinationError(
+            `Invalid product identity in invoice: ${productId}`
+          );
+        }
 
-      if (productIds.length > 0) {
+        const groupKey = `${productOwnerId}:${productBusinessProfileId}`;
+        const existingGroup = productGroups.get(groupKey);
+
+        if (existingGroup) {
+          if (!existingGroup.productIds.includes(productId)) {
+            existingGroup.productIds.push(productId);
+          }
+        } else {
+          productGroups.set(groupKey, {
+            ownerId: productOwnerId,
+            businessProfileId: productBusinessProfileId,
+            productIds: [productId],
+          });
+        }
+      }
+
+      for (const group of productGroups.values()) {
         await coordinateProductIdentity({
-          productIds,
-          ownerId: admin.id,
-          businessProfileId: invoice.businessProfileId,
+          productIds: group.productIds,
+          ownerId: group.ownerId,
+          businessProfileId: group.businessProfileId,
           session,
         });
       }

@@ -474,6 +474,7 @@ if (selectedDate > todayDate) {
             invoiceItemIndex,
             productId: originalItem.productId || null,
             name: originalItem.name,
+            brand: String(originalItem.brand || "").trim(),
             productType: originalItem.productType || "GOODS",
             hsnSacCode: originalItem.hsnSacCode || "",
             quantity,
@@ -489,7 +490,10 @@ if (selectedDate > todayDate) {
             taxType: originalItem.taxType || "EXCLUSIVE",
             restock,
           });
+
+          
         }
+        
 
         const subtotal = roundMoney(
           calculatedItems.reduce(

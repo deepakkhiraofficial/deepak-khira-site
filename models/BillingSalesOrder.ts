@@ -13,6 +13,18 @@ const SalesOrderItemSchema = new Schema(
       required: true,
     },
 
+    productOwnerId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    
+    productBusinessProfileId: {
+      type: Schema.Types.ObjectId,
+      ref: "BusinessProfile",
+      default: null,
+    },
+
     name: {
       type: String,
       required: true,
@@ -25,6 +37,11 @@ const SalesOrderItemSchema = new Schema(
     },
 
     sku: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    brand: {
       type: String,
       default: "",
       trim: true,

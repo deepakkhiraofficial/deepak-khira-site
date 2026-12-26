@@ -21,6 +21,12 @@ const CreditNoteItemSchema = new Schema(
       trim: true,
     },
 
+    brand: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
     productType: {
       type: String,
       enum: ["GOODS", "SERVICE"],

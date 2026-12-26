@@ -7,11 +7,23 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Override default ignores of eslint-config-next.
   globalIgnores([
-    // Default ignores of eslint-config-next:
+    // Generated files
     ".next/**",
     "out/**",
     "build/**",
+    "dist/**",
     "next-env.d.ts",
+
+    // Backup files
+    "**/*.backup*",
+    "**/*.phase2-backup",
+    "**/*.responsive-backup",
+    "**/*.theme-backup",
+    "**/*.auth-backup",
+
+    // Temporary editor files
+    "**/*tempCodeRunnerFile*",
+    "eslint.config.mjs.audit-backup",
   ]),
 ]);
 

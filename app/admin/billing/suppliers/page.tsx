@@ -1,23 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import {
-  Search,
-  RefreshCw,
-  Users,
-  Phone,
-  MapPin,
+  AlertCircle,
+  Building2,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Building2,
-  AlertCircle,
-  Plus,
   Eye,
+  FileText,
+  Mail,
+  MapPin,
   Pencil,
-  Trash2,
-  X,
+  Phone,
+  Plus,
+  RefreshCw,
+  Search,
   Save,
+  Trash2,
+  Users,
+  X,
+  Wallet,
 } from "lucide-react";
 
 interface Supplier {
@@ -45,12 +58,12 @@ interface Supplier {
 interface SupplierResponse {
   success: boolean;
   message?: string;
-  data: {
-    suppliers: Supplier[];
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
+  data?: {
+    suppliers?: Supplier[];
+    total?: number;
+    page?: number;
+    limit?: number;
+    totalPages?: number;
   };
 }
 
@@ -90,54 +103,129 @@ const initialForm: EditForm = {
   notes: "",
 };
 
+const PAGE_SIZE = 10;
+
+const inputClass =
+  "mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500";
+
+const labelClass = "text-sm font-semibold text-slate-700";
+
+function formatCurrency(amount: number) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(Number(amount)) ? Number(amount) : 0);
+}
+
+function formatDate(value?: string) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function toEditForm(supplier: Supplier): EditForm {
+  return {
+    supplierName: supplier.supplierName || "",
+    companyName: supplier.companyName || "",
+    supplierType: supplier.supplierType || "REGISTERED",
+    gstin: supplier.gstin || "",
+    phone: supplier.phone || "",
+    email: supplier.email || "",
+    billingAddress: supplier.billingAddress || "",
+    shippingAddress: supplier.shippingAddress || "",
+    city: supplier.city || "",
+    state: supplier.state || "",
+    stateCode: supplier.stateCode || "",
+    pincode: supplier.pincode || "",
+    openingBalance: String(supplier.openingBalance ?? 0),
+    balanceType: supplier.balanceType || "PAYABLE",
+    notes: supplier.notes || "",
+  };
+}
+
+function validateEditForm(form: EditForm): string | null {
+  if (!form.supplierName.trim()) return "Supplier name is required.";
+
+  if (
+    form.supplierType === "REGISTERED" &&
+    !/^[0-9A-Z]{15}$/i.test(form.gstin.trim())
+  ) {
+    return "Enter a valid 15-character GSTIN for a registered supplier.";
+  }
+
+  if (form.gstin.trim() && !/^[0-9A-Z]{15}$/i.test(form.gstin.trim())) {
+    return "GSTIN must contain exactly 15 letters/numbers.";
+  }
+
+  if (form.phone.trim() && !/^[0-9]{10}$/.test(form.phone.trim())) {
+    return "Phone number must contain exactly 10 digits.";
+  }
+
+  if (form.pincode.trim() && !/^[0-9]{6}$/.test(form.pincode.trim())) {
+    return "Pincode must contain exactly 6 digits.";
+  }
+
+  if (form.stateCode.trim() && !/^[0-9]{2}$/.test(form.stateCode.trim())) {
+    return "State code must contain 2 digits.";
+  }
+
+  const openingBalance = Number(form.openingBalance);
+  if (!Number.isFinite(openingBalance) || openingBalance < 0) {
+    return "Opening balance must be a valid non-negative amount.";
+  }
+
+  return null;
+}
+
 export default function SuppliersPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
-
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(
     null
   );
-
   const [modalType, setModalType] = useState<"view" | "edit" | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
+  const [modalError, setModalError] = useState("");
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-
   const [editForm, setEditForm] = useState<EditForm>(initialForm);
 
-  const limit = 10;
+  const requestSequenceRef = useRef(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Currency format
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 2,
-    }).format(amount || 0);
-  };
-
-  // Fetch suppliers
   const fetchSuppliers = useCallback(
-    async (searchText: string, pageNumber: number) => {
-      try {
-        setLoading(true);
-        setError("");
+    async (
+      searchText: string,
+      pageNumber: number,
+      signal?: AbortSignal,
+      isManualRefresh = false
+    ) => {
+      const requestId = ++requestSequenceRef.current;
+      if (isManualRefresh) setRefreshing(true);
+      else setLoading(true);
+      setError("");
 
+      try {
         const params = new URLSearchParams({
           page: String(pageNumber),
-          limit: String(limit),
+          limit: String(PAGE_SIZE),
         });
-
-        if (searchText.trim()) {
-          params.set("search", searchText.trim());
-        }
+        const normalizedSearch = searchText.trim().replace(/\s+/g, " ");
+        if (normalizedSearch) params.set("search", normalizedSearch);
 
         const response = await fetch(
           `/api/admin/billing/suppliers?${params.toString()}`,
@@ -145,53 +233,111 @@ export default function SuppliersPage() {
             method: "GET",
             credentials: "include",
             cache: "no-store",
+            signal,
           }
         );
 
         const result: SupplierResponse = await response.json();
-
         if (!response.ok || !result.success) {
-          throw new Error(result.message || "Failed to fetch suppliers");
+          throw new Error(result.message || "Unable to load suppliers.");
         }
 
-        setSuppliers(result.data.suppliers || []);
-        setTotal(result.data.total || 0);
-        setTotalPages(result.data.totalPages || 1);
+        if (signal?.aborted || requestId !== requestSequenceRef.current) return;
+
+        const nextSuppliers = Array.isArray(result.data?.suppliers)
+          ? result.data.suppliers
+          : [];
+        const nextTotal = Number(result.data?.total || 0);
+        const nextTotalPages = Math.max(
+          1,
+          Number(result.data?.totalPages || 1)
+        );
+
+        setSuppliers(nextSuppliers);
+        setTotal(nextTotal);
+        setTotalPages(nextTotalPages);
+
+        if (pageNumber > nextTotalPages) setPage(nextTotalPages);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Something went wrong");
-        setSuppliers([]);
+        if (signal?.aborted) return;
+        if (requestId === requestSequenceRef.current) {
+          setError(
+            err instanceof Error ? err.message : "Something went wrong."
+          );
+          setSuppliers([]);
+        }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (!signal?.aborted && requestId === requestSequenceRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     []
   );
 
-  // Search and pagination effect
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchSuppliers(search, page);
-    }, 400);
+    const controller = new AbortController();
+    const timer = window.setTimeout(
+      () => {
+        void fetchSuppliers(search, page, controller.signal);
+      },
+      search.trim() ? 350 : 0
+    );
 
-    return () => clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [search, page, fetchSuppliers]);
 
-  // Refresh
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!modalType) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) closeModal();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+    // closeModal is intentionally stable in behavior and does not depend on state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modalType, saving]);
+
+  const pageStats = useMemo(() => {
+    const registered = suppliers.filter(
+      (supplier) => supplier.supplierType === "REGISTERED"
+    ).length;
+    const unregistered = suppliers.length - registered;
+    const active = suppliers.filter((supplier) => supplier.isActive).length;
+    return { registered, unregistered, active };
+  }, [suppliers]);
+
   const handleRefresh = () => {
-    setRefreshing(true);
-    fetchSuppliers(search, page);
+    void fetchSuppliers(search, page, undefined, true);
   };
 
-  // Open View / Edit modal
   const openSupplierModal = async (
     supplier: Supplier,
     type: "view" | "edit"
   ) => {
-    try {
-      setModalLoading(true);
-      setError("");
+    setModalType(type);
+    setModalLoading(true);
+    setModalError("");
+    setSelectedSupplier(supplier);
 
+    try {
       const response = await fetch(
         `/api/admin/billing/suppliers/${supplier._id}`,
         {
@@ -200,114 +346,62 @@ export default function SuppliersPage() {
           cache: "no-store",
         }
       );
-
       const result = await response.json();
-
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Unable to fetch supplier");
+        throw new Error(result.message || "Unable to load supplier details.");
       }
 
       const data: Supplier = result.data;
-
       setSelectedSupplier(data);
-
-      setEditForm({
-        supplierName: data.supplierName || "",
-        companyName: data.companyName || "",
-        supplierType: data.supplierType || "REGISTERED",
-        gstin: data.gstin || "",
-        phone: data.phone || "",
-        email: data.email || "",
-        billingAddress: data.billingAddress || "",
-        shippingAddress: data.shippingAddress || "",
-        city: data.city || "",
-        state: data.state || "",
-        stateCode: data.stateCode || "",
-        pincode: data.pincode || "",
-        openingBalance: String(data.openingBalance ?? 0),
-        balanceType: data.balanceType || "PAYABLE",
-        notes: data.notes || "",
-      });
-
-      setModalType(type);
+      const nextForm = toEditForm(data);
+      setEditForm(nextForm);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setModalError(
+        err instanceof Error ? err.message : "Unable to load supplier."
+      );
     } finally {
       setModalLoading(false);
     }
   };
 
-  // Close modal
   const closeModal = () => {
+    if (saving) return;
     setModalType(null);
     setSelectedSupplier(null);
     setEditForm(initialForm);
+    setModalError("");
   };
 
-  // Edit input handler
   const handleEditChange = (
-    e: React.ChangeEvent<
+    event: ChangeEvent<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     >
   ) => {
-    const { name, value } = e.target;
-
-    setEditForm((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    const { name, value } = event.target;
+    setEditForm((previous) => ({ ...previous, [name]: value }));
+    setModalError("");
   };
 
-  // Update supplier
-  const handleUpdateSupplier = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
+  const handleUpdateSupplier = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (!selectedSupplier) return;
 
-    if (!editForm.supplierName.trim()) {
-      alert("Supplier name is required");
-      return;
-    }
-
-    if (
-      editForm.supplierType === "REGISTERED" &&
-      !/^[0-9A-Z]{15}$/i.test(editForm.gstin.trim())
-    ) {
-      alert("Please enter a valid 15-character GSTIN");
-      return;
-    }
-
-    if (editForm.phone.trim() && !/^[0-9]{10}$/.test(editForm.phone.trim())) {
-      alert("Phone number must contain 10 digits");
-      return;
-    }
-
-    if (
-      editForm.pincode.trim() &&
-      !/^[0-9]{6}$/.test(editForm.pincode.trim())
-    ) {
-      alert("Pincode must contain 6 digits");
-      return;
-    }
-
-    const openingBalance = Number(editForm.openingBalance);
-
-    if (!Number.isFinite(openingBalance) || openingBalance < 0) {
-      alert("Please enter a valid opening balance");
+    const validationError = validateEditForm(editForm);
+    if (validationError) {
+      setModalError(validationError);
       return;
     }
 
     try {
       setSaving(true);
-
+      setModalError("");
+      const openingBalance = Number(editForm.openingBalance);
       const response = await fetch(
         `/api/admin/billing/suppliers/${selectedSupplier._id}`,
         {
           method: "PATCH",
           credentials: "include",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...editForm,
             supplierName: editForm.supplierName.trim(),
@@ -321,33 +415,33 @@ export default function SuppliersPage() {
       );
 
       const result = await response.json();
-
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Supplier update failed");
+        throw new Error(result.message || "Supplier update failed.");
       }
 
-      closeModal();
+      setModalType(null);
+      setSelectedSupplier(null);
+      setEditForm(initialForm);
+      setNotice("Supplier details updated successfully.");
       await fetchSuppliers(search, page);
-
-      alert("Supplier updated successfully");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Update failed");
+      setModalError(
+        err instanceof Error ? err.message : "Unable to update supplier."
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  // Delete supplier - Soft Delete
   const handleDeleteSupplier = async (supplier: Supplier) => {
     const confirmed = window.confirm(
-      `Are you sure you want to delete "${supplier.supplierName}"?`
+      `Delete supplier "${supplier.supplierName}"? This will use the existing soft-delete action.`
     );
-
     if (!confirmed) return;
 
     try {
       setDeletingId(supplier._id);
-
+      setError("");
       const response = await fetch(
         `/api/admin/billing/suppliers/${supplier._id}`,
         {
@@ -355,629 +449,1067 @@ export default function SuppliersPage() {
           credentials: "include",
         }
       );
-
       const result = await response.json();
-
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Supplier deletion failed");
+        throw new Error(result.message || "Supplier deletion failed.");
       }
 
+      setNotice("Supplier deleted successfully.");
       await fetchSuppliers(search, page);
-
-      alert("Supplier deleted successfully");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Delete failed");
+      setError(
+        err instanceof Error ? err.message : "Unable to delete supplier."
+      );
     } finally {
       setDeletingId(null);
     }
   };
 
-  const inputClass =
-    "mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+  const clearSearch = () => {
+    setSearch("");
+    setPage(1);
+    searchInputRef.current?.focus();
+  };
 
-  const labelClass = "text-sm font-medium text-gray-700";
+  const SupplierActions = ({ supplier }: { supplier: Supplier }) => (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        title="View supplier"
+        aria-label={`View ${supplier.supplierName}`}
+        onClick={() => void openSupplierModal(supplier, "view")}
+        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100"
+      >
+        <Eye size={17} />
+      </button>
+      <button
+        type="button"
+        title="Edit supplier"
+        aria-label={`Edit ${supplier.supplierName}`}
+        onClick={() => void openSupplierModal(supplier, "edit")}
+        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-blue-200 bg-white text-blue-600 transition hover:bg-blue-50 focus:outline-none focus:ring-4 focus:ring-blue-100"
+      >
+        <Pencil size={17} />
+      </button>
+      <button
+        type="button"
+        title="Delete supplier"
+        aria-label={`Delete ${supplier.supplierName}`}
+        onClick={() => void handleDeleteSupplier(supplier)}
+        disabled={deletingId === supplier._id}
+        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 bg-white text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-4 focus:ring-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {deletingId === supplier._id ? (
+          <RefreshCw size={16} className="animate-spin" />
+        ) : (
+          <Trash2 size={17} />
+        )}
+      </button>
+    </div>
+  );
 
   return (
-    <div className="space-y-6 p-4 md:p-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-sm text-gray-500">
-            <Link href="/admin/distributor" className="hover:text-blue-600">
-              Billing
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <div className="mx-auto w-full max-w-[1600px] space-y-6 p-4 sm:p-6 lg:p-8">
+        {/* Header */}
+        <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+              <Link
+                href="/admin/distributor"
+                className="transition hover:text-blue-700"
+              >
+                Billing
+              </Link>
+              <span className="text-slate-300">/</span>
+              <span className="text-blue-700">Suppliers</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/20">
+                <Building2 size={23} />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+                  Suppliers
+                </h1>
+                <p className="mt-1 text-sm text-slate-600">
+                  Manage supplier contacts, GST details and opening balances.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={loading || refreshing}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RefreshCw
+                size={16}
+                className={refreshing ? "animate-spin" : ""}
+              />
+              Refresh
+            </button>
+            <Link
+              href="/admin/distributor/suppliers/new"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-200"
+            >
+              <Plus size={18} />
+              Add Supplier
             </Link>
-            <span>/</span>
-            <span>Suppliers</span>
           </div>
+        </header>
 
-          <h1 className="text-2xl font-bold text-gray-900">Suppliers</h1>
-
-          <p className="mt-1 text-sm text-gray-500">
-            Manage your business suppliers and their details.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/admin/distributor/suppliers/new"
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
+        {notice && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
           >
-            <Plus size={18} />
-            Add Supplier
-          </Link>
+            <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
+            <span className="flex-1">{notice}</span>
+            <button
+              type="button"
+              onClick={() => setNotice("")}
+              aria-label="Dismiss message"
+              className="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
 
-          <button
-            onClick={handleRefresh}
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
           >
-            <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
-            Refresh
-          </button>
-        </div>
-      </div>
-
-      {/* Summary */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500">Total Suppliers</p>
-              <h2 className="mt-2 text-2xl font-bold text-gray-900">{total}</h2>
-            </div>
-
-            <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
-              <Users size={24} />
-            </div>
+            <AlertCircle size={18} className="mt-0.5 shrink-0" />
+            <span className="flex-1">{error}</span>
+            <button
+              type="button"
+              onClick={() => setError("")}
+              aria-label="Dismiss error"
+              className="rounded-lg p-1 text-red-700 hover:bg-red-100"
+            >
+              <X size={16} />
+            </button>
           </div>
-        </div>
+        )}
 
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
+        {/* Summary */}
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <SummaryCard
+            title="Total Suppliers"
+            value={total.toLocaleString("en-IN")}
+            description="Matching current search"
+            icon={<Users size={21} />}
+            tone="blue"
+          />
+          <SummaryCard
+            title="Registered · This Page"
+            value={String(pageStats.registered)}
+            description={`Out of ${suppliers.length} loaded suppliers`}
+            icon={<Building2 size={21} />}
+            tone="green"
+          />
+          <SummaryCard
+            title="Unregistered · This Page"
+            value={String(pageStats.unregistered)}
+            description="Current page only"
+            icon={<FileText size={21} />}
+            tone="violet"
+          />
+          <SummaryCard
+            title="Active · This Page"
+            value={String(pageStats.active)}
+            description="Current page only"
+            icon={<CheckCircle2 size={21} />}
+            tone="amber"
+          />
+        </section>
+
+        {/* Search and results toolbar */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <p className="text-sm text-gray-500">Registered Suppliers</p>
-
-              <h2 className="mt-2 text-2xl font-bold text-gray-900">
-                {
-                  suppliers.filter(
-                    (supplier) => supplier.supplierType === "REGISTERED"
-                  ).length
-                }
-              </h2>
+              <h2 className="font-bold text-slate-900">Supplier Directory</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Search by supplier name, company, GSTIN or contact details.
+              </p>
             </div>
-
-            <div className="rounded-xl bg-green-50 p-3 text-green-600">
-              <Building2 size={24} />
-            </div>
-          </div>
-
-          <p className="mt-2 text-xs text-gray-400">
-            Registered suppliers on this page
-          </p>
-        </div>
-      </div>
-
-      {/* Search */}
-      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-        <div className="relative max-w-lg">
-          <Search
-            size={18}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-          />
-
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search supplier name, GSTIN, phone..."
-            className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-          />
-        </div>
-      </div>
-
-      {/* Error */}
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          <AlertCircle size={18} />
-          {error}
-        </div>
-      )}
-
-      {/* Supplier Table */}
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-          <h2 className="font-semibold text-gray-900">Supplier List</h2>
-
-          <span className="text-sm text-gray-500">{total} suppliers</span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] text-left text-sm">
-            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-              <tr>
-                <th className="px-5 py-4">Supplier</th>
-                <th className="px-5 py-4">GST Details</th>
-                <th className="px-5 py-4">Contact</th>
-                <th className="px-5 py-4">Location</th>
-                <th className="px-5 py-4">Opening Balance</th>
-                <th className="px-5 py-4">Status</th>
-                <th className="px-5 py-4">Actions</th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-gray-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center">
-                    <RefreshCw
-                      className="mx-auto animate-spin text-blue-600"
-                      size={25}
-                    />
-
-                    <p className="mt-3 text-gray-500">Loading suppliers...</p>
-                  </td>
-                </tr>
-              ) : suppliers.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center">
-                    <Users size={35} className="mx-auto text-gray-300" />
-
-                    <p className="mt-3 font-medium text-gray-700">
-                      No suppliers found
-                    </p>
-
-                    <p className="mt-1 text-gray-500">
-                      {search
-                        ? "Try another search term."
-                        : "Add your first supplier to get started."}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                suppliers.map((supplier) => (
-                  <tr
-                    key={supplier._id}
-                    className="transition hover:bg-gray-50"
+            <div className="flex w-full flex-col gap-2 sm:flex-row lg:max-w-2xl">
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  size={18}
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search supplier, GSTIN, phone..."
+                  aria-label="Search suppliers"
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={clearSearch}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                   >
-                    <td className="px-5 py-4">
-                      <p className="font-semibold text-gray-900">
-                        {supplier.supplierName}
-                      </p>
-
-                      <p className="mt-1 text-xs text-gray-500">
-                        {supplier.companyName || "Individual Supplier"}
-                      </p>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                          supplier.supplierType === "REGISTERED"
-                            ? "bg-green-50 text-green-700"
-                            : "bg-gray-100 text-gray-600"
-                        }`}
-                      >
-                        {supplier.supplierType}
-                      </span>
-
-                      <p className="mt-2 text-xs text-gray-600">
-                        {supplier.gstin || "No GSTIN"}
-                      </p>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-2 text-gray-700">
-                        <Phone size={14} className="text-gray-400" />
-                        {supplier.phone || "-"}
-                      </div>
-
-                      {supplier.email && (
-                        <p className="mt-1 text-xs text-gray-500">
-                          {supplier.email}
-                        </p>
-                      )}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-2 text-gray-700">
-                        <MapPin size={14} className="text-gray-400" />
-                        {supplier.city || "-"}
-                      </div>
-
-                      <p className="mt-1 text-xs text-gray-500">
-                        {supplier.state || ""}
-                      </p>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <p className="font-semibold text-gray-800">
-                        {formatCurrency(supplier.openingBalance)}
-                      </p>
-
-                      <p className="mt-1 text-xs text-gray-500">
-                        {supplier.balanceType}
-                      </p>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                          supplier.isActive
-                            ? "bg-green-50 text-green-700"
-                            : "bg-red-50 text-red-700"
-                        }`}
-                      >
-                        {supplier.isActive ? "Active" : "Inactive"}
-                      </span>
-                    </td>
-
-                    {/* Actions */}
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          title="View Supplier"
-                          onClick={() => openSupplierModal(supplier, "view")}
-                          className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-100"
-                        >
-                          <Eye size={16} />
-                        </button>
-
-                        <button
-                          type="button"
-                          title="Edit Supplier"
-                          onClick={() => openSupplierModal(supplier, "edit")}
-                          className="rounded-lg border border-blue-200 p-2 text-blue-600 hover:bg-blue-50"
-                        >
-                          <Pencil size={16} />
-                        </button>
-
-                        <button
-                          type="button"
-                          title="Delete Supplier"
-                          onClick={() => handleDeleteSupplier(supplier)}
-                          disabled={deletingId === supplier._id}
-                          className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50 disabled:opacity-50"
-                        >
-                          {deletingId === supplier._id ? (
-                            <RefreshCw size={16} className="animate-spin" />
-                          ) : (
-                            <Trash2 size={16} />
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination */}
-        <div className="flex flex-col gap-3 border-t border-gray-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-gray-500">
-            Page {page} of {totalPages} · {total} total suppliers
-          </p>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-              disabled={page <= 1 || loading}
-              className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronLeft size={16} />
-              Previous
-            </button>
-
-            <button
-              onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-              disabled={page >= totalPages || loading}
-              className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Next
-              <ChevronRight size={16} />
-            </button>
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
+              <div className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-100 px-4 text-sm font-semibold text-slate-600">
+                {loading
+                  ? "Updating…"
+                  : `${total.toLocaleString("en-IN")} results`}
+              </div>
+            </div>
           </div>
-        </div>
+        </section>
+
+        {/* Desktop table */}
+        <section className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:block">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <div>
+              <h2 className="font-bold text-slate-900">All Suppliers</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Showing {suppliers.length} of {total} matching records
+              </p>
+            </div>
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+              Page {page} / {totalPages}
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1100px] text-left text-sm">
+              <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-5 py-4 font-bold">Supplier</th>
+                  <th className="px-5 py-4 font-bold">GST Details</th>
+                  <th className="px-5 py-4 font-bold">Contact</th>
+                  <th className="px-5 py-4 font-bold">Location</th>
+                  <th className="px-5 py-4 text-right font-bold">
+                    Opening Balance
+                  </th>
+                  <th className="px-5 py-4 font-bold">Status</th>
+                  <th className="px-5 py-4 text-center font-bold">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading ? (
+                  <TableLoadingRows />
+                ) : suppliers.length === 0 ? (
+                  <EmptyTable search={search} />
+                ) : (
+                  suppliers.map((supplier) => (
+                    <tr
+                      key={supplier._id}
+                      className="transition hover:bg-blue-50/40"
+                    >
+                      <td className="px-5 py-4">
+                        <p className="font-bold text-slate-900">
+                          {supplier.supplierName}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {supplier.companyName || "Individual Supplier"}
+                        </p>
+                      </td>
+                      <td className="px-5 py-4">
+                        <SupplierTypeBadge type={supplier.supplierType} />
+                        <p className="mt-2 font-mono text-xs text-slate-600">
+                          {supplier.gstin || "No GSTIN"}
+                        </p>
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-2 text-slate-700">
+                          <Phone
+                            size={14}
+                            className="shrink-0 text-slate-400"
+                          />
+                          <span>{supplier.phone || "—"}</span>
+                        </div>
+                        {supplier.email && (
+                          <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-500">
+                            <Mail
+                              size={13}
+                              className="shrink-0 text-slate-400"
+                            />
+                            <span className="max-w-[190px] truncate">
+                              {supplier.email}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-2 text-slate-700">
+                          <MapPin
+                            size={14}
+                            className="shrink-0 text-slate-400"
+                          />
+                          <span>{supplier.city || "—"}</span>
+                        </div>
+                        <p className="mt-1.5 text-xs text-slate-500">
+                          {[supplier.state, supplier.pincode]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
+                        </p>
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        <p className="font-bold tabular-nums text-slate-900">
+                          {formatCurrency(supplier.openingBalance)}
+                        </p>
+                        <p
+                          className={`mt-1 text-xs font-semibold ${
+                            supplier.balanceType === "PAYABLE"
+                              ? "text-orange-700"
+                              : "text-emerald-700"
+                          }`}
+                        >
+                          {supplier.balanceType === "PAYABLE"
+                            ? "Payable"
+                            : "Advance"}
+                        </p>
+                      </td>
+                      <td className="px-5 py-4">
+                        <StatusBadge active={supplier.isActive} />
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="flex justify-center">
+                          <SupplierActions supplier={supplier} />
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            total={total}
+            pageSize={PAGE_SIZE}
+            loading={loading}
+            onPageChange={setPage}
+          />
+        </section>
+
+        {/* Mobile / tablet cards */}
+        <section className="space-y-3 lg:hidden">
+          <div className="flex items-center justify-between px-1">
+            <div>
+              <h2 className="font-bold text-slate-900">Supplier List</h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {suppliers.length} shown · {total} matching
+              </p>
+            </div>
+            <span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm ring-1 ring-slate-200">
+              {page} / {totalPages}
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="space-y-3">
+              {[0, 1, 2].map((item) => (
+                <div
+                  key={item}
+                  className="animate-pulse rounded-2xl border border-slate-200 bg-white p-4"
+                >
+                  <div className="h-4 w-2/3 rounded bg-slate-200" />
+                  <div className="mt-3 h-3 w-1/2 rounded bg-slate-100" />
+                  <div className="mt-5 h-10 rounded bg-slate-100" />
+                </div>
+              ))}
+            </div>
+          ) : suppliers.length === 0 ? (
+            <EmptyCard search={search} />
+          ) : (
+            suppliers.map((supplier) => (
+              <article
+                key={supplier._id}
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="break-words font-bold text-slate-950">
+                      {supplier.supplierName}
+                    </h3>
+                    <p className="mt-1 break-words text-xs text-slate-500">
+                      {supplier.companyName || "Individual Supplier"}
+                    </p>
+                  </div>
+                  <StatusBadge active={supplier.isActive} />
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <SupplierTypeBadge type={supplier.supplierType} />
+                  {supplier.gstin && (
+                    <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-600">
+                      {supplier.gstin}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-2">
+                  <InfoLine
+                    icon={<Phone size={14} />}
+                    label="Phone"
+                    value={supplier.phone || "—"}
+                  />
+                  <InfoLine
+                    icon={<Mail size={14} />}
+                    label="Email"
+                    value={supplier.email || "—"}
+                  />
+                  <InfoLine
+                    icon={<MapPin size={14} />}
+                    label="Location"
+                    value={
+                      [supplier.city, supplier.state, supplier.pincode]
+                        .filter(Boolean)
+                        .join(", ") || "—"
+                    }
+                  />
+                  <InfoLine
+                    icon={<Wallet size={14} />}
+                    label="Opening Balance"
+                    value={`${formatCurrency(supplier.openingBalance)} · ${supplier.balanceType}`}
+                  />
+                </div>
+
+                <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                  <p className="text-[11px] text-slate-400">
+                    Added {formatDate(supplier.createdAt)}
+                  </p>
+                  <SupplierActions supplier={supplier} />
+                </div>
+              </article>
+            ))
+          )}
+          <div className="rounded-2xl border border-slate-200 bg-white">
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              total={total}
+              pageSize={PAGE_SIZE}
+              loading={loading}
+              onPageChange={setPage}
+            />
+          </div>
+        </section>
       </div>
 
-      {/* View / Edit Modal */}
-      {modalLoading && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="rounded-xl bg-white p-6 text-center shadow-xl">
-            <RefreshCw className="mx-auto animate-spin text-blue-600" />
-            <p className="mt-3 text-sm text-gray-600">
-              Loading supplier details...
-            </p>
-          </div>
-        </div>
-      )}
-
+      {/* View / Edit modal */}
       {modalType && selectedSupplier && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-          <div className="my-auto w-full max-w-3xl rounded-xl bg-white shadow-2xl">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b p-5">
-              <div>
-                <h2 className="text-xl font-bold text-gray-900">
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeModal();
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="supplier-modal-title"
+            className="flex max-h-[96dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-h-[90vh] sm:rounded-3xl"
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
+              <div className="min-w-0">
+                <div className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700">
+                  <Building2 size={14} />
+                  Supplier Management
+                </div>
+                <h2
+                  id="supplier-modal-title"
+                  className="text-lg font-extrabold text-slate-950 sm:text-xl"
+                >
                   {modalType === "edit" ? "Edit Supplier" : "Supplier Details"}
                 </h2>
-
-                <p className="mt-1 text-sm text-gray-500">
+                <p className="mt-1 break-words text-sm text-slate-500">
                   {selectedSupplier.supplierName}
                 </p>
               </div>
-
               <button
                 type="button"
                 onClick={closeModal}
-                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                disabled={saving}
+                aria-label="Close dialog"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 disabled:opacity-40"
               >
-                <X size={20} />
+                <X size={19} />
               </button>
-            </div>
+            </header>
 
-            {/* View Mode */}
-            {modalType === "view" && (
-              <div className="grid gap-5 p-6 sm:grid-cols-2">
-                {[
-                  ["Supplier Name", selectedSupplier.supplierName],
-                  ["Company", selectedSupplier.companyName],
-                  ["Supplier Type", selectedSupplier.supplierType],
-                  ["GSTIN", selectedSupplier.gstin],
-                  ["Phone", selectedSupplier.phone],
-                  ["Email", selectedSupplier.email],
-                  ["Billing Address", selectedSupplier.billingAddress],
-                  ["Shipping Address", selectedSupplier.shippingAddress],
-                  ["City", selectedSupplier.city],
-                  ["State", selectedSupplier.state],
-                  ["State Code", selectedSupplier.stateCode],
-                  ["Pincode", selectedSupplier.pincode],
-                  [
-                    "Opening Balance",
-                    formatCurrency(selectedSupplier.openingBalance),
-                  ],
-                  ["Balance Type", selectedSupplier.balanceType],
-                  ["Status", selectedSupplier.isActive ? "Active" : "Inactive"],
-                  ["Notes", selectedSupplier.notes],
-                ].map(([label, value]) => (
-                  <div key={label} className="border-b border-gray-100 pb-3">
-                    <p className="text-xs font-medium uppercase text-gray-400">
-                      {label}
-                    </p>
+            {modalError && (
+              <div
+                role="alert"
+                className="mx-4 mt-4 flex gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 sm:mx-6"
+              >
+                <AlertCircle size={17} className="mt-0.5 shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
 
-                    <p className="mt-1 break-words text-sm font-medium text-gray-800">
-                      {value || "-"}
-                    </p>
-                  </div>
-                ))}
+            {modalLoading ? (
+              <div className="flex min-h-64 flex-1 flex-col items-center justify-center gap-3 px-5 text-slate-500">
+                <RefreshCw size={26} className="animate-spin text-blue-600" />
+                <p className="text-sm font-medium">Loading supplier details…</p>
+              </div>
+            ) : modalType === "view" ? (
+              <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SupplierTypeBadge type={selectedSupplier.supplierType} />
+                  <StatusBadge active={selectedSupplier.isActive} />
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                    Added {formatDate(selectedSupplier.createdAt)}
+                  </span>
+                </div>
 
-                <div className="sm:col-span-2 flex justify-end">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <DetailCard
+                    title="Supplier Name"
+                    value={selectedSupplier.supplierName}
+                  />
+                  <DetailCard
+                    title="Company Name"
+                    value={selectedSupplier.companyName}
+                  />
+                  <DetailCard title="GSTIN" value={selectedSupplier.gstin} />
+                  <DetailCard title="Phone" value={selectedSupplier.phone} />
+                  <DetailCard title="Email" value={selectedSupplier.email} />
+                  <DetailCard title="City" value={selectedSupplier.city} />
+                  <DetailCard title="State" value={selectedSupplier.state} />
+                  <DetailCard
+                    title="State Code"
+                    value={selectedSupplier.stateCode}
+                  />
+                  <DetailCard
+                    title="Pincode"
+                    value={selectedSupplier.pincode}
+                  />
+                  <DetailCard
+                    title="Opening Balance"
+                    value={`${formatCurrency(selectedSupplier.openingBalance)} (${selectedSupplier.balanceType})`}
+                  />
+                  <DetailCard
+                    title="Billing Address"
+                    value={selectedSupplier.billingAddress}
+                    wide
+                  />
+                  <DetailCard
+                    title="Shipping Address"
+                    value={selectedSupplier.shippingAddress}
+                    wide
+                  />
+                  <DetailCard
+                    title="Notes"
+                    value={selectedSupplier.notes}
+                    wide
+                  />
+                </div>
+                <div className="flex justify-end border-t border-slate-100 pt-4">
                   <button
                     type="button"
                     onClick={closeModal}
-                    className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    className="min-h-11 rounded-xl border border-slate-300 px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
                     Close
                   </button>
                 </div>
               </div>
-            )}
-
-            {/* Edit Mode */}
-            {modalType === "edit" && (
-              <form onSubmit={handleUpdateSupplier} className="space-y-5 p-6">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className={labelClass}>Supplier Name *</label>
-                    <input
-                      name="supplierName"
-                      value={editForm.supplierName}
-                      onChange={handleEditChange}
-                      required
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Company Name</label>
-                    <input
-                      name="companyName"
-                      value={editForm.companyName}
-                      onChange={handleEditChange}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Supplier Type</label>
-                    <select
-                      name="supplierType"
-                      value={editForm.supplierType}
-                      onChange={handleEditChange}
-                      className={inputClass}
-                    >
-                      <option value="REGISTERED">Registered</option>
-                      <option value="UNREGISTERED">Unregistered</option>
-                    </select>
-                  </div>
-
-                  {editForm.supplierType === "REGISTERED" && (
-                    <div>
-                      <label className={labelClass}>GSTIN *</label>
+            ) : (
+              <form
+                onSubmit={handleUpdateSupplier}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+                  <EditSection
+                    title="Basic Information"
+                    description="Supplier identity and GST registration."
+                  >
+                    <FormField label="Supplier Name *">
                       <input
-                        name="gstin"
-                        value={editForm.gstin}
+                        name="supplierName"
+                        value={editForm.supplierName}
                         onChange={handleEditChange}
-                        maxLength={15}
                         required
                         className={inputClass}
                       />
+                    </FormField>
+                    <FormField label="Company Name">
+                      <input
+                        name="companyName"
+                        value={editForm.companyName}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      />
+                    </FormField>
+                    <FormField label="Supplier Type">
+                      <select
+                        name="supplierType"
+                        value={editForm.supplierType}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      >
+                        <option value="REGISTERED">GST Registered</option>
+                        <option value="UNREGISTERED">Unregistered</option>
+                      </select>
+                    </FormField>
+                    {editForm.supplierType === "REGISTERED" && (
+                      <FormField label="GSTIN *">
+                        <input
+                          name="gstin"
+                          value={editForm.gstin}
+                          onChange={handleEditChange}
+                          maxLength={15}
+                          autoCapitalize="characters"
+                          placeholder="15-character GSTIN"
+                          required
+                          className={inputClass}
+                        />
+                      </FormField>
+                    )}
+                  </EditSection>
+
+                  <EditSection
+                    title="Contact Information"
+                    description="Phone and email details."
+                  >
+                    <FormField label="Phone Number">
+                      <input
+                        name="phone"
+                        value={editForm.phone}
+                        onChange={handleEditChange}
+                        inputMode="numeric"
+                        maxLength={10}
+                        placeholder="10-digit mobile number"
+                        className={inputClass}
+                      />
+                    </FormField>
+                    <FormField label="Email Address">
+                      <input
+                        type="email"
+                        name="email"
+                        value={editForm.email}
+                        onChange={handleEditChange}
+                        placeholder="supplier@example.com"
+                        className={inputClass}
+                      />
+                    </FormField>
+                  </EditSection>
+
+                  <EditSection
+                    title="Address Details"
+                    description="Billing, shipping and location details."
+                  >
+                    <FormField label="Billing Address">
+                      <textarea
+                        name="billingAddress"
+                        value={editForm.billingAddress}
+                        onChange={handleEditChange}
+                        rows={3}
+                        className={inputClass}
+                      />
+                    </FormField>
+                    <FormField label="Shipping Address">
+                      <textarea
+                        name="shippingAddress"
+                        value={editForm.shippingAddress}
+                        onChange={handleEditChange}
+                        rows={3}
+                        className={inputClass}
+                      />
+                    </FormField>
+                    <FormField label="City">
+                      <input
+                        name="city"
+                        value={editForm.city}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      />
+                    </FormField>
+                    <FormField label="State">
+                      <input
+                        name="state"
+                        value={editForm.state}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      />
+                    </FormField>
+                    <FormField label="State Code">
+                      <input
+                        name="stateCode"
+                        value={editForm.stateCode}
+                        onChange={handleEditChange}
+                        inputMode="numeric"
+                        maxLength={2}
+                        placeholder="Example: 23"
+                        className={inputClass}
+                      />
+                    </FormField>
+                    <FormField label="Pincode">
+                      <input
+                        name="pincode"
+                        value={editForm.pincode}
+                        onChange={handleEditChange}
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="6-digit pincode"
+                        className={inputClass}
+                      />
+                    </FormField>
+                  </EditSection>
+
+                  <EditSection
+                    title="Opening Balance"
+                    description="Opening amount and balance direction."
+                  >
+                    <FormField label="Opening Balance (₹)">
+                      <input
+                        type="number"
+                        name="openingBalance"
+                        value={editForm.openingBalance}
+                        onChange={handleEditChange}
+                        min="0"
+                        step="0.01"
+                        className={inputClass}
+                      />
+                    </FormField>
+                    <FormField label="Balance Type">
+                      <select
+                        name="balanceType"
+                        value={editForm.balanceType}
+                        onChange={handleEditChange}
+                        className={inputClass}
+                      >
+                        <option value="PAYABLE">
+                          Payable · We owe supplier
+                        </option>
+                        <option value="ADVANCE">
+                          Advance · Supplier owes us
+                        </option>
+                      </select>
+                    </FormField>
+                    <div className="sm:col-span-2 rounded-xl bg-blue-50 p-3 text-sm text-blue-900">
+                      <p className="font-semibold">Balance preview</p>
+                      <p className="mt-1 text-blue-800">
+                        {formatCurrency(Number(editForm.openingBalance) || 0)} ·{" "}
+                        {editForm.balanceType === "PAYABLE"
+                          ? "Payable to supplier"
+                          : "Advance paid to supplier"}
+                      </p>
                     </div>
-                  )}
-
-                  <div>
-                    <label className={labelClass}>Phone</label>
-                    <input
-                      name="phone"
-                      value={editForm.phone}
-                      onChange={handleEditChange}
-                      maxLength={10}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Email</label>
-                    <input
-                      type="email"
-                      name="email"
-                      value={editForm.email}
-                      onChange={handleEditChange}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>City</label>
-                    <input
-                      name="city"
-                      value={editForm.city}
-                      onChange={handleEditChange}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>State</label>
-                    <input
-                      name="state"
-                      value={editForm.state}
-                      onChange={handleEditChange}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>State Code</label>
-                    <input
-                      name="stateCode"
-                      value={editForm.stateCode}
-                      onChange={handleEditChange}
-                      maxLength={2}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Pincode</label>
-                    <input
-                      name="pincode"
-                      value={editForm.pincode}
-                      onChange={handleEditChange}
-                      maxLength={6}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Opening Balance (₹)</label>
-                    <input
-                      type="number"
-                      name="openingBalance"
-                      value={editForm.openingBalance}
-                      onChange={handleEditChange}
-                      min="0"
-                      step="0.01"
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Balance Type</label>
-                    <select
-                      name="balanceType"
-                      value={editForm.balanceType}
-                      onChange={handleEditChange}
-                      className={inputClass}
-                    >
-                      <option value="PAYABLE">Payable</option>
-                      <option value="ADVANCE">Advance</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Billing Address</label>
-                    <textarea
-                      name="billingAddress"
-                      value={editForm.billingAddress}
-                      onChange={handleEditChange}
-                      rows={2}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Shipping Address</label>
-                    <textarea
-                      name="shippingAddress"
-                      value={editForm.shippingAddress}
-                      onChange={handleEditChange}
-                      rows={2}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className={labelClass}>Notes</label>
-                    <textarea
-                      name="notes"
-                      value={editForm.notes}
-                      onChange={handleEditChange}
-                      rows={3}
-                      className={inputClass}
-                    />
-                  </div>
+                    <FormField label="Notes" wide>
+                      <textarea
+                        name="notes"
+                        value={editForm.notes}
+                        onChange={handleEditChange}
+                        rows={3}
+                        placeholder="Additional supplier notes…"
+                        className={inputClass}
+                      />
+                    </FormField>
+                  </EditSection>
                 </div>
 
-                {/* Modal Footer */}
-                <div className="flex flex-col-reverse gap-3 border-t pt-5 sm:flex-row sm:justify-end">
+                <footer className="flex flex-col-reverse gap-2 border-t border-slate-200 bg-white p-4 sm:flex-row sm:justify-end sm:px-6">
                   <button
                     type="button"
                     onClick={closeModal}
                     disabled={saving}
-                    className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    className="min-h-11 rounded-xl border border-slate-300 px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                   >
                     Cancel
                   </button>
-
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {saving ? (
-                      <>
-                        <RefreshCw size={16} className="animate-spin" />
-                        Updating...
-                      </>
+                      <RefreshCw size={16} className="animate-spin" />
                     ) : (
-                      <>
-                        <Save size={16} />
-                        Update Supplier
-                      </>
+                      <Save size={16} />
                     )}
+                    {saving ? "Updating Supplier…" : "Save Changes"}
                   </button>
-                </div>
+                </footer>
               </form>
             )}
-          </div>
+          </section>
         </div>
       )}
     </div>
+  );
+}
+
+function SummaryCard({
+  title,
+  value,
+  description,
+  icon,
+  tone,
+}: {
+  title: string;
+  value: string;
+  description: string;
+  icon: ReactNode;
+  tone: "blue" | "green" | "violet" | "amber";
+}) {
+  const tones = {
+    blue: "bg-blue-50 text-blue-700 ring-blue-100",
+    green: "bg-emerald-50 text-emerald-700 ring-emerald-100",
+    violet: "bg-violet-50 text-violet-700 ring-violet-100",
+    amber: "bg-amber-50 text-amber-700 ring-amber-100",
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-slate-500 sm:text-sm">
+            {title}
+          </p>
+          <p className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 tabular-nums">
+            {value}
+          </p>
+          <p className="mt-1 text-[11px] text-slate-500">{description}</p>
+        </div>
+        <div className={`rounded-xl p-3 ring-1 ${tones[tone]}`}>{icon}</div>
+      </div>
+    </div>
+  );
+}
+
+function SupplierTypeBadge({ type }: { type: Supplier["supplierType"] }) {
+  const registered = type === "REGISTERED";
+  return (
+    <span
+      className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${registered ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100" : "bg-slate-100 text-slate-600 ring-1 ring-slate-200"}`}
+    >
+      {registered ? "GST Registered" : "Unregistered"}
+    </span>
+  );
+}
+
+function StatusBadge({ active }: { active: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${active ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}
+    >
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${active ? "bg-emerald-500" : "bg-red-500"}`}
+      />
+      {active ? "Active" : "Inactive"}
+    </span>
+  );
+}
+
+function InfoLine({
+  icon,
+  label,
+  value,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      <span className="mt-0.5 shrink-0 text-slate-400">{icon}</span>
+      <div className="min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+          {label}
+        </p>
+        <p className="mt-0.5 break-words text-xs font-medium text-slate-700">
+          {value}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Pagination({
+  page,
+  totalPages,
+  total,
+  pageSize,
+  loading,
+  onPageChange,
+}: {
+  page: number;
+  totalPages: number;
+  total: number;
+  pageSize: number;
+  loading: boolean;
+  onPageChange: (page: number) => void;
+}) {
+  const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const end = Math.min(page * pageSize, total);
+
+  return (
+    <div className="flex flex-col gap-3 border-t border-slate-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <p className="text-xs text-slate-500">
+        Showing{" "}
+        <span className="font-semibold text-slate-700">
+          {start}–{end}
+        </span>{" "}
+        of <span className="font-semibold text-slate-700">{total}</span>{" "}
+        suppliers
+      </p>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+        <button
+          type="button"
+          onClick={() => onPageChange(Math.max(1, page - 1))}
+          disabled={page <= 1 || loading}
+          className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronLeft size={15} /> Previous
+        </button>
+        <span className="hidden px-2 text-xs font-semibold text-slate-500 sm:inline">
+          Page {page} of {totalPages}
+        </span>
+        <button
+          type="button"
+          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+          disabled={page >= totalPages || loading}
+          className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Next <ChevronRight size={15} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TableLoadingRows() {
+  return (
+    <>
+      {[0, 1, 2, 3, 4].map((item) => (
+        <tr key={item} className="animate-pulse">
+          {Array.from({ length: 7 }).map((_, index) => (
+            <td key={index} className="px-5 py-5">
+              <div
+                className="h-3 rounded bg-slate-100"
+                style={{ width: `${55 + ((item + index) % 4) * 10}%` }}
+              />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function EmptyTable({ search }: { search: string }) {
+  return (
+    <tr>
+      <td colSpan={7} className="px-5 py-16 text-center">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+          <Users size={27} />
+        </div>
+        <p className="mt-4 font-bold text-slate-800">No suppliers found</p>
+        <p className="mt-1 text-sm text-slate-500">
+          {search
+            ? "Try a different supplier name, GSTIN or phone number."
+            : "Add your first supplier to get started."}
+        </p>
+      </td>
+    </tr>
+  );
+}
+
+function EmptyCard({ search }: { search: string }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center">
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+        <Users size={27} />
+      </div>
+      <p className="mt-4 font-bold text-slate-800">No suppliers found</p>
+      <p className="mt-1 text-sm text-slate-500">
+        {search
+          ? "Try another search term."
+          : "Add your first supplier to get started."}
+      </p>
+      {!search && (
+        <Link
+          href="/admin/distributor/suppliers/new"
+          className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700"
+        >
+          <Plus size={16} /> Add Supplier
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function DetailCard({
+  title,
+  value,
+  wide = false,
+}: {
+  title: string;
+  value?: string | null;
+  wide?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-xl border border-slate-200 bg-slate-50 p-3 ${wide ? "sm:col-span-2" : ""}`}
+    >
+      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        {title}
+      </p>
+      <p className="mt-1 break-words text-sm font-semibold text-slate-800">
+        {value || "—"}
+      </p>
+    </div>
+  );
+}
+
+function EditSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border border-slate-200 p-4 sm:p-5">
+      <div className="mb-4">
+        <h3 className="font-bold text-slate-900">{title}</h3>
+        <p className="mt-1 text-xs text-slate-500">{description}</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
+function FormField({
+  label,
+  children,
+  wide = false,
+}: {
+  label: string;
+  children: React.ReactNode;
+  wide?: boolean;
+}) {
+  return (
+    <label className={`block min-w-0 ${wide ? "sm:col-span-2" : ""}`}>
+      <span className={labelClass}>{label}</span>
+      {children}
+    </label>
   );
 }

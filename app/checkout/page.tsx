@@ -457,7 +457,7 @@ export default function CheckoutPage() {
         },
 
         theme: {
-          color: "#4f46e5",
+          color: "#D4AF37",
         },
 
         modal: {
@@ -499,7 +499,7 @@ export default function CheckoutPage() {
             // VERIFY PAYMENT
             // ================================================
 
-            const verifyResponse = await fetch("/api/payment/verify-payment", {
+            const verifyResponse = await fetch("/api/payment/verify", {
               method: "POST",
 
               headers: {
@@ -580,22 +580,22 @@ export default function CheckoutPage() {
 
   if (!cartItems.length) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
-        <div className="bg-white border rounded-2xl shadow-sm p-10 text-center max-w-md w-full">
+      <div className="min-h-screen bg-[#F8F7F3] dark:bg-[#0B0B0B] flex items-center justify-center px-4 py-8">
+        <div className="w-full max-w-md rounded-2xl border border-[#E7DFC9] bg-white p-6 text-center shadow-sm dark:border-[#3A3324] dark:bg-[#141414] sm:p-10">
           <div className="text-5xl mb-4">🛒</div>
 
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-bold text-[#171717] dark:text-white">
             Your cart is empty
           </h1>
 
-          <p className="text-slate-500 mt-2">
+          <p className="text-[#716D64] dark:text-[#B8B4AA] mt-2">
             Add some products before proceeding to checkout.
           </p>
 
           <button
             type="button"
             onClick={() => router.push("/products")}
-            className="mt-6 w-full rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white hover:bg-indigo-700 transition"
+            className="mt-6 min-h-12 w-full rounded-xl bg-[#D4AF37] px-5 py-3 font-semibold text-black transition hover:bg-[#C19B25]"
           >
             Continue Shopping
           </button>
@@ -630,8 +630,8 @@ export default function CheckoutPage() {
         }}
       />
 
-      <div className="min-h-screen bg-slate-50 py-8 md:py-12">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="min-h-screen w-full overflow-x-clip bg-[#F8F7F3] py-5 pb-28 dark:bg-[#0B0B0B] sm:py-8 lg:py-12">
+        <div className="mx-auto w-full max-w-7xl min-w-0 px-3 sm:px-6 lg:px-8">
           {/* ======================================================
               HEADER
           ====================================================== */}
@@ -640,46 +640,46 @@ export default function CheckoutPage() {
             <button
               type="button"
               onClick={() => router.push("/cart")}
-              className="text-sm text-indigo-600 hover:underline mb-3"
+              className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-[#9A7815] hover:underline dark:text-[#D4AF37]"
             >
               ← Back to Cart
             </button>
 
-            <h1 className="text-3xl md:text-4xl font-bold text-slate-900">
+            <h1 className="text-2xl font-bold tracking-tight text-[#171717] dark:text-white sm:text-3xl lg:text-4xl">
               Checkout
             </h1>
 
-            <p className="mt-2 text-slate-500">
+            <p className="mt-2 text-sm leading-6 text-[#716D64] dark:text-[#B8B4AA] sm:text-base">
               Enter your delivery details and choose your payment method.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
             {/* ====================================================
                 LEFT
             ==================================================== */}
 
-            <section className="lg:col-span-2 space-y-6">
+            <section className="min-w-0 space-y-4 sm:space-y-6 lg:col-span-2">
               {/* ADDRESS */}
 
-              <div className="bg-white rounded-2xl border shadow-sm p-5 md:p-6">
+              <div className="min-w-0 rounded-2xl border border-[#E7DFC9] bg-white p-4 shadow-sm dark:border-[#3A3324] dark:bg-[#141414] sm:p-6">
                 <div className="mb-6">
-                  <h2 className="text-xl font-bold text-slate-900">
+                  <h2 className="text-lg font-bold text-[#171717] dark:text-white sm:text-xl">
                     Delivery Address
                   </h2>
 
-                  <p className="text-sm text-slate-500 mt-1">
+                  <p className="text-sm text-[#716D64] dark:text-[#B8B4AA] mt-1">
                     Where should we deliver your order?
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
                   {/* NAME */}
 
                   <div>
                     <label
                       htmlFor="fullName"
-                      className="block text-sm font-semibold mb-2"
+                      className="mb-2 block text-sm font-semibold text-[#333027] dark:text-[#E8E4DA]"
                     >
                       Full Name *
                     </label>
@@ -693,10 +693,10 @@ export default function CheckoutPage() {
                       maxLength={80}
                       autoComplete="name"
                       disabled={loading}
-                      className={`w-full rounded-xl border px-4 py-3 outline-none transition ${
+                      className={`w-full min-h-12 rounded-xl border border-[#D8D1C1] bg-white px-4 py-3 text-base text-[#171717] outline-none transition placeholder:text-[#9A9488] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 dark:border-[#3A3324] dark:bg-[#101010] dark:text-white ${
                         errors.fullName
                           ? "border-red-500 focus:ring-2 focus:ring-red-100"
-                          : "border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                          : "border-[#D8D1C1] dark:border-[#3A3324] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20"
                       }`}
                     />
 
@@ -712,7 +712,7 @@ export default function CheckoutPage() {
                   <div>
                     <label
                       htmlFor="phone"
-                      className="block text-sm font-semibold mb-2"
+                      className="mb-2 block text-sm font-semibold text-[#333027] dark:text-[#E8E4DA]"
                     >
                       Mobile Number *
                     </label>
@@ -732,10 +732,10 @@ export default function CheckoutPage() {
                       maxLength={10}
                       autoComplete="tel"
                       disabled={loading}
-                      className={`w-full rounded-xl border px-4 py-3 outline-none transition ${
+                      className={`w-full min-h-12 rounded-xl border border-[#D8D1C1] bg-white px-4 py-3 text-base text-[#171717] outline-none transition placeholder:text-[#9A9488] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 dark:border-[#3A3324] dark:bg-[#101010] dark:text-white ${
                         errors.phone
                           ? "border-red-500"
-                          : "border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                          : "border-[#D8D1C1] dark:border-[#3A3324] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20"
                       }`}
                     />
 
@@ -751,7 +751,7 @@ export default function CheckoutPage() {
                   <div className="md:col-span-2">
                     <label
                       htmlFor="address"
-                      className="block text-sm font-semibold mb-2"
+                      className="mb-2 block text-sm font-semibold text-[#333027] dark:text-[#E8E4DA]"
                     >
                       Complete Address *
                     </label>
@@ -765,10 +765,10 @@ export default function CheckoutPage() {
                       maxLength={250}
                       autoComplete="street-address"
                       disabled={loading}
-                      className={`w-full rounded-xl border px-4 py-3 resize-none outline-none transition ${
+                      className={`w-full min-h-28 rounded-xl border border-[#D8D1C1] bg-white px-4 py-3 text-base text-[#171717] outline-none transition placeholder:text-[#9A9488] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 dark:border-[#3A3324] dark:bg-[#101010] dark:text-white ${
                         errors.address
                           ? "border-red-500"
-                          : "border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                          : "border-[#D8D1C1] dark:border-[#3A3324] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20"
                       }`}
                     />
 
@@ -779,7 +779,7 @@ export default function CheckoutPage() {
                         <span />
                       )}
 
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs text-[#8B867B] dark:text-[#A8A397]">
                         {form.address.length}/250
                       </span>
                     </div>
@@ -790,7 +790,7 @@ export default function CheckoutPage() {
                   <div>
                     <label
                       htmlFor="city"
-                      className="block text-sm font-semibold mb-2"
+                      className="mb-2 block text-sm font-semibold text-[#333027] dark:text-[#E8E4DA]"
                     >
                       City *
                     </label>
@@ -803,10 +803,10 @@ export default function CheckoutPage() {
                       placeholder="City"
                       autoComplete="address-level2"
                       disabled={loading}
-                      className={`w-full rounded-xl border px-4 py-3 outline-none ${
+                      className={`w-full min-h-12 rounded-xl border border-[#D8D1C1] bg-white px-4 py-3 text-base text-[#171717] outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 dark:border-[#3A3324] dark:bg-[#101010] dark:text-white ${
                         errors.city
                           ? "border-red-500"
-                          : "border-slate-300 focus:border-indigo-500"
+                          : "border-[#D8D1C1] dark:border-[#3A3324] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37]"
                       }`}
                     />
 
@@ -820,7 +820,7 @@ export default function CheckoutPage() {
                   <div>
                     <label
                       htmlFor="region"
-                      className="block text-sm font-semibold mb-2"
+                      className="mb-2 block text-sm font-semibold text-[#333027] dark:text-[#E8E4DA]"
                     >
                       State *
                     </label>
@@ -833,10 +833,10 @@ export default function CheckoutPage() {
                       placeholder="State"
                       autoComplete="address-level1"
                       disabled={loading}
-                      className={`w-full rounded-xl border px-4 py-3 outline-none ${
+                      className={`w-full min-h-12 rounded-xl border border-[#D8D1C1] bg-white px-4 py-3 text-base text-[#171717] outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 dark:border-[#3A3324] dark:bg-[#101010] dark:text-white ${
                         errors.region
                           ? "border-red-500"
-                          : "border-slate-300 focus:border-indigo-500"
+                          : "border-[#D8D1C1] dark:border-[#3A3324] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37]"
                       }`}
                     />
 
@@ -852,7 +852,7 @@ export default function CheckoutPage() {
                   <div>
                     <label
                       htmlFor="postalCode"
-                      className="block text-sm font-semibold mb-2"
+                      className="mb-2 block text-sm font-semibold text-[#333027] dark:text-[#E8E4DA]"
                     >
                       PIN Code *
                     </label>
@@ -872,10 +872,10 @@ export default function CheckoutPage() {
                       maxLength={6}
                       autoComplete="postal-code"
                       disabled={loading}
-                      className={`w-full rounded-xl border px-4 py-3 outline-none ${
+                      className={`w-full min-h-12 rounded-xl border border-[#D8D1C1] bg-white px-4 py-3 text-base text-[#171717] outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 dark:border-[#3A3324] dark:bg-[#101010] dark:text-white ${
                         errors.postalCode
                           ? "border-red-500"
-                          : "border-slate-300 focus:border-indigo-500"
+                          : "border-[#D8D1C1] dark:border-[#3A3324] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37]"
                       }`}
                     />
 
@@ -891,7 +891,7 @@ export default function CheckoutPage() {
                   <div>
                     <label
                       htmlFor="country"
-                      className="block text-sm font-semibold mb-2"
+                      className="mb-2 block text-sm font-semibold text-[#333027] dark:text-[#E8E4DA]"
                     >
                       Country
                     </label>
@@ -901,7 +901,7 @@ export default function CheckoutPage() {
                       type="text"
                       value="India"
                       disabled
-                      className="w-full rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-slate-500"
+                      className="w-full min-h-12 rounded-xl border border-[#E7DFC9] bg-[#F3F0E8] px-4 py-3 text-base text-[#716D64] dark:border-[#3A3324] dark:bg-[#202020] dark:text-[#B8B4AA]"
                     />
                   </div>
                 </div>
@@ -911,33 +911,33 @@ export default function CheckoutPage() {
                   PAYMENT
               ================================================== */}
 
-              <div className="bg-white rounded-2xl border shadow-sm p-5 md:p-6">
-                <h2 className="text-xl font-bold text-slate-900">
+              <div className="min-w-0 rounded-2xl border border-[#E7DFC9] bg-white p-4 shadow-sm dark:border-[#3A3324] dark:bg-[#141414] sm:p-6">
+                <h2 className="text-lg font-bold text-[#171717] dark:text-white sm:text-xl">
                   Payment Method
                 </h2>
 
-                <p className="text-sm text-slate-500 mt-1 mb-5">
+                <p className="text-sm text-[#716D64] dark:text-[#B8B4AA] mt-1 mb-5">
                   Choose how you want to pay.
                 </p>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
                   {/* COD */}
 
                   <button
                     type="button"
                     onClick={() => setPaymentMethod("COD")}
                     disabled={loading}
-                    className={`text-left rounded-2xl border-2 p-5 transition ${
+                    className={`min-h-24 w-full rounded-2xl border-2 p-4 text-left transition sm:p-5 ${
                       paymentMethod === "COD"
-                        ? "border-indigo-600 bg-indigo-50"
-                        : "border-slate-200 hover:border-slate-300"
+                        ? "border-[#D4AF37] bg-[#D4AF37]/10 dark:bg-[#D4AF37]/10"
+                        : "border-[#E7DFC9] dark:border-[#3A3324] hover:border-[#D8D1C1] dark:border-[#3A3324] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-bold">Cash on Delivery</p>
 
-                        <p className="text-sm text-slate-500 mt-1">
+                        <p className="text-sm text-[#716D64] dark:text-[#B8B4AA] mt-1">
                           Pay when your order arrives.
                         </p>
                       </div>
@@ -945,8 +945,8 @@ export default function CheckoutPage() {
                       <div
                         className={`w-5 h-5 rounded-full border-2 ${
                           paymentMethod === "COD"
-                            ? "border-indigo-600 bg-indigo-600"
-                            : "border-slate-300"
+                            ? "border-[#D4AF37] bg-[#D4AF37]"
+                            : "border-[#D8D1C1] dark:border-[#3A3324] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20"
                         }`}
                       />
                     </div>
@@ -958,17 +958,17 @@ export default function CheckoutPage() {
                     type="button"
                     onClick={() => setPaymentMethod("ONLINE")}
                     disabled={loading}
-                    className={`text-left rounded-2xl border-2 p-5 transition ${
+                    className={`min-h-24 w-full rounded-2xl border-2 p-4 text-left transition sm:p-5 ${
                       paymentMethod === "ONLINE"
-                        ? "border-indigo-600 bg-indigo-50"
-                        : "border-slate-200 hover:border-slate-300"
+                        ? "border-[#D4AF37] bg-[#D4AF37]/10 dark:bg-[#D4AF37]/10"
+                        : "border-[#E7DFC9] dark:border-[#3A3324] hover:border-[#D8D1C1] dark:border-[#3A3324] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-bold">Online Payment</p>
 
-                        <p className="text-sm text-slate-500 mt-1">
+                        <p className="text-sm text-[#716D64] dark:text-[#B8B4AA] mt-1">
                           UPI, Card & Net Banking.
                         </p>
                       </div>
@@ -976,8 +976,8 @@ export default function CheckoutPage() {
                       <div
                         className={`w-5 h-5 rounded-full border-2 ${
                           paymentMethod === "ONLINE"
-                            ? "border-indigo-600 bg-indigo-600"
-                            : "border-slate-300"
+                            ? "border-[#D4AF37] bg-[#D4AF37]"
+                            : "border-[#D8D1C1] dark:border-[#3A3324] focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20"
                         }`}
                       />
                     </div>
@@ -985,7 +985,7 @@ export default function CheckoutPage() {
                 </div>
 
                 {paymentMethod === "ONLINE" && (
-                  <div className="mt-4 rounded-xl bg-indigo-50 border border-indigo-200 p-4 text-sm text-indigo-800">
+                  <div className="mt-4 rounded-xl bg-[#D4AF37]/10 dark:bg-[#D4AF37]/10 border border-[#D4AF37]/40 p-4 text-sm text-[#705710] dark:text-[#E5C65D]">
                     <p className="font-semibold">Secure Online Payment</p>
 
                     <p className="mt-1">
@@ -994,7 +994,7 @@ export default function CheckoutPage() {
                     </p>
 
                     {!razorpayLoaded && (
-                      <p className="mt-2 text-xs font-medium text-indigo-600">
+                      <p className="mt-2 text-xs font-medium text-[#9A7815] dark:text-[#D4AF37]">
                         Payment gateway loading...
                       </p>
                     )}
@@ -1007,12 +1007,12 @@ export default function CheckoutPage() {
                 RIGHT — SUMMARY
             ==================================================== */}
 
-            <aside className="lg:sticky lg:top-24 h-fit">
-              <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
-                <div className="p-5 border-b">
+            <aside className="h-fit min-w-0 lg:sticky lg:top-24">
+              <div className="min-w-0 overflow-hidden rounded-2xl border border-[#E7DFC9] bg-white shadow-sm dark:border-[#3A3324] dark:bg-[#141414]">
+                <div className="border-b border-[#E7DFC9] p-4 dark:border-[#3A3324] sm:p-5">
                   <h2 className="text-xl font-bold">Order Summary</h2>
 
-                  <p className="text-sm text-slate-500 mt-1">
+                  <p className="text-sm text-[#716D64] dark:text-[#B8B4AA] mt-1">
                     {cartItems.length}{" "}
                     {cartItems.length === 1 ? "item" : "items"} in your cart
                   </p>
@@ -1020,10 +1020,10 @@ export default function CheckoutPage() {
 
                 {/* ITEMS */}
 
-                <div className="p-5 space-y-4 max-h-[420px] overflow-y-auto">
+                <div className="max-h-[360px] space-y-4 overflow-y-auto p-4 sm:max-h-[420px] sm:p-5">
                   {cartItems.map((item: any) => (
-                    <div key={item.product._id} className="flex gap-3">
-                      <div className="relative w-16 h-16 rounded-xl overflow-hidden bg-slate-100 flex-shrink-0">
+                    <div key={item.product._id} className="flex min-w-0 gap-3">
+                      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#F3F0E8] dark:bg-[#202020] sm:h-16 sm:w-16">
                         <Image
                           src={item.product.images?.[0] || "/placeholder.png"}
                           alt={item.product.name || "Product"}
@@ -1033,12 +1033,12 @@ export default function CheckoutPage() {
                         />
                       </div>
 
-                      <div className="flex-1 min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="font-semibold text-sm line-clamp-2">
                           {item.product.name}
                         </p>
 
-                        <p className="text-xs text-slate-500 mt-1">
+                        <p className="text-xs text-[#716D64] dark:text-[#B8B4AA] mt-1">
                           Qty: {item.quantity}
                         </p>
 
@@ -1054,7 +1054,7 @@ export default function CheckoutPage() {
                         type="button"
                         onClick={() => removeFromCart(item.product._id)}
                         disabled={loading}
-                        className="text-xs text-red-500 hover:text-red-700 disabled:opacity-50"
+                        className="min-h-11 shrink-0 px-2 text-xs font-semibold text-red-500 hover:text-red-700 disabled:opacity-50"
                       >
                         Remove
                       </button>
@@ -1064,9 +1064,11 @@ export default function CheckoutPage() {
 
                 {/* TOTAL */}
 
-                <div className="border-t p-5 space-y-3">
+                <div className="space-y-3 border-t border-[#E7DFC9] p-4 dark:border-[#3A3324] sm:p-5">
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-500">Subtotal</span>
+                    <span className="text-[#716D64] dark:text-[#B8B4AA]">
+                      Subtotal
+                    </span>
 
                     <span className="font-medium">
                       ₹{subtotal.toLocaleString("en-IN")}
@@ -1074,7 +1076,9 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-500">Shipping</span>
+                    <span className="text-[#716D64] dark:text-[#B8B4AA]">
+                      Shipping
+                    </span>
 
                     <span className="font-medium">
                       ₹{shipping.toLocaleString("en-IN")}
@@ -1084,7 +1088,7 @@ export default function CheckoutPage() {
                   <div className="border-t pt-3 flex justify-between">
                     <span className="font-bold">Estimated Total</span>
 
-                    <span className="text-xl font-bold text-indigo-600">
+                    <span className="text-xl font-bold text-[#9A7815] dark:text-[#D4AF37]">
                       ₹{estimatedTotal.toLocaleString("en-IN")}
                     </span>
                   </div>
@@ -1097,7 +1101,7 @@ export default function CheckoutPage() {
                     disabled={
                       loading || (paymentMethod === "ONLINE" && !razorpayLoaded)
                     }
-                    className="w-full mt-3 rounded-xl bg-indigo-600 px-5 py-3.5 font-bold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 transition"
+                    className="mt-3 min-h-12 w-full rounded-xl bg-[#D4AF37] px-5 py-3.5 font-bold text-black shadow-sm transition hover:bg-[#C19B25] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {loading ? (
                       <span className="flex items-center justify-center gap-2">
@@ -1114,7 +1118,7 @@ export default function CheckoutPage() {
                     )}
                   </button>
 
-                  <p className="text-xs text-center text-slate-400 mt-3">
+                  <p className="text-xs text-center text-[#8B867B] dark:text-[#A8A397] mt-3">
                     By placing this order, you agree to our terms and
                     conditions.
                   </p>

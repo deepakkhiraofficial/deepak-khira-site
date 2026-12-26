@@ -49,3 +49,14 @@ pnpm-debug.log*
 *.swo
 *.swn
 *.swd
+
+# Local backup and temporary files (preserve files, exclude from Git)
+*.backup
+*.backup.*
+*.backup-*
+*.phase2-backup
+*.responsive-backup
+*.theme-backup
+*.auth-backup
+*tempCodeRunnerFile*
+eslint.config.mjs.audit-backup

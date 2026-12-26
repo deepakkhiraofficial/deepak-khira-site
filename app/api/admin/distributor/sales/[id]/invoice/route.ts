@@ -153,9 +153,12 @@ export async function POST(
       // Do NOT read live product prices or recalculate GST.
       const invoiceItems = order.items.map((item: any) => ({
         productId: item.productId ?? null,
+        productOwnerId: item.productOwnerId ?? null,
+        productBusinessProfileId: item.productBusinessProfileId ?? null,
         name: item.name,
         description: item.description || "",
         sku: item.sku || "",
+        brand: item.brand || "",
         hsnSacCode: item.hsnSacCode || "",
         productType: item.productType || "GOODS",
         quantity: item.quantity,
