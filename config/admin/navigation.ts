@@ -11,6 +11,10 @@
 import type { AdminModuleId } from "./modules";
 import type { AdminPermission } from "./permissions";
 
+// ============================================================
+// NAVIGATION TYPES
+// ============================================================
+
 export type AdminNavigationItem = {
   id: string;
   label: string;
@@ -21,12 +25,17 @@ export type AdminNavigationItem = {
 };
 
 export type AdminNavigationSection = {
+  id: string;
   moduleId: AdminModuleId;
   label: string;
   description: string;
   icon: string;
   items: AdminNavigationItem[];
 };
+
+// ============================================================
+// ADMIN DASHBOARD LINK
+// ============================================================
 
 export const ADMIN_DASHBOARD_LINK: AdminNavigationItem = {
   id: "dashboard",
@@ -36,15 +45,22 @@ export const ADMIN_DASHBOARD_LINK: AdminNavigationItem = {
   icon: "layout-dashboard",
 };
 
+// ============================================================
+// ADMIN NAVIGATION
+// ============================================================
+
 export const ADMIN_NAVIGATION: readonly AdminNavigationSection[] = [
   // ============================================================
-  // E-COMMERCE
+  // E-COMMERCE MANAGEMENT
   // ============================================================
+
   {
+    id: "ecommerce-management",
     moduleId: "ecommerce",
     label: "E-Commerce Management",
     description: "Online store operations",
     icon: "shopping-bag",
+
     items: [
       {
         id: "customers",
@@ -81,13 +97,16 @@ export const ADMIN_NAVIGATION: readonly AdminNavigationSection[] = [
   },
 
   // ============================================================
-  // DISTRIBUTOR
+  // DISTRIBUTOR MANAGEMENT
   // ============================================================
+
   {
+    id: "distributor-management",
     moduleId: "distributor",
     label: "Distributor Management",
     description: "Wholesale and distribution",
     icon: "truck",
+
     items: [
       {
         id: "dashboard",
@@ -96,13 +115,6 @@ export const ADMIN_NAVIGATION: readonly AdminNavigationSection[] = [
         href: "/admin/distributor",
         icon: "layout-dashboard",
         permission: "admin.distributor.access",
-      },
-      {
-        id: "salesmen",
-        label: "Salesmen",
-        href: "/admin/distributor/salesmen",
-        icon: "user-cog",
-        permission: "admin.distributor.salesmen.view",
       },
       {
         id: "customers",
@@ -204,13 +216,100 @@ export const ADMIN_NAVIGATION: readonly AdminNavigationSection[] = [
   },
 
   // ============================================================
-  // GST
+  // SALESMAN MANAGEMENT
+  // Part of Distributor module
   // ============================================================
+
   {
+    id: "salesman-management",
+    moduleId: "distributor",
+    label: "Salesman Management",
+    description:
+      "Manage salesman profiles, assignments, visits, routes and performance",
+    icon: "users",
+
+    items: [
+      {
+        id: "salesmen",
+        label: "Salesmen",
+        description: "Manage salesman accounts",
+        href: "/admin/distributor/salesmen",
+        icon: "user-cog",
+        permission: "admin.distributor.salesmen.view",
+      },
+      {
+        id: "salesman-profiles",
+        label: "Salesman Profiles",
+        description: "Manage salesman details and contact information",
+        href: "/admin/distributor/salesmen/profiles",
+        icon: "user-round",
+        permission: "admin.distributor.salesmen.view",
+      },
+      {
+        id: "salesman-assignments",
+        label: "Assignments",
+        description: "Manage areas, brands, customers and products",
+        href: "/admin/distributor/salesmen/assignments",
+        icon: "clipboard-list",
+        permission: "admin.distributor.salesmen.view",
+      },
+      {
+        id: "salesman-visits",
+        label: "Salesman Visits",
+        href: "/admin/distributor/salesmen/visits",
+        icon: "map-pin",
+        permission: "admin.distributor.salesmen.view",
+      },
+      {
+        id: "salesman-routes",
+        label: "Salesman Routes",
+        href: "/admin/distributor/salesmen/routes",
+        icon: "route",
+        permission: "admin.distributor.salesmen.view",
+      },
+      {
+        id: "salesman-brand-stock",
+        label: "Brand Stock",
+        description: "Manage brand stock, MRP updates and printing",
+        href: "/admin/distributor/salesmen/brand-stock",
+        icon: "boxes",
+        permission: "admin.distributor.salesmen.view",
+      },
+      {
+        id: "salesman-performance",
+        label: "Performance",
+        href: "/admin/distributor/salesmen/performance",
+        icon: "chart-no-axes-combined",
+        permission: "admin.distributor.salesmen.view",
+      },
+      {
+        id: "salesman-reports",
+        label: "Salesman Reports",
+        href: "/admin/distributor/salesmen/reports",
+        icon: "file-chart-column",
+        permission: "admin.distributor.salesmen.view",
+      },
+      {
+        id: "salesman-settings",
+        label: "Salesman Settings",
+        href: "/admin/distributor/salesmen/settings",
+        icon: "settings",
+        permission: "admin.distributor.salesmen.manage",
+      },
+    ],
+  },
+
+  // ============================================================
+  // GST & TAX MANAGEMENT
+  // ============================================================
+
+  {
+    id: "gst-management",
     moduleId: "gst",
     label: "GST & Tax Management",
     description: "Tax reports, returns and compliance",
     icon: "receipt",
+
     items: [
       {
         id: "business-profiles",
