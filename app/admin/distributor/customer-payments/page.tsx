@@ -10,6 +10,10 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  Download,
+  Filter,
+  RotateCcw,
+  SlidersHorizontal,
   IndianRupee,
   Loader2,
   Plus,
@@ -61,7 +65,7 @@ type Payment = {
   amount: number;
   allocatedAmount: number;
   advanceAmount: number;
-  allocations: Allocation[];
+  allocations?: Allocation[];
   status: string;
   notes?: string;
   customerId: string;
@@ -73,15 +77,38 @@ type ApiResponse<T> = {
   data?: T;
 };
 
-const PAGE_SIZE = 20;
-
-const money = (value: number) =>
-  new Intl.NumberFormat("en-IN", {
+const money = (value: number | string | null | undefined) => {
+  const numericValue = Number(value);
+  return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(Number(value) || 0);
+  }).format(Number.isFinite(numericValue) ? numericValue : 0);
+};
+
+const inputClassName =
+  "min-h-11 w-full rounded-xl border border-slate-300 !bg-white px-3 py-2.5 text-base font-medium !text-slate-900 caret-slate-900 shadow-sm outline-none transition placeholder:!text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:!bg-slate-100 disabled:!text-slate-500 [color-scheme:light] [&_option]:bg-white [&_option]:text-slate-900 sm:text-sm";
+
+const compactInputClassName =
+  "min-h-10 w-full rounded-lg border border-slate-300 !bg-white px-2.5 py-2 text-base font-medium !text-slate-900 caret-slate-900 outline-none transition placeholder:!text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 [color-scheme:light] sm:text-sm";
+
+const csvCell = (value: unknown) => {
+  let text = String(value ?? "");
+  // Prevent spreadsheet formula execution when a CSV is opened in Excel/Sheets.
+  if (/^[\s]*[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+};
+
+const dateInputKey = (value?: string) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 
 const formatDate = (value?: string) => {
   if (!value) return "—";
@@ -113,7 +140,7 @@ const paymentModes = [
 ];
 
 function statusStyle(status: string) {
-  switch (status) {
+  switch (String(status || "").toUpperCase()) {
     case "POSTED":
       return "bg-green-50 text-green-700";
     case "CANCELLED":
@@ -170,9 +197,18 @@ export default function CustomerPaymentsPage() {
   const [success, setSuccess] = useState("");
 
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [modeFilter, setModeFilter] = useState("ALL");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [sortBy, setSortBy] = useState("NEWEST");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [customerSearch, setCustomerSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [paymentToCancel, setPaymentToCancel] = useState<Payment | null>(null);
+  const [cancellationReason, setCancellationReason] = useState("");
   const [customerId, setCustomerId] = useState("");
   const [amount, setAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(today());
@@ -205,9 +241,15 @@ export default function CustomerPaymentsPage() {
         ]);
 
       const [customerResult, invoiceResult, paymentResult] = await Promise.all([
-        customerResponse.json(),
-        invoiceResponse.json(),
-        paymentResponse.json(),
+        customerResponse.json() as Promise<
+          ApiResponse<{ customers?: Customer[] }>
+        >,
+        invoiceResponse.json() as Promise<
+          ApiResponse<{ invoices?: Invoice[] }>
+        >,
+        paymentResponse.json() as Promise<
+          ApiResponse<{ payments?: Payment[] }>
+        >,
       ]);
 
       if (!customerResponse.ok || !customerResult.success) {
@@ -268,45 +310,123 @@ export default function CustomerPaymentsPage() {
   const advanceAmount = Math.max(0, paymentAmount - allocatedAmount);
 
   const totalReceived = payments
-    .filter((payment) => payment.status === "POSTED")
-    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    .filter((payment) => String(payment.status).toUpperCase() === "POSTED")
+    .reduce((sum, payment) => {
+      const value = Number(payment.amount);
+      return sum + (Number.isFinite(value) ? value : 0);
+    }, 0);
 
   const totalAllocated = payments
-    .filter((payment) => payment.status === "POSTED")
-    .reduce((sum, payment) => sum + Number(payment.allocatedAmount || 0), 0);
+    .filter((payment) => String(payment.status).toUpperCase() === "POSTED")
+    .reduce((sum, payment) => {
+      const value = Number(payment.allocatedAmount);
+      return sum + (Number.isFinite(value) ? value : 0);
+    }, 0);
 
   const totalAdvance = payments
-    .filter((payment) => payment.status === "POSTED")
-    .reduce((sum, payment) => sum + Number(payment.advanceAmount || 0), 0);
+    .filter((payment) => String(payment.status).toUpperCase() === "POSTED")
+    .reduce((sum, payment) => {
+      const value = Number(payment.advanceAmount);
+      return sum + (Number.isFinite(value) ? value : 0);
+    }, 0);
+
+  const customerById = useMemo(
+    () =>
+      new Map<string, Customer>(
+        customers.map((customer) => [customer._id, customer])
+      ),
+    [customers]
+  );
+
+  const filteredCustomers = useMemo(() => {
+    const query = customerSearch.trim().toLowerCase();
+    if (!query) return customers;
+
+    return customers.filter(
+      (customer) =>
+        customer._id === customerId ||
+        [customer.customerName, customer.businessName, customer.phone]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(query))
+    );
+  }, [customers, customerSearch, customerId]);
 
   const filteredPayments = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    if (!query) return payments;
+    const result = payments.filter((payment) => {
+      const customer = customerById.get(payment.customerId);
+      const matchesSearch =
+        !query ||
+        [
+          payment.paymentNumber,
+          payment.paymentMode,
+          payment.transactionReference,
+          payment.status,
+          payment.notes,
+          customer?.customerName,
+          customer?.businessName,
+          customer?.phone,
+          ...(payment.allocations || []).map(
+            (allocation) => allocation.invoiceNumber
+          ),
+        ]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(query));
 
-    return payments.filter((payment) => {
-      const customer = customers.find(
-        (item) => item._id === payment.customerId
-      );
+      const status = String(payment.status || "").toUpperCase();
+      const mode = String(payment.paymentMode || "").toUpperCase();
+      const paymentDay = dateInputKey(payment.paymentDate);
 
       return (
-        payment.paymentNumber?.toLowerCase().includes(query) ||
-        payment.paymentMode?.toLowerCase().includes(query) ||
-        customer?.customerName?.toLowerCase().includes(query) ||
-        payment.transactionReference?.toLowerCase().includes(query)
+        matchesSearch &&
+        (statusFilter === "ALL" || status === statusFilter) &&
+        (modeFilter === "ALL" || mode === modeFilter) &&
+        (!dateFrom || (paymentDay && paymentDay >= dateFrom)) &&
+        (!dateTo || (paymentDay && paymentDay <= dateTo))
       );
     });
-  }, [payments, customers, search]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredPayments.length / PAGE_SIZE)
-  );
+    return result.sort((a, b) => {
+      const dateA = new Date(a.paymentDate).getTime();
+      const dateB = new Date(b.paymentDate).getTime();
+      const safeDateA = Number.isFinite(dateA) ? dateA : 0;
+      const safeDateB = Number.isFinite(dateB) ? dateB : 0;
+      if (sortBy === "OLDEST") return safeDateA - safeDateB;
+      if (sortBy === "AMOUNT_HIGH")
+        return Number(b.amount || 0) - Number(a.amount || 0);
+      if (sortBy === "AMOUNT_LOW")
+        return Number(a.amount || 0) - Number(b.amount || 0);
+      return safeDateB - safeDateA;
+    });
+  }, [
+    payments,
+    customerById,
+    search,
+    statusFilter,
+    modeFilter,
+    dateFrom,
+    dateTo,
+    sortBy,
+  ]);
+
+  const activeFilterCount =
+    Number(statusFilter !== "ALL") +
+    Number(modeFilter !== "ALL") +
+    Number(Boolean(dateFrom)) +
+    Number(Boolean(dateTo)) +
+    Number(sortBy !== "NEWEST");
+
+  const totalPages = Math.max(1, Math.ceil(filteredPayments.length / pageSize));
 
   const paginatedPayments = filteredPayments.slice(
-    (page - 1) * PAGE_SIZE,
-    page * PAGE_SIZE
+    (page - 1) * pageSize,
+    page * pageSize
   );
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   const updateAllocation = (invoice: Invoice, value: string) => {
     setAllocations((previous) => {
@@ -330,12 +450,13 @@ export default function CustomerPaymentsPage() {
     setTransactionReference("");
     setNotes("");
     setAllocations({});
+    setCustomerSearch("");
     setError("");
-    setSuccess("");
   };
 
   const openForm = () => {
     resetForm();
+    setSuccess("");
     setShowForm(true);
   };
 
@@ -368,6 +489,11 @@ export default function CustomerPaymentsPage() {
 
     if (allocatedAmount > paymentAmount + 0.001) {
       setError("Allocated amount cannot exceed payment amount.");
+      return;
+    }
+
+    if (!Number.isFinite(allocatedAmount) || allocatedAmount < 0) {
+      setError("Enter valid invoice allocation amounts.");
       return;
     }
 
@@ -427,12 +553,12 @@ export default function CustomerPaymentsPage() {
         throw new Error(result.message || "Unable to record payment.");
       }
 
-      setSuccess(
-        `Payment ${result.data?.payment?.paymentNumber || ""} recorded successfully.`
-      );
-
+      const receiptNumber = result.data?.payment?.paymentNumber;
       setShowForm(false);
       resetForm();
+      setSuccess(
+        `Payment ${receiptNumber ? `${receiptNumber} ` : ""}recorded successfully.`
+      );
 
       await fetchData(true);
     } catch (err) {
@@ -444,36 +570,42 @@ export default function CustomerPaymentsPage() {
     }
   };
 
-  const handleCancelPayment = async (payment: Payment) => {
+  const openCancelDialog = (payment: Payment) => {
     if (payment.status !== "POSTED") {
       setError("Only posted payments can be cancelled.");
       return;
     }
+    setError("");
+    setSuccess("");
+    setCancellationReason("");
+    setPaymentToCancel(payment);
+  };
 
-    const confirmed = window.confirm(
-      `Are you sure you want to cancel receipt ${payment.paymentNumber} for ${money(payment.amount)}? This will reverse its invoice allocation and customer ledger entry.`
-    );
+  const closeCancelDialog = () => {
+    if (cancellingId) return;
+    setPaymentToCancel(null);
+    setCancellationReason("");
+  };
 
-    if (!confirmed) return;
+  const handleCancelPayment = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+    if (!paymentToCancel) return;
 
-    const reason = window.prompt(
-      "Enter cancellation reason (minimum 5 characters):"
-    );
-
-    if (reason === null) return;
-
-    if (reason.trim().length < 5) {
-      setError("Cancellation reason must be at least 5 characters.");
+    const reason = cancellationReason.trim();
+    if (reason.length < 5) {
+      setError("Cancellation reason must contain at least 5 characters.");
       return;
     }
 
     try {
-      setCancellingId(payment._id);
+      setCancellingId(paymentToCancel._id);
       setError("");
       setSuccess("");
 
       const response = await fetch(
-        `/api/admin/billing/customer-payments/${payment._id}`,
+        `/api/admin/billing/customer-payments/${paymentToCancel._id}`,
         {
           method: "PATCH",
           credentials: "include",
@@ -481,21 +613,19 @@ export default function CustomerPaymentsPage() {
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-          body: JSON.stringify({
-            action: "CANCEL",
-            reason: reason.trim(),
-          }),
+          body: JSON.stringify({ action: "CANCEL", reason }),
         }
       );
 
       const result: ApiResponse<unknown> = await response.json();
-
       if (!response.ok || !result.success) {
         throw new Error(result.message || "Unable to cancel payment.");
       }
 
-      setSuccess(`Receipt ${payment.paymentNumber} cancelled successfully.`);
-
+      const receiptNumber = paymentToCancel.paymentNumber;
+      setPaymentToCancel(null);
+      setCancellationReason("");
+      setSuccess(`Receipt ${receiptNumber} cancelled successfully.`);
       await fetchData(true);
     } catch (err) {
       setError(
@@ -556,7 +686,7 @@ export default function CustomerPaymentsPage() {
       </div>
 
       {/* ALERTS */}
-      {error && !showForm && (
+      {error && !showForm && !paymentToCancel && (
         <div
           role="alert"
           className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
@@ -608,7 +738,9 @@ export default function CustomerPaymentsPage() {
         <SummaryCard
           title="Total Receipts"
           value={String(
-            payments.filter((payment) => payment.status === "POSTED").length
+            payments.filter(
+              (payment) => String(payment.status).toUpperCase() === "POSTED"
+            ).length
           )}
           note="Successfully posted receipts"
           icon={CreditCard}
@@ -638,8 +770,177 @@ export default function CustomerPaymentsPage() {
                 setPage(1);
               }}
               placeholder="Search receipt, customer..."
-              className="min-h-11 w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-base outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:text-sm"
+              className={`${inputClassName} pl-10`}
             />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 border-b border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-5">
+          <label className="block min-w-0">
+            <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Status
+            </span>
+            <select
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(event.target.value);
+                setPage(1);
+              }}
+              className={inputClassName}
+            >
+              <option value="ALL">All statuses</option>
+              <option value="POSTED">Posted</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
+          </label>
+          <label className="block min-w-0">
+            <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Payment Mode
+            </span>
+            <select
+              value={modeFilter}
+              onChange={(event) => {
+                setModeFilter(event.target.value);
+                setPage(1);
+              }}
+              className={inputClassName}
+            >
+              <option value="ALL">All modes</option>
+              {paymentModes.map((mode) => (
+                <option key={mode.value} value={mode.value}>
+                  {mode.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block min-w-0">
+            <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+              From Date
+            </span>
+            <input
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(event) => {
+                setDateFrom(event.target.value);
+                setPage(1);
+              }}
+              className={inputClassName}
+            />
+          </label>
+          <label className="block min-w-0">
+            <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+              To Date
+            </span>
+            <input
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(event) => {
+                setDateTo(event.target.value);
+                setPage(1);
+              }}
+              className={inputClassName}
+            />
+          </label>
+          <label className="block min-w-0">
+            <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Sort By
+            </span>
+            <select
+              value={sortBy}
+              onChange={(event) => {
+                setSortBy(event.target.value);
+                setPage(1);
+              }}
+              className={inputClassName}
+            >
+              <option value="NEWEST">Newest first</option>
+              <option value="OLDEST">Oldest first</option>
+              <option value="AMOUNT_HIGH">Amount: high to low</option>
+              <option value="AMOUNT_LOW">Amount: low to high</option>
+            </select>
+          </label>
+          <div className="flex flex-col justify-end gap-2 sm:col-span-2 xl:col-span-5 xl:flex-row xl:items-center xl:justify-between">
+            <p className="flex items-center gap-2 text-xs font-medium text-slate-600">
+              <Filter size={14} />
+              {filteredPayments.length} matching receipts · {activeFilterCount}{" "}
+              active filters
+            </p>
+            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 xl:flex">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("ALL");
+                  setModeFilter("ALL");
+                  setDateFrom("");
+                  setDateTo("");
+                  setSortBy("NEWEST");
+                  setPage(1);
+                }}
+                disabled={!search && activeFilterCount === 0}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RotateCcw size={15} /> Reset filters
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const headers = [
+                    "Receipt Number",
+                    "Customer",
+                    "Phone",
+                    "Date",
+                    "Mode",
+                    "Reference",
+                    "Amount",
+                    "Allocated",
+                    "Advance",
+                    "Status",
+                    "Notes",
+                    "Invoices",
+                  ];
+                  const rows = filteredPayments.map((payment) => {
+                    const customer = customerById.get(payment.customerId);
+                    return [
+                      payment.paymentNumber,
+                      customer?.customerName,
+                      customer?.phone,
+                      formatDate(payment.paymentDate),
+                      payment.paymentMode,
+                      payment.transactionReference,
+                      payment.amount,
+                      payment.allocatedAmount,
+                      payment.advanceAmount,
+                      payment.status,
+                      payment.notes,
+                      (payment.allocations || [])
+                        .map((item) => item.invoiceNumber)
+                        .join(" | "),
+                    ];
+                  });
+                  const csv = [headers, ...rows]
+                    .map((row) => row.map(csvCell).join(","))
+                    .join("\r\n");
+                  const blob = new Blob(["\uFEFF", csv], {
+                    type: "text/csv;charset=utf-8;",
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const anchor = document.createElement("a");
+                  anchor.href = url;
+                  anchor.download = `customer-payments-${today()}.csv`;
+                  document.body.appendChild(anchor);
+                  anchor.click();
+                  anchor.remove();
+                  URL.revokeObjectURL(url);
+                }}
+                disabled={filteredPayments.length === 0}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Download size={15} /> Export CSV
+              </button>
+            </div>
           </div>
         </div>
 
@@ -661,12 +962,12 @@ export default function CustomerPaymentsPage() {
             <h3 className="mt-4 font-bold text-slate-800">No payments found</h3>
 
             <p className="mt-1 text-sm text-slate-500">
-              {search
-                ? "Try another search term."
+              {search || activeFilterCount > 0
+                ? "Try changing your search or filters."
                 : "Start by recording your first customer payment."}
             </p>
 
-            {!search && (
+            {!search && activeFilterCount === 0 && (
               <button
                 onClick={openForm}
                 className="mt-5 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
@@ -707,6 +1008,38 @@ export default function CustomerPaymentsPage() {
                         {payment.status}
                       </span>
                     </div>
+
+                    {(Boolean(payment.notes) ||
+                      Boolean(payment.allocations?.length)) && (
+                      <details className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                        <summary className="cursor-pointer text-xs font-semibold text-blue-700">
+                          Receipt details & allocations
+                        </summary>
+                        {payment.notes && (
+                          <p className="mt-2 whitespace-pre-wrap break-words text-xs text-slate-700">
+                            {payment.notes}
+                          </p>
+                        )}
+                        {payment.allocations &&
+                          payment.allocations.length > 0 && (
+                            <div className="mt-2 space-y-1 border-t border-slate-200 pt-2">
+                              {payment.allocations.map((allocation, index) => (
+                                <div
+                                  key={`${allocation.invoiceId}-${index}`}
+                                  className="flex justify-between gap-3 text-xs"
+                                >
+                                  <span className="break-all text-slate-600">
+                                    {allocation.invoiceNumber}
+                                  </span>
+                                  <span className="shrink-0 font-semibold text-slate-900">
+                                    {money(allocation.amount)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                      </details>
+                    )}
 
                     <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-sm">
                       <div className="flex items-start justify-between gap-3">
@@ -753,10 +1086,10 @@ export default function CustomerPaymentsPage() {
                     </div>
 
                     <div className="mt-3 border-t border-slate-100 pt-3">
-                      {payment.status === "POSTED" ? (
+                      {String(payment.status).toUpperCase() === "POSTED" ? (
                         <button
                           type="button"
-                          onClick={() => handleCancelPayment(payment)}
+                          onClick={() => openCancelDialog(payment)}
                           disabled={cancellingId !== null}
                           className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                         >
@@ -795,9 +1128,7 @@ export default function CustomerPaymentsPage() {
 
                 <tbody className="divide-y divide-slate-100">
                   {paginatedPayments.map((payment) => {
-                    const customer = customers.find(
-                      (item) => item._id === payment.customerId
-                    );
+                    const customer = customerById.get(payment.customerId);
 
                     return (
                       <tr
@@ -809,9 +1140,42 @@ export default function CustomerPaymentsPage() {
                             {payment.paymentNumber}
                           </p>
                           {payment.transactionReference && (
-                            <p className="mt-1 text-xs text-slate-400">
+                            <p className="mt-1 break-all text-xs text-slate-500">
                               Ref: {payment.transactionReference}
                             </p>
+                          )}
+                          {(Boolean(payment.notes) ||
+                            Boolean(payment.allocations?.length)) && (
+                            <details className="mt-2 max-w-xs rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
+                              <summary className="cursor-pointer text-xs font-semibold text-blue-700">
+                                View details
+                              </summary>
+                              {payment.notes && (
+                                <p className="mt-2 whitespace-pre-wrap break-words text-xs text-slate-700">
+                                  {payment.notes}
+                                </p>
+                              )}
+                              {payment.allocations &&
+                                payment.allocations.length > 0 && (
+                                  <div className="mt-2 space-y-1 border-t border-slate-200 pt-2">
+                                    {payment.allocations.map(
+                                      (allocation, index) => (
+                                        <div
+                                          key={`${allocation.invoiceId}-${index}`}
+                                          className="flex justify-between gap-3 text-xs"
+                                        >
+                                          <span className="break-all text-slate-600">
+                                            {allocation.invoiceNumber}
+                                          </span>
+                                          <span className="shrink-0 font-semibold text-slate-900">
+                                            {money(allocation.amount)}
+                                          </span>
+                                        </div>
+                                      )
+                                    )}
+                                  </div>
+                                )}
+                            </details>
                           )}
                         </td>
 
@@ -856,10 +1220,10 @@ export default function CustomerPaymentsPage() {
 
                         {/* Actions */}
                         <td className="px-5 py-4 text-center">
-                          {payment.status === "POSTED" ? (
+                          {String(payment.status).toUpperCase() === "POSTED" ? (
                             <button
                               type="button"
-                              onClick={() => handleCancelPayment(payment)}
+                              onClick={() => openCancelDialog(payment)}
                               disabled={cancellingId !== null}
                               className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
@@ -884,37 +1248,54 @@ export default function CustomerPaymentsPage() {
             <div className="flex flex-col justify-between gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
               <p className="text-xs text-slate-500">
                 Showing{" "}
-                {Math.min((page - 1) * PAGE_SIZE + 1, filteredPayments.length)}{" "}
-                to {Math.min(page * PAGE_SIZE, filteredPayments.length)} of{" "}
+                {Math.min((page - 1) * pageSize + 1, filteredPayments.length)}{" "}
+                to {Math.min(page * pageSize, filteredPayments.length)} of{" "}
                 {filteredPayments.length} receipts
               </p>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPage((value) => Math.max(1, value - 1))}
-                  disabled={page <= 1}
-                  className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-                  aria-label="Previous page"
-                >
-                  <ChevronLeft size={17} />
-                </button>
+              <div className="flex flex-col gap-2 min-[420px]:flex-row min-[420px]:items-center">
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                  Rows
+                  <select
+                    value={pageSize}
+                    onChange={(event) => {
+                      setPageSize(Number(event.target.value));
+                      setPage(1);
+                    }}
+                    className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-900"
+                  >
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPage((value) => Math.max(1, value - 1))}
+                    disabled={page <= 1}
+                    className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft size={17} />
+                  </button>
 
-                <span className="px-2 text-sm font-semibold text-slate-700">
-                  {page} / {totalPages}
-                </span>
+                  <span className="px-2 text-sm font-semibold text-slate-700">
+                    {page} / {totalPages}
+                  </span>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPage((value) => Math.min(totalPages, value + 1))
-                  }
-                  disabled={page >= totalPages}
-                  className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-                  aria-label="Next page"
-                >
-                  <ChevronRight size={17} />
-                </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPage((value) => Math.min(totalPages, value + 1))
+                    }
+                    disabled={page >= totalPages}
+                    className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                    aria-label="Next page"
+                  >
+                    <ChevronRight size={17} />
+                  </button>
+                </div>
               </div>
             </div>
           </>
@@ -980,6 +1361,22 @@ export default function CustomerPaymentsPage() {
                         Select Customer <span className="text-red-500">*</span>
                       </label>
 
+                      <div className="relative mb-2">
+                        <Search
+                          size={16}
+                          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                        />
+                        <input
+                          type="search"
+                          value={customerSearch}
+                          onChange={(event) =>
+                            setCustomerSearch(event.target.value)
+                          }
+                          placeholder="Search customer by name, shop or phone"
+                          className={`${inputClassName} pl-9`}
+                          aria-label="Search customers"
+                        />
+                      </div>
                       <select
                         required
                         value={customerId}
@@ -987,22 +1384,30 @@ export default function CustomerPaymentsPage() {
                           setCustomerId(event.target.value);
                           setAllocations({});
                         }}
-                        className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:text-sm"
+                        className={inputClassName}
                       >
                         <option value="">Choose customer</option>
-                        {customers.map((customer) => (
+                        {filteredCustomers.map((customer) => (
                           <option key={customer._id} value={customer._id}>
                             {customer.customerName}
+                            {customer.businessName
+                              ? ` · ${customer.businessName}`
+                              : ""}
                             {customer.phone ? ` — ${customer.phone}` : ""}
                           </option>
                         ))}
                       </select>
 
-                      {customers.length === 0 && (
-                        <p className="mt-2 text-xs text-amber-600">
+                      {customers.length === 0 ? (
+                        <p className="mt-2 text-xs font-medium text-amber-700">
                           No customers found. Add a customer first.
                         </p>
-                      )}
+                      ) : filteredCustomers.length === 0 ? (
+                        <p className="mt-2 text-xs font-medium text-slate-600">
+                          No matching customers. Try another name or phone
+                          number.
+                        </p>
+                      ) : null}
                     </div>
 
                     <div>
@@ -1017,7 +1422,7 @@ export default function CustomerPaymentsPage() {
                         value={amount}
                         onChange={(event) => setAmount(event.target.value)}
                         placeholder="Enter amount"
-                        className="min-h-11 w-full rounded-xl border border-slate-200 px-3 py-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:text-sm"
+                        className={inputClassName}
                       />
                     </div>
 
@@ -1037,7 +1442,7 @@ export default function CustomerPaymentsPage() {
                           onChange={(event) =>
                             setPaymentDate(event.target.value)
                           }
-                          className="min-h-11 w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-base outline-none focus:border-blue-500 sm:text-sm"
+                          className={`${inputClassName} pl-10`}
                         />
                       </div>
                     </div>
@@ -1050,7 +1455,7 @@ export default function CustomerPaymentsPage() {
                         required
                         value={paymentMode}
                         onChange={(event) => setPaymentMode(event.target.value)}
-                        className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base outline-none focus:border-blue-500 sm:text-sm"
+                        className={inputClassName}
                       >
                         {paymentModes.map((mode) => (
                           <option key={mode.value} value={mode.value}>
@@ -1071,7 +1476,7 @@ export default function CustomerPaymentsPage() {
                         }
                         placeholder="UPI / UTR / Cheque number"
                         maxLength={100}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500"
+                        className={inputClassName}
                       />
                     </div>
                   </div>
@@ -1087,11 +1492,64 @@ export default function CustomerPaymentsPage() {
                       <p className="mt-1 text-xs text-slate-500">
                         Allocate payment to one or more issued invoices.
                       </p>
+                      <p className="mt-1 text-xs font-semibold text-slate-700">
+                        Allocated {money(allocatedAmount)} of{" "}
+                        {money(paymentAmount)}
+                        {paymentAmount > 0
+                          ? ` · ${Math.max(0, Math.min(100, (allocatedAmount / paymentAmount) * 100)).toFixed(0)}%`
+                          : ""}
+                      </p>
                     </div>
 
-                    <span className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
-                      Optional
-                    </span>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={
+                          customerInvoices.length === 0 ||
+                          paymentAmount <= allocatedAmount
+                        }
+                        onClick={() => {
+                          let remaining = Math.max(
+                            0,
+                            paymentAmount - allocatedAmount
+                          );
+                          const next = { ...allocations };
+                          const oldestFirst = [...customerInvoices].sort(
+                            (a, b) =>
+                              new Date(a.invoiceDate).getTime() -
+                              new Date(b.invoiceDate).getTime()
+                          );
+                          for (const invoice of oldestFirst) {
+                            if (remaining <= 0.001) break;
+                            const current = Math.max(
+                              0,
+                              Number(next[invoice._id]) || 0
+                            );
+                            const capacity = Math.max(
+                              0,
+                              Number(invoice.balanceDue) - current
+                            );
+                            const add = Math.min(remaining, capacity);
+                            if (add > 0) {
+                              next[invoice._id] = (current + add).toFixed(2);
+                              remaining -= add;
+                            }
+                          }
+                          setAllocations(next);
+                        }}
+                        className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <SlidersHorizontal size={14} /> Auto allocate oldest
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAllocations({})}
+                        disabled={allocatedAmount <= 0}
+                        className="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Clear
+                      </button>
+                    </div>
                   </div>
 
                   {!customerId ? (
@@ -1167,7 +1625,7 @@ export default function CustomerPaymentsPage() {
                                     )
                                   }
                                   placeholder="0.00"
-                                  className="min-h-10 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-right text-base outline-none focus:border-blue-500"
+                                  className={`${compactInputClassName} text-right`}
                                 />
                               </label>
                             </div>
@@ -1225,7 +1683,7 @@ export default function CustomerPaymentsPage() {
                                       )
                                     }
                                     placeholder="0.00"
-                                    className="min-h-10 w-28 rounded-lg border border-slate-200 px-2.5 py-2 text-right text-base outline-none focus:border-blue-500 sm:text-sm"
+                                    className={`${compactInputClassName} w-28 text-right`}
                                   />
                                 </td>
                               </tr>
@@ -1288,7 +1746,7 @@ export default function CustomerPaymentsPage() {
                     onChange={(event) => setNotes(event.target.value)}
                     maxLength={1000}
                     placeholder="Add payment notes (optional)"
-                    className="min-h-24 w-full resize-y rounded-xl border border-slate-200 px-3 py-3 text-base outline-none focus:border-blue-500 sm:text-sm"
+                    className={`${inputClassName} min-h-24 resize-y`}
                   />
                 </div>
               </div>
@@ -1337,6 +1795,117 @@ export default function CustomerPaymentsPage() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {paymentToCancel && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeCancelDialog();
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-payment-title"
+            className="w-full max-w-lg rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-6"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                <Ban size={20} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="cancel-payment-title"
+                  className="text-lg font-bold text-slate-900"
+                >
+                  Cancel receipt?
+                </h2>
+                <p className="mt-1 text-sm leading-6 text-slate-600">
+                  Receipt{" "}
+                  <span className="font-semibold text-slate-900">
+                    {paymentToCancel.paymentNumber}
+                  </span>{" "}
+                  for{" "}
+                  <span className="font-semibold text-slate-900">
+                    {money(paymentToCancel.amount)}
+                  </span>{" "}
+                  will be reversed. Its invoice allocations and customer ledger
+                  entry will also be reversed by the existing API.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeCancelDialog}
+                disabled={Boolean(cancellingId)}
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                aria-label="Close cancellation dialog"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleCancelPayment} className="mt-5 space-y-3">
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold text-slate-800">
+                  Cancellation reason <span className="text-red-600">*</span>
+                </span>
+                <textarea
+                  required
+                  minLength={5}
+                  maxLength={500}
+                  rows={3}
+                  value={cancellationReason}
+                  onChange={(event) =>
+                    setCancellationReason(event.target.value)
+                  }
+                  placeholder="Enter a clear reason (minimum 5 characters)"
+                  className={`${inputClassName} min-h-24 resize-y`}
+                />
+                <span className="mt-1 block text-right text-xs text-slate-500">
+                  {cancellationReason.trim().length}/500 characters
+                </span>
+              </label>
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                >
+                  {error}
+                </p>
+              )}
+              <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={closeCancelDialog}
+                  disabled={Boolean(cancellingId)}
+                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Keep receipt
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    Boolean(cancellingId) ||
+                    cancellationReason.trim().length < 5
+                  }
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {cancellingId ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" />{" "}
+                      Cancelling...
+                    </>
+                  ) : (
+                    <>
+                      <Ban size={16} /> Confirm cancellation
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </section>
         </div>
       )}
     </div>
