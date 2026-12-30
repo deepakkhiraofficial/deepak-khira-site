@@ -19,17 +19,13 @@ import {
   Search,
   RefreshCw,
   Printer,
-  LogOut,
   ChevronLeft,
   ChevronRight,
-  Store,
   UserRound,
   ShieldCheck,
   RotateCw,
   X,
 } from "lucide-react";
-import Link from "next/link";
-import { Home } from "lucide-react";
 
 type StockStatus = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
 
@@ -349,17 +345,6 @@ export default function SalesmanDashboardPage() {
     return Math.min(1, Math.max(0.35, 950 / estimatedHeight));
   }, [printProducts.length]);
 
-  async function handleLogout() {
-    try {
-      await fetch("/api/salesman/logout", {
-        method: "POST",
-        credentials: "include",
-      });
-    } finally {
-      router.replace("/salesman/login");
-    }
-  }
-
   function clearFilters() {
     setSearchInput("");
     setSearch("");
@@ -372,7 +357,10 @@ export default function SalesmanDashboardPage() {
 
   if (loading || !authorized) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100">
+      <div
+        aria-busy="true"
+        className="flex min-h-[60vh] items-center justify-center bg-slate-100 px-4 py-10"
+      >
         <div className="text-center">
           <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-blue-700 border-t-transparent" />
           <p className="mt-4 text-sm font-semibold text-slate-700">
@@ -380,49 +368,12 @@ export default function SalesmanDashboardPage() {
           </p>
           <p className="mt-1 text-xs text-slate-500">Please wait</p>
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
-      {/* Normal Dashboard Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-sm print:hidden">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-950 text-white shadow-sm">
-              <Store size={23} />
-            </div>
-
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl">
-                KhiraMart
-              </h1>
-              <p className="text-xs font-medium text-slate-500">
-                Salesman Stock Portal
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-4">
-            <div className="hidden text-right sm:block">
-              <p className="max-w-48 truncate text-sm font-bold text-slate-800">
-                {user?.name}
-              </p>
-              <p className="text-xs text-slate-500">Salesman Account</p>
-            </div>
-
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-50"
-            >
-              <LogOut size={16} />
-              <span className="hidden sm:inline">Logout</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
+    <div className="salesman-stock-page min-h-full w-full min-w-0 overflow-x-clip bg-slate-100 text-slate-900">
       {/* Dedicated Print Report - outside dashboard wrapper */}
       <div
         className="print-only-report"
@@ -523,98 +474,94 @@ export default function SalesmanDashboardPage() {
       </div>
 
       {/* Normal Dashboard */}
-      <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7 lg:px-8 print:hidden">
-        {/* Business Profile */}
-        <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
-            <div className="flex items-center gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-950 text-white">
-                <Building2 size={19} />
+      <div className="mx-auto w-full min-w-0 max-w-7xl px-3 pb-6 pt-3 sm:px-6 sm:pb-8 sm:pt-6 lg:px-8 print:hidden">
+        {/* Compact Business Profile */}
+        <section className="mb-4 w-full min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:mb-6 sm:rounded-2xl">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-3 py-2.5 sm:px-5 sm:py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-950 text-white sm:h-9 sm:w-9">
+                <Building2 size={17} />
               </div>
-              <div>
-                <h2 className="text-sm font-extrabold text-slate-900">
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-extrabold text-slate-900">
                   Business Profile
                 </h2>
-                <p className="text-xs text-slate-600">
-                  Your assigned business information
+                <p className="truncate text-[11px] text-slate-500 sm:text-xs">
+                  Assigned business details
                 </p>
               </div>
             </div>
-
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">
-              <ShieldCheck size={14} />
-              Verified Account
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800 sm:px-2.5 sm:text-xs">
+              <ShieldCheck size={12} />
+              Verified
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-2 sm:p-6">
+          <div className="grid min-w-0 grid-cols-1 gap-2.5 px-3 py-3 min-[380px]:grid-cols-2 sm:gap-4 sm:px-5 sm:py-4">
             <div className="min-w-0">
-              <p className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:text-xs">
                 Trade Name
               </p>
-              <p className="break-words text-lg font-extrabold leading-snug text-slate-950 sm:text-xl">
+              <p className="break-words text-sm font-extrabold leading-snug text-slate-950 [overflow-wrap:anywhere] sm:text-base">
                 {business?.tradeName || "Not available"}
               </p>
             </div>
-
-            <div className="min-w-0 border-t border-slate-200 pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
-              <p className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+            <div className="min-w-0 border-t border-slate-100 pt-2.5 min-[380px]:border-l min-[380px]:border-t-0 min-[380px]:pl-3 min-[380px]:pt-0 sm:pl-4">
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:text-xs">
                 Legal Name
               </p>
-              <p className="break-words text-base font-bold leading-snug text-slate-800">
+              <p className="break-words text-sm font-semibold leading-snug text-slate-800 [overflow-wrap:anywhere] sm:text-base">
                 {business?.legalName || "Not available"}
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 border-t border-slate-200 bg-blue-50/60 p-5 sm:grid-cols-2 sm:p-6">
-            <div className="flex min-w-0 items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-blue-900 shadow-sm">
-                <UserRound size={18} />
+          <div className="grid min-w-0 grid-cols-2 gap-2 border-t border-slate-100 bg-blue-50/50 px-3 py-2.5 sm:gap-4 sm:px-5 sm:py-3">
+            <div className="flex min-w-0 items-start gap-2">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-blue-900 shadow-sm sm:h-8 sm:w-8">
+                <UserRound size={15} />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-600">
-                  Salesman Name
+                <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
+                  Salesman
                 </p>
-                <p className="break-words text-sm font-bold text-slate-950">
-                  {user?.name}
+                <p className="break-words text-xs font-bold leading-snug text-slate-950 [overflow-wrap:anywhere] sm:text-sm">
+                  {user?.name || "-"}
                 </p>
               </div>
             </div>
-
-            <div className="flex min-w-0 items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-blue-900 shadow-sm">
-                <ShieldCheck size={18} />
+            <div className="flex min-w-0 items-start gap-2">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-blue-900 shadow-sm sm:h-8 sm:w-8">
+                <ShieldCheck size={15} />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-600">
+                <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
                   Account Role
                 </p>
-                <p className="text-sm font-bold text-slate-950">Salesman</p>
+                <p className="text-xs font-bold text-slate-950 sm:text-sm">
+                  Salesman
+                </p>
               </div>
             </div>
           </div>
 
-          <div className="border-t border-slate-200 px-5 py-4 sm:px-6">
-            <div className="mb-2 flex items-center gap-2">
-              <Package size={16} className="text-blue-900" />
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Assigned Brands
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-slate-100 px-3 py-2.5 sm:px-5 sm:py-3">
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">
+              <Package size={14} className="text-blue-900" />
+              Assigned Brands
+            </span>
+            <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
               {assignedBrands.length > 0 ? (
                 assignedBrands.map((brand) => (
                   <span
                     key={brand}
-                    className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-950"
+                    className="max-w-full break-words rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-bold leading-tight text-blue-950 [overflow-wrap:anywhere] sm:text-xs"
                   >
                     {brand}
                   </span>
                 ))
               ) : (
-                <span className="text-sm text-slate-500">
+                <span className="text-xs text-slate-500">
                   No brand assigned
                 </span>
               )}
@@ -623,13 +570,13 @@ export default function SalesmanDashboardPage() {
         </section>
 
         {/* Dashboard Heading */}
-        <section className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <section className="mb-5 flex min-w-0 flex-col items-stretch justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <p className="mb-1 text-xs font-bold uppercase tracking-widest text-blue-800">
               Inventory Management
             </p>
-            
-            <h2 className="text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+
+            <h2 className="break-words text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
               Stock Overview
             </h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -637,11 +584,13 @@ export default function SalesmanDashboardPage() {
             </p>
           </div>
 
-          <div className="flex w-full gap-2 sm:w-auto">
+          <div className="grid w-full grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:flex sm:w-auto">
             <button
+              type="button"
+              aria-label="Refresh stock"
               onClick={loadStock}
               disabled={stockLoading}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+              className="inline-flex min-h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:flex-none"
             >
               <RefreshCw
                 size={16}
@@ -651,9 +600,11 @@ export default function SalesmanDashboardPage() {
             </button>
 
             <button
+              type="button"
+              aria-label="Print all assigned stock"
               onClick={handlePrint}
               disabled={printLoading || isPrinting}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-950 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+              className="inline-flex min-h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-xl bg-blue-950 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-blue-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:flex-none"
             >
               <Printer size={16} />
               {printLoading ? "Preparing Report..." : "Print All Stock"}
@@ -662,7 +613,10 @@ export default function SalesmanDashboardPage() {
         </section>
 
         {/* Last Updated */}
-        <div className="mb-4 flex items-center gap-2 text-xs text-slate-600">
+        <div
+          aria-live="polite"
+          className="mb-4 flex min-w-0 flex-wrap items-center gap-2 text-xs text-slate-600"
+        >
           <span className="h-2 w-2 rounded-full bg-emerald-500" />
           {lastUpdated
             ? `Last updated: ${lastUpdated.toLocaleTimeString("en-IN")}`
@@ -670,7 +624,7 @@ export default function SalesmanDashboardPage() {
         </div>
 
         {/* Summary Cards */}
-        <section className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <section className="mb-5 grid grid-cols-2 gap-2.5 min-[420px]:gap-3 sm:gap-4 lg:grid-cols-4">
           <SummaryCard
             title="Total Products"
             value={summary.totalProducts}
@@ -698,26 +652,26 @@ export default function SalesmanDashboardPage() {
         </section>
 
         {/* Total Quantity */}
-        <section className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-blue-200 bg-blue-950 p-5 text-white shadow-sm sm:p-6">
+        <section className="mb-5 flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-950 p-4 text-white shadow-sm sm:mb-6 sm:gap-4 sm:p-6">
           <div>
             <p className="text-sm font-semibold text-blue-100">
               Total Available Quantity
             </p>
-            <p className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+            <p className="mt-1 break-words text-2xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
               {numberFormat(summary.totalQuantity)}
             </p>
             <p className="mt-1 text-xs text-blue-200">
               Across all assigned products
             </p>
           </div>
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-white">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white sm:h-14 sm:w-14 sm:rounded-2xl">
             <Boxes size={30} />
           </div>
         </section>
 
         {/* Search and Filters */}
-        <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="mb-4 flex items-center justify-between gap-2">
+        <section className="mb-5 min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-extrabold text-slate-950">Find Products</h3>
               <p className="mt-0.5 text-xs text-slate-600">
@@ -727,35 +681,37 @@ export default function SalesmanDashboardPage() {
 
             <button
               onClick={clearFilters}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-800 hover:text-blue-950"
+              className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold text-blue-800 hover:bg-blue-50 hover:text-blue-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
             >
               <X size={14} />
               Clear Filters
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div className="relative">
               <Search
                 size={18}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
               />
               <input
+                aria-label="Search products by name or SKU"
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search product name or SKU..."
-                className="w-full rounded-xl border border-slate-300 bg-white py-3 pl-10 pr-4 text-sm font-medium text-slate-900 outline-none transition placeholder:font-normal placeholder:text-slate-500 focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+                className="min-h-12 w-full min-w-0 touch-manipulation rounded-xl border border-slate-300 bg-white py-3 pl-10 pr-4 text-base font-medium text-slate-900 outline-none transition placeholder:font-normal placeholder:text-slate-500 focus:border-blue-700 focus:ring-2 focus:ring-blue-100 sm:text-sm"
               />
             </div>
 
             <select
+              aria-label="Filter by category"
               value={category}
               onChange={(e) => {
                 setCategory(e.target.value);
                 setPage(1);
               }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+              className="min-h-12 w-full min-w-0 touch-manipulation rounded-xl border border-slate-300 bg-white px-4 py-3 text-base font-medium text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100 sm:text-sm"
             >
               <option value="">All Categories</option>
               {categories.map((item) => (
@@ -766,12 +722,13 @@ export default function SalesmanDashboardPage() {
             </select>
 
             <select
+              aria-label="Filter by stock status"
               value={stockStatus}
               onChange={(e) => {
                 setStockStatus(e.target.value);
                 setPage(1);
               }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+              className="min-h-12 w-full min-w-0 touch-manipulation rounded-xl border border-slate-300 bg-white px-4 py-3 text-base font-medium text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100 sm:text-sm"
             >
               <option value="all">All Stock Status</option>
               <option value="in-stock">In Stock</option>
@@ -783,11 +740,16 @@ export default function SalesmanDashboardPage() {
 
         {/* Error */}
         {error && (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <div
+            role="alert"
+            className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+          >
             <p className="font-semibold">{error}</p>
             <button
+              type="button"
+              aria-label="Refresh stock"
               onClick={loadStock}
-              className="inline-flex items-center gap-2 rounded-lg bg-red-700 px-3 py-2 font-bold text-white hover:bg-red-800"
+              className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-red-700 px-4 py-2.5 font-bold text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
             >
               <RotateCw size={14} />
               Retry
@@ -796,7 +758,7 @@ export default function SalesmanDashboardPage() {
         )}
 
         {/* Product Stock */}
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <section className="w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-5">
             <div>
               <h3 className="font-extrabold text-slate-950">
@@ -810,7 +772,10 @@ export default function SalesmanDashboardPage() {
             </div>
 
             {stockLoading && (
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-blue-800">
+              <span
+                role="status"
+                className="inline-flex items-center gap-2 text-xs font-semibold text-blue-800"
+              >
                 <RefreshCw size={14} className="animate-spin" />
                 Updating stock...
               </span>
@@ -844,7 +809,7 @@ export default function SalesmanDashboardPage() {
               </p>
               <button
                 onClick={clearFilters}
-                className="mt-4 rounded-xl bg-blue-950 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-900"
+                className="mt-4 inline-flex min-h-11 touch-manipulation items-center justify-center rounded-xl bg-blue-950 px-4 py-3 text-sm font-bold text-white hover:bg-blue-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
               >
                 Clear Filters
               </button>
@@ -854,7 +819,7 @@ export default function SalesmanDashboardPage() {
           {/* Product Table and Mobile Cards */}
           {products.length > 0 && (
             <>
-              <div className="hidden overflow-x-auto md:block">
+              <div className="hidden w-full min-w-0 overflow-x-auto overscroll-x-contain md:block">
                 <table className="w-full min-w-[760px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-600">
                     <tr>
@@ -910,50 +875,54 @@ export default function SalesmanDashboardPage() {
               </div>
 
               {/* Mobile Product Cards */}
-              <div className="space-y-3 p-3 md:hidden">
+              <div className="grid w-full min-w-0 grid-cols-1 gap-2.5 p-2.5 sm:gap-3 sm:p-3 md:hidden">
                 {products.map((product) => (
                   <article
                     key={product.id}
-                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                    className="w-full min-w-0 max-w-full overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <h4 className="break-words text-sm font-extrabold leading-snug text-slate-950">
+                    <div className="flex min-w-0 flex-col items-start gap-2 min-[390px]:flex-row min-[390px]:items-start min-[390px]:justify-between">
+                      <div className="w-full min-w-0 flex-1">
+                        <h4 className="w-full min-w-0 break-words text-[13px] font-extrabold leading-snug text-slate-950 [overflow-wrap:anywhere] sm:text-sm">
                           {product.name}
                         </h4>
-                        <p className="mt-1 break-all font-mono text-xs text-slate-600">
+                        <p className="mt-1 w-full min-w-0 break-all font-mono text-[10px] leading-relaxed text-slate-600 [overflow-wrap:anywhere] sm:text-xs">
                           {product.sku || "-"}
                         </p>
                       </div>
-                      <StockBadge status={product.stockStatus} />
+                      <div className="max-w-full shrink-0 min-[390px]:pt-0.5">
+                        <StockBadge status={product.stockStatus} />
+                      </div>
                     </div>
 
                     {product.description && (
-                      <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                      <p className="mt-2 line-clamp-2 break-words text-[11px] leading-relaxed text-slate-600 [overflow-wrap:anywhere] sm:text-xs">
                         {product.description}
                       </p>
                     )}
 
-                    <div className="mt-4 flex items-end justify-between gap-3 border-t border-slate-100 pt-3">
-                      <div>
-                        <p className="text-xs font-semibold text-slate-500">
+                    <div className="mt-3 grid min-w-0 grid-cols-2 items-end gap-2 border-t border-slate-100 pt-2.5">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
                           Category
                         </p>
-                        <p className="mt-0.5 text-sm font-bold text-slate-800">
+                        <p className="mt-0.5 break-words text-xs font-bold leading-snug text-slate-800 [overflow-wrap:anywhere] sm:text-sm">
                           {product.category || "-"}
                         </p>
                       </div>
 
-                      <div className="text-right">
-                        <p className="text-xs font-semibold text-slate-500">
+                      <div className="min-w-0 text-right">
+                        <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
                           Available Stock
                         </p>
-                        <p className="mt-0.5 text-xl font-extrabold tabular-nums text-blue-950">
-                          {numberFormat(product.currentStock)}
-                          <span className="ml-1 text-xs font-semibold text-slate-600">
+                        <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline justify-end gap-x-1">
+                          <span className="max-w-full break-words text-lg font-extrabold leading-tight tabular-nums text-blue-950 sm:text-xl">
+                            {numberFormat(product.currentStock)}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-600 sm:text-xs">
                             {product.unit}
                           </span>
-                        </p>
+                        </div>
                       </div>
                     </div>
                   </article>
@@ -964,27 +933,31 @@ export default function SalesmanDashboardPage() {
 
           {/* Pagination */}
           {pagination && pagination.totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-4 sm:px-5">
+            <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 border-t border-slate-200 bg-slate-50 px-3 py-4 sm:flex-row sm:items-center sm:px-5">
               <p className="text-xs font-semibold text-slate-700">
                 Page {pagination.page} of {pagination.totalPages}
                 {" · "}
                 {pagination.total} products
               </p>
 
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex">
                 <button
+                  type="button"
+                  aria-label="Go to previous page"
                   disabled={!pagination.hasPreviousPage || stockLoading}
                   onClick={() => setPage((current) => current - 1)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex min-h-11 min-w-0 touch-manipulation items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronLeft size={16} />
                   Previous
                 </button>
 
                 <button
+                  type="button"
+                  aria-label="Go to next page"
                   disabled={!pagination.hasNextPage || stockLoading}
                   onClick={() => setPage((current) => current + 1)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex min-h-11 min-w-0 touch-manipulation items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Next
                   <ChevronRight size={16} />
@@ -994,13 +967,72 @@ export default function SalesmanDashboardPage() {
           )}
         </section>
 
-        <footer className="mt-7 pb-3 text-center text-xs font-medium text-slate-500">
+        <footer className="mt-6 pb-2 text-center text-xs font-medium text-slate-500 sm:mt-7">
           © {new Date().getFullYear()} KhiraMart · Salesman Stock Portal
         </footer>
       </div>
 
       {/* Print CSS */}
       <style jsx global>{`
+        .salesman-stock-page {
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          overflow-x: clip;
+        }
+
+        .salesman-stock-page *,
+        .salesman-stock-page *::before,
+        .salesman-stock-page *::after {
+          box-sizing: border-box;
+        }
+
+        .salesman-stock-page img,
+        .salesman-stock-page svg {
+          max-width: 100%;
+        }
+
+        @media screen and (max-width: 389px) {
+          .salesman-stock-page {
+            font-size: 14px;
+          }
+
+          .salesman-stock-page .print-hidden,
+          .salesman-stock-page [data-mobile-safe] {
+            min-width: 0;
+            max-width: 100%;
+          }
+        }
+
+        .salesman-stock-page button,
+        .salesman-stock-page input,
+        .salesman-stock-page select {
+          -webkit-tap-highlight-color: transparent;
+        }
+
+        .salesman-stock-page input,
+        .salesman-stock-page select {
+          max-width: 100%;
+        }
+
+        @media screen and (max-width: 639px) {
+          .salesman-stock-page :focus-visible {
+            outline: 2px solid #1d4ed8;
+            outline-offset: 2px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .salesman-stock-page *,
+          .salesman-stock-page *::before,
+          .salesman-stock-page *::after {
+            scroll-behavior: auto !important;
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+          }
+        }
+
         .print-only-report {
           display: none;
         }
@@ -1032,12 +1064,11 @@ export default function SalesmanDashboardPage() {
             visibility: hidden !important;
           }
 
-          main > header,
-          main > div:not(.print-only-report) {
+          .salesman-stock-page > .print-only-report + div {
             display: none !important;
           }
 
-          main {
+          .salesman-stock-page {
             display: block !important;
             width: 100% !important;
             min-height: 0 !important;
@@ -1231,7 +1262,7 @@ export default function SalesmanDashboardPage() {
           }
         }
       `}</style>
-    </main>
+    </div>
   );
 }
 
@@ -1273,21 +1304,21 @@ function SummaryCard({
 
   return (
     <div
-      className={`rounded-2xl border p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-5 ${style.card}`}
+      className={`min-w-0 rounded-xl border p-3 shadow-sm transition motion-reduce:transition-none sm:rounded-2xl sm:p-5 sm:hover:-translate-y-0.5 sm:hover:shadow-md ${style.card}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-bold leading-snug text-slate-600 sm:text-sm">
+        <p className="min-w-0 text-[11px] font-bold leading-snug text-slate-600 min-[420px]:text-xs sm:text-sm">
           {title}
         </p>
         <div
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${style.icon}`}
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${style.icon} min-[420px]:h-9 min-[420px]:w-9`}
         >
           {icon}
         </div>
       </div>
 
       <p
-        className={`mt-3 text-2xl font-extrabold tabular-nums sm:text-3xl ${style.number}`}
+        className={`mt-2 break-words text-xl font-extrabold tabular-nums min-[420px]:text-2xl sm:mt-3 sm:text-3xl ${style.number}`}
       >
         {numberFormat(value)}
       </p>
@@ -1310,7 +1341,7 @@ function StockBadge({ status }: { status: StockStatus }) {
 
   return (
     <span
-      className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-extrabold ${styles[status]}`}
+      className={`inline-flex max-w-full items-center justify-center rounded-full border px-2 py-1 text-center text-[10px] font-extrabold leading-tight whitespace-normal min-[390px]:whitespace-nowrap sm:px-2.5 sm:text-[11px] ${styles[status]}`}
     >
       {labels[status]}
     </span>

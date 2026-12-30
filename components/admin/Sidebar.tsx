@@ -31,6 +31,7 @@ import {
   Contact,
   PackageMinus,
   HandCoins,
+  Search,
 } from "lucide-react";
 
 import {
@@ -186,8 +187,8 @@ function NavLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={[
-        "group flex min-h-11 items-center gap-3 rounded-xl px-3 transition-colors duration-150",
-        compact ? "py-2 text-xs" : "py-2.5 text-sm",
+        "group flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0B0B]",
+        compact ? "min-h-9 py-1.5 text-[11px]" : "min-h-11 py-2 text-[13px]",
         active
           ? "bg-[#D4AF37] text-black shadow-sm shadow-[#D4AF37]/20"
           : "text-slate-400 hover:bg-white/[0.06] hover:text-white",
@@ -195,13 +196,13 @@ function NavLink({
     >
       <span
         className={[
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+          "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors",
           active
             ? "bg-white/10 text-white"
             : "bg-white/[0.035] text-slate-500 group-hover:bg-white/[0.08] group-hover:text-slate-200",
         ].join(" ")}
       >
-        <Icon size={compact ? 16 : 17} strokeWidth={active ? 2.2 : 1.8} />
+        <Icon size={compact ? 14 : 16} strokeWidth={active ? 2.2 : 1.8} />
       </span>
 
       <span className="min-w-0 flex-1">
@@ -236,6 +237,7 @@ export default function Sidebar() {
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [navSearch, setNavSearch] = useState("");
 
   const sidebarRef = useRef<HTMLElement | null>(null);
   const mobileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -357,6 +359,39 @@ export default function Sidebar() {
     }).filter((section): section is NavSection => section !== null);
   }, [adminPermissions]);
 
+  // Search only within the modules and links the current admin is allowed to see.
+  const filteredSections = useMemo(() => {
+    const query = navSearch.trim().toLocaleLowerCase();
+    if (!query) return sections;
+
+    return sections.flatMap((section) => {
+      const sectionMatches = [section.label, section.description]
+        .filter(Boolean)
+        .some((value) => value.toLocaleLowerCase().includes(query));
+
+      if (sectionMatches) return [section];
+
+      const matchingLinks = section.links.filter((item) =>
+        [item.label, item.description, item.href]
+          .filter(Boolean)
+          .some((value) => value!.toLocaleLowerCase().includes(query))
+      );
+
+      return matchingLinks.length ? [{ ...section, links: matchingLinks }] : [];
+    });
+  }, [sections, navSearch]);
+
+  const dashboardMatchesSearch = useMemo(() => {
+    const query = navSearch.trim().toLocaleLowerCase();
+    if (!query) return true;
+    return [dashboardLink.label, dashboardLink.description, dashboardLink.href]
+      .filter(Boolean)
+      .some((value) => value!.toLocaleLowerCase().includes(query));
+  }, [navSearch]);
+
+  const hasNavigationResults =
+    dashboardMatchesSearch || filteredSections.length > 0;
+
   // ---------------------------------------------------------------------------
   // Automatically Open Active Navigation Section
   // ---------------------------------------------------------------------------
@@ -381,6 +416,7 @@ export default function Sidebar() {
 
   useEffect(() => {
     setMobileOpen(false);
+    setNavSearch("");
   }, [pathname]);
 
   // ---------------------------------------------------------------------------
@@ -511,14 +547,14 @@ export default function Sidebar() {
     <>
       {/* Mobile Top Bar */}
 
-      <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-[#3A3324] bg-[#0B0B0B]/95 px-4 text-white shadow-sm backdrop-blur lg:hidden">
+      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-[#3A3324] bg-[#0B0B0B]/95 px-3 text-white shadow-sm backdrop-blur sm:h-16 sm:px-4 lg:hidden">
         <Link
           href="/admin"
           onClick={closeMobile}
           className="flex min-w-0 items-center gap-3"
           aria-label="Deepak Khira Admin Home"
         >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37] text-black shadow-lg shadow-[#D4AF37]/20">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#D4AF37] text-black shadow-md shadow-[#D4AF37]/20 sm:h-10 sm:w-10">
             <Store size={20} strokeWidth={2.2} />
           </span>
 
@@ -537,7 +573,7 @@ export default function Sidebar() {
           ref={mobileMenuButtonRef}
           type="button"
           onClick={() => setMobileOpen((value) => !value)}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#3A3324] bg-[#14120D] text-[#D4AF37] transition hover:bg-[#242019] active:scale-95"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#3A3324] bg-[#14120D] text-[#D4AF37] transition hover:bg-[#242019] active:scale-95 sm:h-11 sm:w-11"
           aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
           aria-expanded={mobileOpen}
           aria-controls="admin-sidebar"
@@ -565,8 +601,8 @@ export default function Sidebar() {
         aria-label="Admin navigation"
         aria-hidden={!mobileOpen ? undefined : false}
         className={[
-          "fixed left-0 top-0 z-50 flex h-dvh w-[288px] max-w-[88vw] flex-col",
-          "border-r border-[#3A3324] bg-[#0B0B0B] text-white shadow-2xl shadow-black/25",
+          "fixed left-0 top-0 z-50 flex h-dvh w-[min(86vw,280px)] max-w-[280px] flex-col lg:w-[264px]",
+          "min-w-0 border-r border-[#3A3324] bg-[#0B0B0B] text-white shadow-2xl shadow-black/25",
           "transition-transform duration-200 ease-out motion-reduce:transition-none",
           "lg:translate-x-0",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
@@ -574,14 +610,14 @@ export default function Sidebar() {
       >
         {/* Brand */}
 
-        <div className="flex h-[76px] shrink-0 items-center border-b border-white/[0.07] px-5">
+        <div className="flex h-16 shrink-0 items-center border-b border-white/[0.07] px-3.5">
           <Link
             href="/admin"
             onClick={closeMobile}
             className="flex min-w-0 items-center gap-3"
           >
-            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#D4AF37] text-black shadow-lg shadow-[#D4AF37]/20">
-              <Store size={22} strokeWidth={2.2} />
+            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37] text-black shadow-md shadow-[#D4AF37]/20">
+              <Store size={19} strokeWidth={2.2} />
 
               <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-emerald-400" />
             </span>
@@ -600,7 +636,7 @@ export default function Sidebar() {
           <button
             type="button"
             onClick={closeMobile}
-            className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.06] hover:text-[#D4AF37] lg:hidden"
+            className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.06] hover:text-[#D4AF37] lg:hidden"
             aria-label="Close navigation"
           >
             <X size={18} />
@@ -609,10 +645,10 @@ export default function Sidebar() {
 
         {/* Admin Identity */}
 
-        <div className="mx-3 mt-4 shrink-0 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-3">
+        <div className="mx-2.5 mt-2.5 shrink-0 rounded-xl border border-white/[0.07] bg-white/[0.035] p-2.5">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/10 text-[#D4AF37]">
-              <ShieldCheck size={18} />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D4AF37]/10 text-[#D4AF37]">
+              <ShieldCheck size={16} />
             </span>
 
             <span className="min-w-0 flex-1">
@@ -639,72 +675,109 @@ export default function Sidebar() {
           </div>
         </div>
 
-        {/* Navigation */}
-
+        {/* Compact, searchable navigation */}
         <nav
           aria-label="Main menu"
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-5 [scrollbar-width:thin] [scrollbar-color:#334155_transparent]"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-3 [scrollbar-width:thin] [scrollbar-color:#334155_transparent]"
         >
-          <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-600">
-            Main Menu
-          </p>
+          <div className="mb-2 flex items-center justify-between px-2">
+            <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-slate-500">
+              Navigation
+            </p>
+            {adminPermissions === null ? (
+              <span className="text-[9px] text-slate-600">Loading access</span>
+            ) : (
+              <span className="text-[9px] tabular-nums text-slate-600">
+                {sections.length} {sections.length === 1 ? "module" : "modules"}
+              </span>
+            )}
+          </div>
 
-          {/* Admin Dashboard */}
+          <div className="relative mb-2.5">
+            <Search
+              size={14}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+            />
+            <input
+              type="search"
+              value={navSearch}
+              onChange={(event) => setNavSearch(event.target.value)}
+              placeholder="Find module or page..."
+              aria-label="Search admin navigation"
+              className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.045] pl-9 pr-9 text-xs text-white placeholder:text-slate-500 outline-none transition focus:border-[#D4AF37]/60 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#D4AF37]/15"
+            />
+            {navSearch ? (
+              <button
+                type="button"
+                onClick={() => setNavSearch("")}
+                aria-label="Clear navigation search"
+                className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/10 hover:text-white"
+              >
+                <X size={13} />
+              </button>
+            ) : null}
+          </div>
 
-          <NavLink
-            item={dashboardLink}
-            pathname={pathname}
-            onNavigate={closeMobile}
-          />
+          {dashboardMatchesSearch ? (
+            <NavLink
+              item={dashboardLink}
+              pathname={pathname}
+              onNavigate={closeMobile}
+              compact
+            />
+          ) : null}
 
-          {/* Permission Filtered Modules */}
-
-          <div className="mt-3 space-y-2">
-            {sections.map((section) => {
+          <div className="mt-2 space-y-1">
+            {filteredSections.map((section) => {
               const SectionIcon = section.icon;
-              const expanded = !!openSections[section.id];
-
+              const filtering = navSearch.trim().length > 0;
+              const expanded = filtering || !!openSections[section.id];
               const activeSection = sectionHasActiveRoute(pathname, section);
-
               const panelId = `sidebar-section-${section.id}`;
 
               return (
-                <section key={section.id} className="overflow-hidden">
+                <section
+                  key={section.id}
+                  className="overflow-hidden rounded-lg"
+                >
                   <button
                     type="button"
                     onClick={() => toggleSection(section.id)}
+                    disabled={filtering}
                     aria-expanded={expanded}
                     aria-controls={panelId}
                     className={[
-                      "group flex min-h-[58px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150",
+                      "group flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-150",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D4AF37] disabled:cursor-default",
                       activeSection
-                        ? "bg-[#D4AF37]/10 text-[#D4AF37]"
+                        ? "bg-[#D4AF37]/10 text-[#E7C65C]"
                         : "text-slate-400 hover:bg-white/[0.05] hover:text-white",
                     ].join(" ")}
                   >
                     <span
                       className={[
-                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors",
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors",
                         activeSection
                           ? "bg-[#D4AF37]/15 text-[#D4AF37]"
                           : "bg-white/[0.035] text-slate-500 group-hover:bg-white/[0.07] group-hover:text-slate-200",
                       ].join(" ")}
                     >
-                      <SectionIcon size={18} />
+                      <SectionIcon size={15} />
                     </span>
 
                     <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-semibold leading-5">
+                      <span className="block truncate text-[11px] font-semibold leading-4">
                         {section.label}
-                      </span>
-
-                      <span className="block truncate text-[10px] text-slate-600 group-hover:text-slate-500">
-                        {section.description}
                       </span>
                     </span>
 
+                    <span className="mr-0.5 rounded-md bg-white/[0.045] px-1.5 py-0.5 text-[9px] tabular-nums text-slate-500">
+                      {section.links.length}
+                    </span>
                     <ChevronDown
-                      size={16}
+                      size={14}
+                      aria-hidden="true"
                       className={[
                         "shrink-0 transition-transform duration-200",
                         expanded
@@ -714,8 +787,6 @@ export default function Sidebar() {
                     />
                   </button>
 
-                  {/* Section Links */}
-
                   <div
                     id={panelId}
                     aria-hidden={!expanded}
@@ -723,11 +794,11 @@ export default function Sidebar() {
                       "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
                       expanded
                         ? "grid-rows-[1fr] opacity-100"
-                        : "grid-rows-[0fr] opacity-70",
+                        : "invisible grid-rows-[0fr] opacity-0",
                     ].join(" ")}
                   >
                     <div className="min-h-0 overflow-hidden">
-                      <div className="ml-[29px] mt-1.5 space-y-1 border-l border-slate-800 py-1 pl-3">
+                      <div className="ml-5 mt-1 space-y-0.5 border-l border-slate-800 py-1 pl-2.5">
                         {section.links.map((item) => (
                           <NavLink
                             key={item.href}
@@ -744,19 +815,41 @@ export default function Sidebar() {
               );
             })}
           </div>
+
+          {!hasNavigationResults ? (
+            <div
+              role="status"
+              className="rounded-lg border border-dashed border-white/10 px-3 py-7 text-center"
+            >
+              <Search size={18} className="mx-auto text-slate-600" />
+              <p className="mt-2 text-xs font-medium text-slate-400">
+                No matches found
+              </p>
+              <p className="mt-1 text-[10px] text-slate-600">
+                Try another module or page name.
+              </p>
+              <button
+                type="button"
+                onClick={() => setNavSearch("")}
+                className="mt-3 text-[11px] font-semibold text-[#D4AF37] hover:text-[#F0D77A]"
+              >
+                Clear search
+              </button>
+            </div>
+          ) : null}
         </nav>
 
         {/* Footer Actions */}
 
-        <div className="shrink-0 border-t border-white/[0.07] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="shrink-0 border-t border-white/[0.07] p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
           <Link
             href="/"
             target="_blank"
             rel="noopener noreferrer"
             onClick={closeMobile}
-            className="group mb-1.5 flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition hover:bg-white/[0.05] hover:text-[#D4AF37]"
+            className="group mb-1 flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs text-slate-400 transition hover:bg-white/[0.05] hover:text-[#D4AF37] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.035] text-slate-500 transition group-hover:bg-white/[0.07] group-hover:text-white">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-white/[0.035] text-slate-500 transition group-hover:bg-white/[0.07] group-hover:text-white">
               <Store size={17} />
             </span>
 
@@ -774,9 +867,9 @@ export default function Sidebar() {
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/[0.08] hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-60"
+            className="group flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-red-400 transition hover:bg-red-500/[0.08] hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-500/[0.06] transition group-hover:bg-red-500/[0.12]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-red-500/[0.06] transition group-hover:bg-red-500/[0.12]">
               {loggingOut ? (
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-red-300/30 border-t-red-300" />
               ) : (
@@ -787,8 +880,8 @@ export default function Sidebar() {
             <span>{loggingOut ? "Signing out..." : "Logout"}</span>
           </button>
 
-          <p className="mt-3 text-center text-[9px] tracking-wide text-slate-700">
-            ADMIN PANEL • v1.2
+          <p className="mt-2 text-center text-[8px] tracking-wide text-slate-700">
+            ADMIN PANEL
           </p>
         </div>
       </aside>

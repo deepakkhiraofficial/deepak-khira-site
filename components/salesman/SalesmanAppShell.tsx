@@ -16,11 +16,17 @@ import {
   X,
   LogOut,
   ChevronRight,
+  BadgeIndianRupee,
 } from "lucide-react";
 
 const navigation = [
   { label: "Dashboard", href: "/salesman/dashboard", icon: LayoutDashboard },
   { label: "My Stock", href: "/salesman/stock", icon: Package },
+  {
+    label: "MRP Update",
+    href: "/salesman/stock/mrp-update",
+    icon: BadgeIndianRupee,
+  },
   { label: "Customer Visits", href: "/salesman/visits", icon: MapPin },
   { label: "Customers", href: "/salesman/customers", icon: Users },
   { label: "My Profile", href: "/salesman/profile", icon: UserRound },
@@ -55,10 +61,13 @@ export default function SalesmanAppShell({
 
   if (isLogin) return <>{children}</>;
 
-  const isActive = (href: string) =>
-    pathname === href ||
-    (href !== "/salesman/dashboard" && pathname.startsWith(href + "/"));
+  const isActive = (href: string) => {
+    if (href === "/salesman/dashboard" || href === "/salesman/stock") {
+      return pathname === href;
+    }
 
+    return pathname === href || pathname.startsWith(href + "/");
+  };
   const SidebarContent = () => (
     <>
       <div className="flex h-16 shrink-0 items-center gap-3 border-b border-[#3A3324] px-5">

@@ -1,19 +1,22 @@
-/* Tailwind directives */
-
-@plugin "tailwindcss-animate";
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/*
+ * KhiraMart global styles
+ * Tailwind CSS v4 entry point. Keep imports before all other CSS rules.
+ */
 @import "tailwindcss";
 @import "tw-animate-css";
+@plugin "tailwindcss-animate";
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
-/* Custom CSS */
 :root {
-  --font-sans: 'Inter', Arial, Helvetica, sans-serif;
-  --font-mono: 'Fira Code', monospace;
+  --font-sans: "Inter",
+  Arial,
+  Helvetica,
+  sans-serif;
+  --font-mono: "Fira Code",
+  monospace;
   --radius: 0.625rem;
+
   --background: oklch(1 0 0);
   --foreground: oklch(0.141 0.005 285.823);
   --card: oklch(1 0 0);
@@ -46,48 +49,6 @@
   --sidebar-border: oklch(0.92 0.004 286.32);
   --sidebar-ring: oklch(0.705 0.015 286.067);
 }
-
-body {
-  background-color: var(--background);
-  font-family: var(--font-sans);
-  margin: 0;
-  padding: 0;
-  /* user-select: none; */
-}
-html {
-  scroll-behavior: smooth;
-}
-
-img {
-  content-visibility: auto;
-}
-
-.watermark::after {
-  content: "© Deepak Khira Enterprises";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  font-size: 48px;
-  color: rgba(255, 255, 255, 0.05);
-  /* softer */
-  transform: translate(-50%, -50%) rotate(-30deg);
-  pointer-events: none;
-  user-select: none;
-  z-index: 0;
-  /* behind content */
-}
-
-.watermark>* {
-  position: relative;
-  z-index: 1;
-}
-.no-select {
-  user-select: none;
-  -webkit-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
-}
-
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
@@ -127,95 +88,75 @@ img {
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* System dark palette remains available to the existing dark-mode UI. */
 @media (prefers-color-scheme: dark) {
   :root {
-  --background: oklch(0.141 0.005 285.823);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.21 0.006 285.885);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.21 0.006 285.885);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.92 0.004 286.32);
-  --primary-foreground: oklch(0.21 0.006 285.885);
-  --secondary: oklch(0.274 0.006 286.033);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.274 0.006 286.033);
-  --muted-foreground: oklch(0.705 0.015 286.067);
-  --accent: oklch(0.274 0.006 286.033);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.552 0.016 285.938);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.21 0.006 285.885);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.274 0.006 286.033);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.552 0.016 285.938);
+    --background: oklch(0.141 0.005 285.823);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.21 0.006 285.885);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.21 0.006 285.885);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.92 0.004 286.32);
+    --primary-foreground: oklch(0.21 0.006 285.885);
+    --secondary: oklch(0.274 0.006 286.033);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.274 0.006 286.033);
+    --muted-foreground: oklch(0.705 0.015 286.067);
+    --accent: oklch(0.274 0.006 286.033);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.552 0.016 286.067);
+    --chart-1: oklch(0.488 0.243 264.376);
+    --chart-2: oklch(0.696 0.17 162.48);
+    --chart-3: oklch(0.769 0.188 70.08);
+    --chart-4: oklch(0.627 0.265 303.9);
+    --chart-5: oklch(0.645 0.246 16.439);
+    --sidebar: oklch(0.21 0.006 285.885);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.274 0.006 286.033);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.552 0.016 286.067);
   }
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
-  }
-}
-
-.field {
-  width: 100%;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.75rem;
-  padding: 0.65rem 0.8rem;
-  min-height: 44px;
-  box-sizing: border-box;
-  font-size: 16px;
-  line-height: 1.4;
-  outline: none;
-  background: white;
-}
-
-.field:focus {
-  border-color: #3b82f6;
-}
-
-
-
-/* ==========================================
-   KhiraMart - Global Responsive Improvements
-   ========================================== */
-
-/* Responsive media */
-img,
-video,
-canvas {
-  max-width: 100%;
-}
-
-/* Prevent flex and grid children from forcing overflow */
-@layer base {
-  * {
     min-width: 0;
   }
 
   html {
+    min-width: 320px;
+    width: 100%;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    scroll-behavior: smooth;
   }
 
   body {
     min-width: 320px;
     width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+  }
+
+  img,
+  video,
+  canvas {
+    max-width: 100%;
+  }
+
+  img {
+    content-visibility: auto;
   }
 
   button,
@@ -223,6 +164,66 @@ canvas {
   select,
   textarea {
     font: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /*
+    * Global form-control baseline.
+    * Keep native controls readable even when the OS/browser requests dark mode.
+    * Tailwind utility classes (for intentionally dark controls) can still
+    * override these base-layer declarations.
+    */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+  select,
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.75rem;
+    background-color: #ffffff;
+    color: #171717;
+    color-scheme: light;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #737373;
+    opacity: 1;
+  }
+
+  select option,
+  select optgroup {
+    background-color: #ffffff;
+    color: #171717;
+  }
+
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-text-fill-color: #171717;
+    box-shadow: 0 0 0 1000px #ffffff inset;
+    caret-color: #171717;
   }
 
   button,
@@ -231,55 +232,78 @@ canvas {
   }
 
   :focus-visible {
-    outline: 2px solid #D4AF37;
     outline-offset: 2px;
   }
 }
 
-/* Standard form field - Light mode */
-.field {
-  width: 100%;
-  min-height: 44px;
-  box-sizing: border-box;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid #d6d3d1;
-  border-radius: 0.75rem;
-  background-color: #ffffff;
-  color: #171717;
-  font-size: 16px;
-  line-height: 1.4;
-  outline: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
-}
-
-.field:focus {
-  border-color: #D4AF37;
-  box-shadow: 0 0 0 3px rgb(212 175 55 / 15%);
-}
-
-/* Standard form field - Dark mode */
-@media (prefers-color-scheme: dark) {
+/* Reusable field class. Kept in the components layer so Tailwind utilities
+    such as bg-slate-900, text-white and rounded-lg can intentionally override it. */
+@layer components {
   .field {
-    border-color: #3A3324;
-    background-color: #171717;
-    color: #ffffff;
-    color-scheme: dark;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.75rem;
+    background-color: #ffffff;
+    color: #171717;
+    color-scheme: light;
+    font-size: 16px;
+    line-height: 1.4;
+    outline: none;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
   }
 
   .field::placeholder {
-    color: #a3a3a3;
+    color: #737373;
+    opacity: 1;
+  }
+
+  .field:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgb(37 99 235 / 14%);
   }
 }
 
-/* Touch devices */
+.watermark {
+  position: relative;
+}
+
+.watermark::after {
+  content: "© Deepak Khira Enterprises";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 0;
+  color: rgb(255 255 255 / 5%);
+  font-size: clamp(1.5rem, 5vw, 3rem);
+  pointer-events: none;
+  user-select: none;
+  transform: translate(-50%, -50%) rotate(-30deg);
+}
+
+.watermark>* {
+  position: relative;
+  z-index: 1;
+}
+
+.no-select {
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+}
+
 @media (hover: none) {
+
   button,
   a {
     -webkit-tap-highlight-color: transparent;
   }
 }
 
-/* Respect reduced motion preferences */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -294,4 +318,3 @@ canvas {
     transition-duration: 0.01ms !important;
   }
 }
-

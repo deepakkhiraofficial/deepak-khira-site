@@ -342,7 +342,7 @@ export default function SalesmanVisitPanel() {
   ).length;
 
   return (
-    <section className="space-y-5">
+    <section className="salesman-visit-panel w-full min-w-0 space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-800">
@@ -440,7 +440,7 @@ export default function SalesmanVisitPanel() {
             </div>
             <Clock className="text-blue-600" size={28} />
           </div>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="visit-outcome"
@@ -452,7 +452,7 @@ export default function SalesmanVisitPanel() {
                 id="visit-outcome"
                 value={outcome}
                 onChange={(event) => setOutcome(event.target.value)}
-                className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="visit-form-control visit-form-select min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base font-medium text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100 sm:text-sm"
               >
                 {OUTCOMES.map((item) => (
                   <option key={item.value} value={item.value}>
@@ -474,7 +474,7 @@ export default function SalesmanVisitPanel() {
                 onChange={(event) => setNotes(event.target.value)}
                 maxLength={2000}
                 placeholder="Enter visit result or remarks..."
-                className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="visit-form-control min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base font-medium text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100 sm:text-sm"
               />
             </div>
           </div>
@@ -489,8 +489,8 @@ export default function SalesmanVisitPanel() {
           </button>
         </div>
       ) : (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-          <div className="mb-5 flex items-center gap-3">
+        <div className="relative z-0 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <div className="mb-5 flex min-w-0 items-center gap-3">
             <div className="rounded-xl bg-blue-100 p-3 text-blue-700">
               <MapPin size={22} />
             </div>
@@ -510,7 +510,7 @@ export default function SalesmanVisitPanel() {
           >
             Search Customer
           </label>
-          <div className="relative">
+          <div className="relative z-20 min-w-0">
             <Search
               size={18}
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
@@ -524,12 +524,12 @@ export default function SalesmanVisitPanel() {
                 setSelectedCustomer(null);
               }}
               placeholder="Search by customer name, shop or mobile..."
-              className="min-h-12 w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="visit-form-control min-h-12 w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-3 text-base font-medium text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100 sm:text-sm"
             />
           </div>
 
           {customerSearch.trim() && !selectedCustomer && (
-            <div className="mt-2 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+            <div className="relative z-30 mt-2 max-h-60 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white text-slate-900 shadow-xl">
               {filteredCustomers.length ? (
                 filteredCustomers.map((customer) => (
                   <button
@@ -612,7 +612,7 @@ export default function SalesmanVisitPanel() {
                 id="visit-purpose"
                 value={purpose}
                 onChange={(event) => setPurpose(event.target.value)}
-                className="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="visit-form-control visit-form-select min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base font-medium text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100 sm:text-sm"
               >
                 <option value="Sales Visit">Sales Visit</option>
                 <option value="Order Collection">Order Collection</option>
@@ -638,7 +638,7 @@ export default function SalesmanVisitPanel() {
                 onChange={(event) => setNotes(event.target.value)}
                 maxLength={2000}
                 placeholder="Optional notes..."
-                className="min-h-12 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="visit-form-control min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base font-medium text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100 sm:text-sm"
               />
             </div>
           </div>
@@ -767,6 +767,89 @@ export default function SalesmanVisitPanel() {
           </div>
         )}
       </div>
+
+      <style jsx global>{`
+        .salesman-visit-panel {
+          min-width: 0;
+          color: #0f172a;
+          color-scheme: light;
+        }
+
+        .salesman-visit-panel input,
+        .salesman-visit-panel select,
+        .salesman-visit-panel textarea {
+          box-sizing: border-box;
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          background-color: #ffffff !important;
+          color: #0f172a !important;
+          border-color: #cbd5e1;
+          font: inherit;
+          font-size: 16px;
+          line-height: 1.4;
+          -webkit-text-fill-color: #0f172a;
+          color-scheme: light;
+        }
+
+        .salesman-visit-panel input::placeholder,
+        .salesman-visit-panel textarea::placeholder {
+          color: #94a3b8 !important;
+          opacity: 1;
+          -webkit-text-fill-color: #94a3b8;
+        }
+
+        .salesman-visit-panel select {
+          appearance: auto;
+          cursor: pointer;
+        }
+
+        .salesman-visit-panel select option {
+          background: #ffffff !important;
+          color: #0f172a !important;
+        }
+
+        .salesman-visit-panel input:focus-visible,
+        .salesman-visit-panel select:focus-visible,
+        .salesman-visit-panel textarea:focus-visible,
+        .salesman-visit-panel button:focus-visible {
+          outline: 2px solid #2563eb;
+          outline-offset: 2px;
+        }
+
+        .salesman-visit-panel input:disabled,
+        .salesman-visit-panel select:disabled,
+        .salesman-visit-panel textarea:disabled {
+          background-color: #f1f5f9 !important;
+          color: #64748b !important;
+          cursor: not-allowed;
+          opacity: 1;
+        }
+
+        @media (max-width: 639px) {
+          .salesman-visit-panel input,
+          .salesman-visit-panel select,
+          .salesman-visit-panel textarea {
+            min-height: 48px;
+            font-size: 16px !important;
+          }
+
+          .salesman-visit-panel button {
+            min-height: 44px;
+            touch-action: manipulation;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .salesman-visit-panel *,
+          .salesman-visit-panel *::before,
+          .salesman-visit-panel *::after {
+            scroll-behavior: auto !important;
+            animation-duration: 0.01ms !important;
+            transition-duration: 0.01ms !important;
+          }
+        }
+      `}</style>
     </section>
   );
 }
